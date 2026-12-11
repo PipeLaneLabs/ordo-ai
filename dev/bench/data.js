@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796920761455,
+  "lastUpdate": 1797011685886,
   "repoUrl": "https://github.com/PipeLaneLabs/ordo-ai",
   "entries": {
     "Benchmark": [
@@ -12902,6 +12902,49 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 2.203350877209744e-8",
             "extra": "mean: 156.8662527951185 nsec\nrounds: 198099"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Harmandeep Pal",
+            "username": "harmandeeppal",
+            "email": "108556948+harmandeeppal@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "c052239be3bc8410f4d81c053c2465b430cd9537",
+          "message": "Merge pull request #35 from PipeLaneLabs/staging\n\nci: enforce tiered branch promotion and unify semantic release + dynamic versioning",
+          "timestamp": "2026-02-13T07:05:14Z",
+          "url": "https://github.com/PipeLaneLabs/ordo-ai/commit/c052239be3bc8410f4d81c053c2465b430cd9537"
+        },
+        "date": 1797011684954,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/performance/test_benchmarks.py::test_agent_response_latency",
+            "value": 6129.847310500247,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0005591753786679752",
+            "extra": "mean: 163.1362005195512 usec\nrounds: 2309"
+          },
+          {
+            "name": "tests/performance/test_benchmarks.py::test_checkpoint_save_performance",
+            "value": 3542768.101269515,
+            "unit": "iter/sec",
+            "range": "stddev: 3.625140880650921e-8",
+            "extra": "mean: 282.26515860342647 nsec\nrounds: 193088"
+          },
+          {
+            "name": "tests/performance/test_benchmarks.py::test_budget_guard_check_performance",
+            "value": 3903922.868864136,
+            "unit": "iter/sec",
+            "range": "stddev: 3.332000437105041e-8",
+            "extra": "mean: 256.1526017779533 nsec\nrounds: 194175"
           }
         ]
       }
