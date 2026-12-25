@@ -138,10 +138,13 @@ def _app_with_service(
     """Import the app on a real service with scripted agents and one approval gate."""
     app = _import_app(fake_cl)
     settings = make_settings(human_approval_tier_4=False, human_approval_final=True)
-    service = WorkflowService(
-        settings, lambda _id: make_controller(settings, overrides)[0]
-    )
+
+    def scripted(_id: str) -> Any:
+        return make_controller(settings, overrides)[0]
+
+    service = WorkflowService(settings, scripted)
     app.get_workflow_service = lambda: service
+    app.controller_factory = lambda: scripted
 
     async def sleep(_seconds: float) -> None:
         await asyncio.sleep(0.001)
@@ -208,3 +211,18 @@ async def test_on_chat_end_runs() -> None:
     fake_cl.user_session.set("workflow_id", "wf-1")
 
     await app.on_chat_end()
+
+
+@pytest.mark.asyncio
+async def test_no_workflow_starts_without_a_usable_key() -> None:
+    fake_cl: Any = _make_fake_chainlit()
+    app = _app_with_service(fake_cl)
+
+    async def refused() -> str:
+        return "OpenRouter does not accept that key."
+
+    app.key_problem = refused
+    await app._handle_start_workflow(SimpleNamespace(content="start"))
+
+    assert "does not accept that key" in fake_cl.sent_messages[-1]
+    assert "Workflow Started" not in "".join(fake_cl.sent_messages)

@@ -21,6 +21,12 @@ import chainlit as cl
 from src.api.schemas import WorkflowStatus, WorkflowStatusResponse
 from src.api.workflow_service import get_workflow_service
 from src.chainlit_app.access import protect_ui
+from src.chainlit_app.models import (
+    chosen_models,
+    controller_factory,
+    key_problem,
+    offer_models,
+)
 from src.config import settings
 from src.exceptions import WorkflowError
 from src.observability.logging import bind_workflow_context
@@ -41,6 +47,12 @@ _OUTCOMES = {
     WorkflowStatus.REJECTED: "# Workflow Rejected",
     WorkflowStatus.CANCELLED: "# Workflow Cancelled",
 }
+
+_PLAYGROUND_NOTE = """
+**This is a playground: your own OpenRouter key pays for your workflows.** Use a key
+with a low spending limit. To change it, click the key icon at the top of the page,
+then start a new chat.
+"""
 
 
 @cl.on_chat_start
@@ -79,10 +91,15 @@ async def on_chat_start() -> None:
 - **Monthly Budget:** ${settings.max_monthly_budget_usd:.2f}
 - **Per-Workflow Limit:** {settings.max_tokens_per_workflow:,} tokens
 
+## Models:
+Click the gear in the message box to choose them. Prices are USD per million tokens,
+in / out.
+{_PLAYGROUND_NOTE if settings.playground_mode else ""}
 Type your request or select an action below.
 """
 
     await cl.Message(content=welcome_msg).send()  # type: ignore[no-untyped-call]
+    await offer_models()
 
 
 @cl.on_message
@@ -148,6 +165,10 @@ async def _handle_start_workflow(_message: cl.Message) -> None:
     """
     session_id = cl.user_session.get("session_id")  # type: ignore[no-untyped-call]
 
+    if problem := await key_problem():
+        await cl.Message(content=f"{problem}\n{_PLAYGROUND_NOTE}").send()  # type: ignore[no-untyped-call]
+        return
+
     # Collect workflow description
     workflow_description = await cl.AskUserMessage(
         content="Please describe the task you want the agent team to complete:",
@@ -159,7 +180,10 @@ async def _handle_start_workflow(_message: cl.Message) -> None:
         return
 
     description = workflow_description["output"]
-    workflow_id = get_workflow_service().start(description).workflow_id
+    model, code_model = chosen_models()
+    workflow_id = (
+        get_workflow_service().start(description, controller_factory()).workflow_id
+    )
     cl.user_session.set("workflow_id", str(workflow_id))  # type: ignore[no-untyped-call]
     bind_workflow_context(workflow_id=str(workflow_id), trace_id=str(workflow_id))
     logger.info(
@@ -170,7 +194,8 @@ async def _handle_start_workflow(_message: cl.Message) -> None:
     await cl.Message(
         content=(
             f"# Workflow Started\n\n**Workflow ID:** `{workflow_id}`\n"
-            f"**Task:** {description[:200]}"
+            f"**Task:** {description[:200]}\n"
+            f"**Models:** `{model}`, and `{code_model}` for code"
         )
     ).send()  # type: ignore[no-untyped-call]
     await _follow_workflow(workflow_id)

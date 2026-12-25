@@ -61,10 +61,18 @@ class WorkflowService:
         self._build = controller_factory
         self._records: dict[UUID, _Record] = {}
 
-    def start(self, user_request: str) -> WorkflowStatusResponse:
-        """Begin a workflow in the background and return its first status."""
+    def start(
+        self, user_request: str, controller_factory: ControllerFactory | None = None
+    ) -> WorkflowStatusResponse:
+        """Begin a workflow in the background and return its first status.
+
+        Args:
+            user_request: What the agents should build.
+            controller_factory: Builds this workflow only, for example with the
+                user's own key and models.
+        """
         workflow_id = uuid4()
-        controller = self._build(str(workflow_id))
+        controller = (controller_factory or self._build)(str(workflow_id))
         now = datetime.now(UTC)
         record = _Record(
             controller=controller,
@@ -181,10 +189,17 @@ class WorkflowService:
 
 
 @lru_cache(maxsize=1)
+def shared_budget_guard() -> BudgetGuard:
+    """Return the guard that holds the monthly limit for the owner's keys."""
+    return BudgetGuard()
+
+
+@lru_cache(maxsize=1)
 def get_workflow_service() -> WorkflowService:
     """Return the process-wide service; tests override this dependency."""
-    guard = BudgetGuard()
     return WorkflowService(
         settings,
-        lambda workflow_id: build_controller(settings, workflow_id, budget_guard=guard),
+        lambda workflow_id: build_controller(
+            settings, workflow_id, budget_guard=shared_budget_guard()
+        ),
     )

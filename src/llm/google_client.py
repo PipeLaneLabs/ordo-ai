@@ -37,7 +37,7 @@ class GoogleClient(BaseLLMClient):
             **_kwargs: Additional arguments passed to BaseLLMClient
         """
         super().__init__()
-        self.api_key = settings.google_api_key
+        self.api_key = settings.google_api_key or ""
         self.base_url = "https://generativelanguage.googleapis.com/v1beta"
         self.default_model = default_model
 

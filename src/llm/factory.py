@@ -5,15 +5,13 @@ from __future__ import annotations
 import structlog
 
 from src.config import Settings
-from src.exceptions import LLMProviderError
+from src.exceptions import ConfigurationError, LLMProviderError
 from src.llm.base_client import BaseLLMClient, LLMResponse
 from src.llm.google_client import GoogleClient
 from src.llm.openrouter_client import OpenRouterClient
 from src.observability.metrics import llm_fallback_triggered_total
 
 logger = structlog.get_logger()
-
-_CLIENTS = {"openrouter": OpenRouterClient, "google": GoogleClient}
 
 
 class FallbackClient(BaseLLMClient):
@@ -62,9 +60,27 @@ class FallbackClient(BaseLLMClient):
         return self.primary.calculate_cost(tokens_prompt, tokens_completion)
 
 
-def create_llm_client(settings: Settings) -> BaseLLMClient:
-    """Build the primary client, with the fallback behind it if it differs."""
-    primary = _CLIENTS[settings.primary_llm_provider](settings)
-    if settings.fallback_llm_provider == settings.primary_llm_provider:
+def _create(
+    provider: str, settings: Settings, model: str | None = None
+) -> BaseLLMClient:
+    if provider == "google":
+        if settings.google_api_key is None:
+            raise ConfigurationError("GOOGLE_API_KEY", "the main provider needs a key")
+        return GoogleClient(settings)
+    return OpenRouterClient(settings, default_model=model)
+
+
+def create_llm_client(settings: Settings, model: str | None = None) -> BaseLLMClient:
+    """Build the primary client, with the fallback behind it if there is one.
+
+    Args:
+        settings: Names the providers and holds their keys.
+        model: OpenRouter model to use in place of ``OPENROUTER_MODEL``.
+    """
+    primary = _create(settings.primary_llm_provider, settings, model)
+    second = settings.fallback_llm_provider
+    if second == settings.primary_llm_provider:
         return primary
-    return FallbackClient(primary, _CLIENTS[settings.fallback_llm_provider](settings))
+    if second == "google" and settings.google_api_key is None:
+        return primary
+    return FallbackClient(primary, _create(second, settings, model))

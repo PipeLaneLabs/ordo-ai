@@ -202,6 +202,7 @@ class TestObservabilityIntegration:
         """Test that LLM operations are logged with structured logging."""
         with patch("src.config.settings") as mock_settings:
             mock_settings.openrouter_api_key = "test_key"
+            mock_settings.openrouter_model = "deepseek/deepseek-chat"
 
             client = OpenRouterClient(settings=mock_settings)
 

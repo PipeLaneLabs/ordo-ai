@@ -89,8 +89,19 @@ class Settings(BaseSettings):
         description="OpenRouter API key for DeepSeek and other models",
         min_length=10,
     )
-    google_api_key: str = Field(
-        ..., description="Google Gemini API key (fallback provider)", min_length=10
+    openrouter_model: str = Field(
+        default="deepseek/deepseek-v3.2",
+        description="OpenRouter model for every agent, unless a user picks another",
+        min_length=3,
+    )
+    google_api_key: str | None = Field(
+        default=None,
+        description="Google Gemini API key. Without it there is no fallback",
+        min_length=10,
+    )
+    playground_mode: bool = Field(
+        default=False,
+        description="Chat UI users bring their own OpenRouter key; yours is not used",
     )
 
     # Security
@@ -190,6 +201,12 @@ class Settings(BaseSettings):
     sentry_dsn: str | None = Field(
         default=None, description="Sentry DSN for error tracking (optional)"
     )
+
+    @field_validator("google_api_key", mode="before")
+    @classmethod
+    def empty_key_means_none(cls, v: str | None) -> str | None:
+        """Read ``GOOGLE_API_KEY=`` as no key."""
+        return v or None
 
     @field_validator("jwt_secret_key")
     @classmethod
