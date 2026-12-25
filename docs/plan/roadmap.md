@@ -24,3 +24,4 @@ The state of the project: it runs a whole workflow with real tools and a scripte
 | D-10 | `tests/unit/test_chainlit_app_extended.py` checks only values it creates itself | It adds to the count, not to confidence |
 | D-11 | No CI job sets `RUN_E2E`, so the suite in `tests/e2e` only runs by hand (it passes today) | A break there is noticed late |
 | D-12 | `langgraph.json` points to a missing `agent.py` | LangGraph Studio cannot start |
+| D-13 | The chat UI has no login, and Chainlit accepts WebSocket connections from any origin | A website open in the same browser could start a workflow |

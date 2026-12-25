@@ -82,7 +82,12 @@ Thumbs.db
 *~
 
 # Project-specific
-.chainlit/
+# Chainlit writes its translations next to the settings that are kept
+.chainlit/*
+!src/chainlit_app/.chainlit/
+src/chainlit_app/.chainlit/*
+!src/chainlit_app/.chainlit/config.toml
+.files/
 
 # --- NEW ADDITIONS ---
 
@@ -98,6 +103,8 @@ Thumbs.db
 !README.md
 !DEVELOPER_GUIDE.md
 !AGENTS.md
+!CLAUDE.md
+!src/chainlit_app/chainlit.md
 !docs/**/*.md
 !.github/**/*.md
 

@@ -1,0 +1,97 @@
+# Builds both images on a pull request and checks that they work.
+# Publishing happens in publish-docker.yml, after a release.
+name: Docker Check
+
+on:
+  pull_request:
+    branches: [main, staging, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Fake values: the settings only check that they are present and long enough.
+  OPENROUTER_API_KEY: fake-openrouter-key-for-ci
+  GOOGLE_API_KEY: fake-google-key-for-ci
+  JWT_SECRET_KEY: fake-jwt-secret-for-ci-at-least-32-characters
+  POSTGRES_PASSWORD: fake-postgres-password
+  MINIO_SECRET_KEY: fake-minio-secret
+
+jobs:
+  api:
+    name: API Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: ordo-api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Check that only the source code was copied
+        run: |
+          docker run --rm ordo-api:ci sh -c 'ls -A /app; test -z "$(find /app -name ".env*")"'
+
+      - name: Run a whole workflow offline
+        run: docker run --rm --network none ordo-api:ci python -m src.demo
+
+      - name: Start the API and call it
+        run: |
+          docker run -d --name api -p 8000:8000 \
+            -e OPENROUTER_API_KEY -e GOOGLE_API_KEY -e JWT_SECRET_KEY \
+            -e POSTGRES_PASSWORD -e MINIO_SECRET_KEY ordo-api:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/health
+          status=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' -d '{}' http://localhost:8000/workflow/start)
+          echo "start without a token: $status"
+          test "$status" = 401
+
+      - name: Show logs
+        if: failure()
+        run: docker logs api
+
+  ui:
+    name: Chat UI Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.chainlit
+          load: true
+          tags: ordo-ui:ci
+          cache-from: type=gha,scope=ui
+          cache-to: type=gha,mode=max,scope=ui
+
+      - name: Start the chat UI and call it
+        run: |
+          # Same mount, directory and paths as docker-compose.yml.
+          docker run -d --name ui -p 8080:8080 \
+            -v "$PWD/src:/app/src" -w /app/src/chainlit_app \
+            -e PYTHONPATH=/app -e CHAINLIT_APP_ROOT=/app/src/chainlit_app \
+            -e WORKSPACE_DIR=/app/generated_artifacts/workflows \
+            -e OPENROUTER_API_KEY -e GOOGLE_API_KEY -e JWT_SECRET_KEY \
+            -e POSTGRES_PASSWORD -e MINIO_SECRET_KEY ordo-ui:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:8080
+          curl -fsS http://localhost:8080 | grep -q "Ordo AI"
+
+      - name: Show logs
+        if: failure()
+        run: docker logs ui

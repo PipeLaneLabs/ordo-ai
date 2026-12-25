@@ -1,0 +1,50 @@
+# Deployment
+
+The project is an alpha. This describes running it on one machine and what GitHub Actions does. It has no hosted environment.
+
+## Images
+
+| File | Contents |
+|---|---|
+| `Dockerfile` | The API. The `production` target runs as a normal user with one worker |
+| `Dockerfile.chainlit` | The chat UI's dependencies. The code is mounted, not copied |
+
+Both include the development tools, because the pipeline runs Black, Ruff, mypy and pytest on what it generates. `.dockerignore` allows only `src/` and the dependency files into the build.
+
+## Services in `docker-compose.yml`
+
+All ports listen on `127.0.0.1` only.
+
+| Service | Port | Used by workflows today |
+|---|---|---|
+| `agent-api` | 8000 | Yes |
+| `agent-ui` | 8080 | Yes |
+| `postgres` | 5432 | No, readiness check only |
+| `redis` | 6379 | No, readiness check only |
+| `minio` | 9000, 9001 | No, readiness check only |
+| `prometheus` | 9090 | Scrapes `/metrics` on the API |
+| `grafana` | 3000 | Shows what Prometheus collects |
+
+Compose reads `.env.docker`. Create it from `.env.example`. The passwords in the compose file are for local development only.
+
+## GitHub Actions
+
+| Workflow | Runs on | Does |
+|---|---|---|
+| Baseline CI | Pull requests, work branches | Format, lint, types, tests |
+| Docker Check | Pull requests | Builds both images, runs the offline demo in the API image and calls both services |
+| Security Gate | Pull requests | Dependency review, secret scan, Bandit |
+| Semantic Release | Push to `develop`, `staging`, `main` | Tags a version and creates a GitHub release |
+| Publish to GHCR | A published release | Pushes the API image |
+
+## Secrets
+
+Local runs read `.env` files, which Git ignores. Workflows read GitHub's repository secrets, which nobody can read back, so they do not replace the `.env` files.
+
+| GitHub secret | Used for | Required |
+|---|---|---|
+| `BOT_APP_ID`, `BOT_PRIVATE_KEY` | The bot that creates releases | Yes |
+| `GH_TOKEN`, `OPENROUTER_API_KEY` | AI-written release notes | Only for those |
+| `CODECOV_TOKEN` | Coverage upload | No |
+
+CI uses fake values for everything else. Add a secret only when a workflow needs it.

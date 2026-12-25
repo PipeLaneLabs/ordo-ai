@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Release files are attached to the new release and carry its version. Before, they went to the highest version, named `0.0.0`.
 - The LangGraph graph compiles and runs the real agents. Before, it failed on a reserved state field and every node was a stub.
 - All `/workflow` routes work. Before, each one returned 500.
 - Refresh tokens are no longer accepted as access tokens.

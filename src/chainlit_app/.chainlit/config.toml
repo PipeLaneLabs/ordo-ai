@@ -1,0 +1,24 @@
+# Settings of the chat UI. Anything left out keeps Chainlit's default.
+# Chainlit reads this folder when CHAINLIT_APP_ROOT is src/chainlit_app.
+
+[project]
+# Stops other websites from reading HTTP replies. Chainlit still accepts WebSocket
+# connections from any origin (roadmap D-13), so this does not replace a login.
+# Add your address here if you serve the UI from another host or port.
+allow_origins = ["http://localhost:8080", "http://127.0.0.1:8080"]
+
+[features]
+# Model output is untrusted: never render it as HTML.
+unsafe_allow_html = false
+
+# Workflows take text only.
+[features.spontaneous_file_upload]
+enabled = false
+
+[UI]
+name = "Ordo AI"
+description = "Start a software delivery workflow, follow it and approve its gates"
+cot = "full"
+
+[meta]
+generated_by = "2.12.0"
