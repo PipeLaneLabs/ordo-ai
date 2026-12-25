@@ -33,9 +33,10 @@ Compose reads `.env.docker`. Create it from `.env.example`. The passwords in the
 |---|---|---|
 | Baseline CI | Pull requests, `develop`, `main` | Format, lint, types, all tests except benchmarks |
 | Docker Check | Pull requests | Builds both images, runs the offline demo in the API image and calls both services |
-| Security Gate | Pull requests | Dependency review, secret scan, CodeQL |
+| Security Gate | Pull requests | Dependency review, secret scan |
+| CodeQL | Pull requests, `develop`, `main`, every Monday | Looks for security and quality problems in the code |
 | Benchmarks | Every night, pull requests to `main` | Compares speed with earlier results |
-| Weekly Security Audit | Every Monday | `pip-audit`, licences, dependency list, secrets in the whole history |
+| Weekly Security Audit | Every Monday | `pip-audit`, a scan of the API image, dependency list, secrets in the whole history |
 | Semantic Release | Push to `develop`, `main` | Tags a version and creates a GitHub release |
 | Publish to GHCR | A published release | Pushes the API image |
 

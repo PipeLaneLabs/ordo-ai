@@ -76,7 +76,6 @@ types-aiofiles = "^25.1.0.20251011"
 bandit = "^1.9.3"
 commitizen = "^4.13.7"
 pytest-benchmark = "^5.2.3"
-pip-licenses = "^5.5.5"  # Poetry hangs on the Python range that 6.0 declares
 python-semantic-release = "^10.5.3"
 gitpython = ">=3.1.44"
 

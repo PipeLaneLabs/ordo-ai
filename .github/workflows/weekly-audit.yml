@@ -85,82 +85,26 @@ jobs:
           path: sbom.spdx.json
           retention-days: 90
 
-  license-compliance:
+  image-scan:
     runs-on: ubuntu-latest
-    name: License Compliance Report
-    
+    name: Docker Image Scan
+    timeout-minutes: 20
+
     steps:
       - uses: actions/checkout@v7
-      
-      - name: Install Poetry 2.5.3
-        run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/poetry" self add "poetry-dynamic-versioning[plugin]"
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
+      # Built fresh, because the base image changes between releases
+      - name: Build the API image
+        run: docker build --pull -t ordo-api:scan .
+
+      # Fails only on what an update can fix
+      - name: Scan the image
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          python-version: '3.12'
-          cache: 'poetry'
-          # This helps the action find the poetry executable we just installed
-          cache-dependency-path: poetry.lock
-      
-      - name: Install dependencies
-        run: poetry install --no-root --with dev
-      
-      - name: Generate license report (Markdown)
-        run: |
-          # pip-licenses is now installed via poetry install
-          poetry run pip-licenses --format=markdown --output-file=LICENSES.md
-          echo "=== License Report ==="
-          cat LICENSES.md
-      
-      - name: Generate license report (JSON)
-        run: |
-          poetry run pip-licenses --format=json --output-file=licenses.json
-      
-      - name: Check for prohibited licenses
-        run: |
-          python3 << 'EOF'
-          import json
-          import sys
-          
-          # List of licenses that should trigger a warning
-          PROHIBITED = ['GPL-3.0', 'GPL-2.0', 'AGPL-3.0', 'LGPL-3.0', 'LGPL-2.1', 'SSPL-1.0']
-          
-          try:
-              with open('licenses.json', 'r') as f:
-                  licenses = json.load(f)
-          except FileNotFoundError:
-              print("⚠️ licenses.json not found.")
-              sys.exit(1)
-          
-          found_prohibited = []
-          for pkg in licenses:
-              license_str = pkg.get('License', '')
-              for prohibited in PROHIBITED:
-                  if prohibited in license_str:
-                      found_prohibited.append((pkg['Name'], license_str))
-          
-          if found_prohibited:
-              print('⚠️ WARNING: Found packages with potentially problematic licenses:')
-              for name, license in found_prohibited:
-                  print(f'  - {name}: {license}')
-              sys.exit(0)
-          else:
-              print('✅ All licenses are compliant')
-              sys.exit(0)
-          EOF
-      
-      - name: Upload license reports
-        uses: actions/upload-artifact@v7
-        with:
-          name: license-reports-${{ github.run_number }}
-          path: |
-            LICENSES.md
-            licenses.json
-          retention-days: 90
+          image: ordo-api:scan
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
 
   historical-secret-scan:
     runs-on: ubuntu-latest
@@ -177,49 +121,3 @@ jobs:
         with:
           path: ./
           extra_args: --only-verified --json --debug
-
-  code-metrics:
-    runs-on: ubuntu-latest
-    name: Code Complexity & Metrics
-    
-    steps:
-      - uses: actions/checkout@v7
-      
-      - name: Install Poetry 2.5.3
-        run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/poetry" self add "poetry-dynamic-versioning[plugin]"
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: 'poetry'
-          # This helps the action find the poetry executable we just installed
-          cache-dependency-path: poetry.lock
-      
-      - name: Install dependencies
-        run: poetry install --no-root --with dev
-      
-      - name: Run Radon complexity analysis
-        run: |
-          # Radon is now installed via poetry install
-          poetry run radon cc src/ -a -s -j > radon-complexity.json
-          echo "=== Code Complexity Report ==="
-          poetry run radon cc src/ -a -s
-      
-      - name: Run Radon maintainability index
-        run: |
-          poetry run radon mi src/ -j > radon-maintainability.json
-          echo "=== Maintainability Index ==="
-          poetry run radon mi src/
-      
-      - name: Upload metrics reports
-        uses: actions/upload-artifact@v7
-        with:
-          name: code-metrics-${{ github.run_number }}
-          path: |
-            radon-complexity.json
-            radon-maintainability.json
-          retention-days: 90
