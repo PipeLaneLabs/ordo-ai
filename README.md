@@ -63,12 +63,12 @@ flowchart LR
 ## Run it with a real model
 
 ```bash
-cp .env.example .env          # Then fill in the keys, passwords and JWT secret
+cp .env.example .env          # Then fill in the keys, passwords and secrets
 poetry run uvicorn src.main:app --port 8000
 poetry run chainlit run src/chainlit_app/app.py --port 8080
 ```
 
-The first server is the REST API, with JWT authentication and three roles. The second is a chat interface. They are separate, and each runs its own workflows. See the [API reference](docs/API_REFERENCE.md) for tokens and routes.
+The first server is the REST API, with JWT authentication and three roles. The second is a chat interface, which asks for `CHAINLIT_USERNAME` (in the field that Chainlit labels "Email address") and `CHAINLIT_PASSWORD`. They are separate, and each runs its own workflows. See the [API reference](docs/API_REFERENCE.md) for tokens and routes.
 
 A real run costs money at your model provider, and it runs generated tests on your machine. Use a container or a machine without sensitive data.
 

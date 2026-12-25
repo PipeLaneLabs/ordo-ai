@@ -47,8 +47,8 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             # SHA tag for every build (good for traceability)
             type=sha
-            # 'latest' tag only for actual Releases (Industry Standard)
-            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
+            # 'latest' is the newest full release, never an alpha
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
             # Optional: Add a 'manual' tag for manual runs if you need to test
             type=raw,value=manual-test,enable=${{ github.event_name == 'workflow_dispatch' }}
 

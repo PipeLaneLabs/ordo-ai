@@ -96,8 +96,14 @@ class Settings(BaseSettings):
     )
     chainlit_auth_secret: str | None = Field(
         default=None,
-        description="Chainlit authentication secret",
+        description="Signs the chat UI's logins (min 32 characters)",
         min_length=32,
+    )
+    chainlit_username: str = Field(default="admin", description="Chat UI user name")
+    chainlit_password: str | None = Field(
+        default=None,
+        description="Chat UI password. The UI does not start without it",
+        min_length=12,
     )
 
     # Database (PostgreSQL)

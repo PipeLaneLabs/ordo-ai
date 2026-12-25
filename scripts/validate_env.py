@@ -80,6 +80,12 @@ def validate_all() -> list[tuple[str, bool, str]]:
             *check_env_var("CHAINLIT_AUTH_SECRET", required=False, min_length=32),
         )
     )
+    checks.append(
+        (
+            "CHAINLIT_PASSWORD",
+            *check_env_var("CHAINLIT_PASSWORD", required=False, min_length=12),
+        )
+    )
     checks.append(("ENCRYPTION_KEY", *check_env_var("ENCRYPTION_KEY", required=False)))
 
     # Database Configuration

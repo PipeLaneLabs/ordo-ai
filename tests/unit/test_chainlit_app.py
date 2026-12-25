@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.orchestration.state import WorkflowState, create_initial_state
+from tests.chainlit_stub import add_access_parts
 
 
 def _install_chainlit_stub() -> None:  # noqa: C901
@@ -72,6 +73,7 @@ def _install_chainlit_stub() -> None:  # noqa: C901
     stub.on_chat_end = on_chat_end
     stub.sleep = sleep
 
+    add_access_parts(stub)
     sys.modules["chainlit"] = stub
 
 

@@ -23,4 +23,4 @@ The state of the project: it runs a whole workflow with real tools and a scripte
 | D-09 | `infrastructure_setup.py`, `observability.py`, `budget_guard.py` and `deviation_handler.py` are over 450 lines | Mostly prompt text; move it to files |
 | D-10 | `tests/unit/test_chainlit_app_extended.py` checks only values it creates itself | It adds to the count, not to confidence |
 | D-12 | `langgraph.json` points to a missing `agent.py` | LangGraph Studio cannot start |
-| D-13 | The chat UI has no login, and Chainlit accepts WebSocket connections from any origin | A website open in the same browser could start a workflow |
+| D-14 | `docker-compose.yml` has a public default for `JWT_SECRET_KEY` | If it is not set, anyone who can reach the API can make their own token. The port is open to the local machine only |

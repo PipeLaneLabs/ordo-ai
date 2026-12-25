@@ -105,7 +105,7 @@ class TestOpenRouterClient:
     @pytest.mark.asyncio
     async def test_generate_missing_content(self, client):
         """Test handling of malformed API response."""
-        mock_response = {
+        payload = {
             "choices": [{"message": {}}],  # Missing 'content'
             "model": "test-model",
             "usage": {"total_tokens": 0},
@@ -114,7 +114,7 @@ class TestOpenRouterClient:
         with patch("httpx.AsyncClient.post") as mock_post:
             mock_response = AsyncMock()
             mock_response.status_code = 200
-            mock_response.json = MagicMock(return_value=mock_response)
+            mock_response.json = MagicMock(return_value=payload)
             mock_response.raise_for_status = MagicMock()
             mock_post.return_value = mock_response
 
