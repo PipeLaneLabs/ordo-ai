@@ -12,19 +12,19 @@ jobs:
     name: Deep Security Scan
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       
       # 1. MODERN CACHING
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -55,7 +55,7 @@ jobs:
       
       - name: Upload vulnerability reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vulnerability-reports-${{ github.run_number }}
           path: |
@@ -67,16 +67,16 @@ jobs:
     name: Generate SBOM (Software Bill of Materials)
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -101,7 +101,7 @@ jobs:
           format: json
       
       - name: Upload SBOM artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sbom-${{ github.run_number }}
           path: |
@@ -122,16 +122,16 @@ jobs:
     name: License Compliance Report
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -186,7 +186,7 @@ jobs:
           EOF
       
       - name: Upload license reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: license-reports-${{ github.run_number }}
           path: |
@@ -199,13 +199,13 @@ jobs:
     name: TruffleHog (Full History Scan)
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # Full history
       
       - name: TruffleHog Deep Scan
         # 3. PINNED VERSION (Safer than @main)
-        uses: trufflesecurity/trufflehog@v3
+        uses: trufflesecurity/trufflehog@v3.101.0
         with:
           path: ./
           extra_args: --only-verified --json --debug
@@ -222,16 +222,16 @@ jobs:
     name: Code Complexity & Metrics
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -255,7 +255,7 @@ jobs:
           poetry run radon mi src/
       
       - name: Upload metrics reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: code-metrics-${{ github.run_number }}
           path: |

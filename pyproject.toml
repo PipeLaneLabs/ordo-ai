@@ -34,40 +34,40 @@ pydantic-settings = "^2.14.2"
 chainlit = "^2.12.0"
 
 # Database & Storage
-asyncpg = "^0.30.0"
-sqlalchemy = {extras = ["asyncio"], version = "^2.0.36"}
-redis = {extras = ["hiredis"], version = "^5.2.0"}
+asyncpg = "^0.32.0"
+sqlalchemy = {extras = ["asyncio"], version = "^2.1.0"}
+redis = {extras = ["hiredis"], version = "^8.2.1"}
 minio = "^7.2.0"
 
 # Authentication & Security
 pyjwt = "^2.15.0"
-python-multipart = "^0.0.31"  # Security floor; Chainlit allows older versions
+python-multipart = "^0.0.37"  # Security floor; Chainlit allows older versions
 
 # Observability
-structlog = "^24.4.0"
-prometheus-client = "^0.21.0"
-protobuf = "^6.33.5"  # Security fix for CVE-2026-0994
+structlog = "^26.1.0"
+prometheus-client = "^0.27.0"
+protobuf = ">=6.33.5"  # Security fix for CVE-2026-0994
 
 # Utilities
 python-dotenv = "^1.2.2"
 aiofiles = ">=23.1.0"
-httpx = "^0.28.0"
+httpx = "^0.29.0"
 tiktoken = ">=0.12,<1.0"  # Token counts for OpenRouter models
 
 [tool.poetry.group.dev.dependencies]
 # Testing
 pytest = "^9.0.3"
 pytest-asyncio = "^1.5.0"
-pytest-cov = "^6.0.0"
+pytest-cov = "^7.1.0"
 pytest-mock = "^3.14.0"
 pytest-rerunfailures = "^16.7"
 freezegun = "^1.5.1"
 
 # Code Quality
 black = "^26.3.1"
-ruff = "^0.8.0"
-mypy = "^1.13.0"
-radon = "^5.1.0"
+ruff = "^0.17.8"
+mypy = "^2.5.0"
+radon = "^6.0.1"
 pre-commit = "^4.0.0"
 
 # Security Scanning
@@ -77,7 +77,7 @@ types-aiofiles = "^25.1.0.20251011"
 bandit = "^1.9.3"
 commitizen = "^4.13.7"
 pytest-benchmark = "^5.2.3"
-pip-licenses = "^5.5.1"
+pip-licenses = "^5.5.5"  # Poetry hangs on the Python range that 6.0 declares
 python-semantic-release = "^10.5.3"
 gitpython = ">=3.1.44"
 
@@ -161,8 +161,6 @@ ignore = [
     "B008",    # Allow function calls in default args (REQUIRED for FastAPI Depends)
     "COM812",  # Trailing comma missing (Conflicts with Black formatter)
     "ISC001",  # Implicit string concatenation (Conflicts with Black formatter)
-    "ANN101",  # Deprecated: Missing type annotation for self
-    "ANN102",  # Deprecated: Missing type annotation for cls
     "ANN401",  # Allow 'Any' type hints (Necessary for some dynamic Python patterns)
 ]
 
@@ -175,6 +173,7 @@ ignore = [
     "ARG",     # Allow unused arguments (Standard for Pytest fixtures)
     "E402",    # Allow imports not at top (Standard for mocking)
 ]
+"src/agents/**/*.py" = ["S608"]  # LLM prompts that read like SQL; storage code is still checked
 "__init__.py" = ["F401"]  # Allow unused imports in package initialization
 
 [tool.ruff.lint.isort]

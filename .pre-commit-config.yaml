@@ -1,6 +1,6 @@
 repos:
   - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.2.2
+    rev: v4.21.1
     hooks:
       - id: commitizen
         stages: [commit-msg]
@@ -12,7 +12,7 @@ repos:
         # NO ARGS. Let pyproject.toml handle it.
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.5.5
+    rev: v0.17.8
     hooks:
       - id: ruff
         args: ["--fix", "--exit-non-zero-on-fix"]

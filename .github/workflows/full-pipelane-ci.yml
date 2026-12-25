@@ -25,15 +25,15 @@ jobs:
     name: Code Quality Checks
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -90,15 +90,15 @@ jobs:
           - 6379:6379
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -250,16 +250,17 @@ jobs:
           PY
       
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@v7
         with:
           files: ./coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
           flags: unittests
           name: codecov-umbrella
           fail_ci_if_error: false
 
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: full-test-reports
           path: reports/
@@ -297,15 +298,15 @@ jobs:
           - 6379:6379
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -424,7 +425,7 @@ jobs:
 
       - name: Upload integration extended reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: full-integration-extended-reports
           path: reports/
@@ -437,15 +438,15 @@ jobs:
     name: Chainlit Real Import
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -564,7 +565,7 @@ jobs:
 
       - name: Upload Chainlit reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: full-chainlit-reports
           path: reports/
@@ -585,17 +586,17 @@ jobs:
       github.event_name == 'schedule'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'schedule' && 'develop' }}
 
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -721,7 +722,7 @@ jobs:
 
       - name: Upload E2E reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: full-e2e-reports
           path: reports/
@@ -743,17 +744,17 @@ jobs:
       github.event_name == 'schedule'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'schedule' && 'develop' }}
 
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -797,7 +798,7 @@ jobs:
       
       - name: Upload benchmark results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: performance-benchmarks
           path: benchmark-results.json
@@ -810,15 +811,15 @@ jobs:
     name: Security Scans (Bandit)
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -847,7 +848,7 @@ jobs:
       
       - name: Upload Bandit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bandit-security-report
           path: bandit-report.json

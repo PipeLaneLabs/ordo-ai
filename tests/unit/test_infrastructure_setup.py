@@ -70,7 +70,7 @@ async def test_build_prompt_success(agent, workflow_state):
 async def test_build_prompt_no_architecture(agent, workflow_state):
     agent._read_if_exists.side_effect = [None, "Dependencies"]
 
-    with pytest.raises(ValueError, match="ARCHITECTURE.md not found"):
+    with pytest.raises(ValueError, match=r"ARCHITECTURE\.md not found"):
         await agent._build_prompt(workflow_state)
 
 
