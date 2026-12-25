@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
+from src.exceptions import FileGenerationError
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
@@ -41,6 +42,8 @@ class SoftwareEngineerAgent(BaseAgent):
         settings: Application settings
         token_budget: 16,000 tokens (highest allocation)
     """
+
+    default_token_budget: ClassVar[int] = 16000
 
     async def _build_prompt(self, state: WorkflowState, **_kwargs: object) -> str:
         """Build prompt for code generation.
@@ -245,7 +248,7 @@ Begin implementation now.
             ValueError: If file path validation fails
         """
         content = response.content
-        files_created: list[str] = []
+        code_files: dict[str, str] = {}
         errors: list[str] = []
 
         # Regex to find code blocks with filenames
@@ -257,6 +260,10 @@ Begin implementation now.
             filename = match.group(2).strip()
             code_content = match.group(3)
 
+            # A block without a file name, such as "```python", is not a file.
+            if match.group(1) is None and not {".", "/"} & set(filename):
+                continue
+
             # Validate filename
             if not self._is_valid_code_file(filename):
                 errors.append(
@@ -267,13 +274,14 @@ Begin implementation now.
 
             try:
                 await self._write_file(filename, code_content)
-                files_created.append(filename)
-            except OSError as e:
+                code_files[filename] = code_content
+            except (OSError, FileGenerationError) as e:
                 errors.append(f"Failed to write {filename}: {e!s}")
 
         return {
-            "files_created": files_created,
-            "status": "completed" if files_created else "no_files_generated",
+            "files_created": list(code_files),
+            "code_files": code_files,
+            "status": "completed" if code_files else "no_files_generated",
             "errors": errors if errors else None,
         }
 

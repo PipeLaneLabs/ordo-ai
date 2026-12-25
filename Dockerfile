@@ -83,6 +83,9 @@ CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload
 # ============================================================================
 FROM dependencies AS production
 
+# The agents run Black, Ruff, mypy and pytest on the code they generate
+RUN poetry install --no-root --with dev
+
 # Copy application code
 COPY src/ /app/src/
 
@@ -97,5 +100,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
-# Run without reload
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+# Run without reload. One worker: running workflows live in process memory (ADR-0002)
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

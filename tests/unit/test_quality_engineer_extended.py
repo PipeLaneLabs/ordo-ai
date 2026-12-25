@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import os
+from pathlib import Path
 from types import TracebackType
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -132,23 +132,22 @@ def test_extract_coverage_no_last_run(
     quality_engineer: QualityEngineerAgent,
 ) -> None:
     quality_engineer._last_pytest_run_at = None
-    coverage = quality_engineer._extract_coverage({"stdout": "No totals"})
+    coverage = quality_engineer._extract_coverage(
+        {"command": "pytest", "return_code": 0, "stdout": "No totals", "stderr": ""}
+    )
 
     assert coverage == 0.0
 
 
 @pytest.mark.asyncio
 async def test_read_src_files_truncates(
-    quality_engineer: QualityEngineerAgent,
-    monkeypatch: pytest.MonkeyPatch,
+    quality_engineer: QualityEngineerAgent, tmp_path: Path
 ) -> None:
-    files = [f"file_{i}.py" for i in range(60)]
-    fake_walk: list[tuple[str, list[str], list[str]]] = [("src", [], files)]
+    (tmp_path / "src").mkdir()
+    for i in range(60):
+        (tmp_path / "src" / f"file_{i}.py").write_text("print('hi')")
 
-    monkeypatch.setattr(os, "walk", lambda _root: fake_walk)
+    content = await quality_engineer._read_src_files()
 
-    async_file = _AsyncFile("print('hi')")
-    with patch.object(quality_engineer, "_open_file_async", return_value=async_file):
-        content = await quality_engineer._read_src_files()
-
+    assert content.count("### File:") == 50
     assert "truncated" in content

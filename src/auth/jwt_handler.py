@@ -7,20 +7,13 @@ Implements stateless authentication with embedded user roles.
 
 import logging
 from datetime import UTC, datetime, timedelta
-from enum import Enum
 from typing import Any
 
 import jwt
-
-
-try:
-    from jwt.exceptions import ExpiredSignatureError, InvalidTokenError
-except ImportError:
-    from jwt import ExpiredSignatureError, InvalidTokenError
-
-
+from jwt.exceptions import ExpiredSignatureError, InvalidTokenError
 from pydantic import BaseModel
 
+from src.auth.rbac import Role as Role  # Re-exported for callers of this module
 from src.config import settings
 from src.exceptions import ConfigurationError
 from src.observability.logging import bind_agent_context
@@ -28,14 +21,6 @@ from src.observability.logging import bind_agent_context
 
 # Get logger for this module
 logger = logging.getLogger(__name__)
-
-
-class Role(str, Enum):
-    """User roles for RBAC."""
-
-    ADMIN = "admin"
-    DEVELOPER = "developer"
-    VIEWER = "viewer"
 
 
 class TokenData(BaseModel):
@@ -141,6 +126,9 @@ class JWTAuthService:
             payload: dict[str, Any] = jwt.decode(
                 token, self.secret_key, algorithms=[self.algorithm]
             )
+            # A refresh token lives longer and must not open the API by itself.
+            if payload.get("type") == "refresh":
+                raise InvalidTokenError("Refresh token used as an access token")
             logger.debug(
                 "Token verified successfully", extra={"user_id": payload.get("sub")}
             )

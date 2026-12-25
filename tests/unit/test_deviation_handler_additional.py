@@ -187,19 +187,13 @@ async def test_maybe_archive_log_archives(
 ) -> None:
     log_path = tmp_path / "DEVIATION_LOG.md"
     log_path.write_text("## Deviation Entry\n## Deviation Entry\n", encoding="utf-8")
-    handler.deviation_log_path = log_path
 
-    with (
-        patch.object(
-            handler,
-            "_read_if_exists",
-            new=AsyncMock(return_value=log_path.read_text(encoding="utf-8")),
-        ),
-        patch.object(handler, "_write_file", new=AsyncMock()) as write_file,
-    ):
-        await handler._maybe_archive_log()
+    await handler._maybe_archive_log()
 
-    assert write_file.call_count == 2
+    archives = list(tmp_path.glob("DEVIATION_LOG_archive_*.md"))
+    assert len(archives) == 1
+    assert "## Deviation Entry" in archives[0].read_text(encoding="utf-8")
+    assert "## Deviation Entry" not in log_path.read_text(encoding="utf-8")
 
 
 @pytest.mark.asyncio

@@ -1,7 +1,7 @@
 [project]
 name = "multi-tier-agent-ecosystem"
 version = "0.0.0"
-description = "A production-ready, LangGraph-native multi-agent system for automated software development lifecycle"
+description = "A LangGraph multi-agent pipeline that plans, writes, checks and documents code behind quality gates"
 authors = [
     {name = "Harman"}
 ]
@@ -12,7 +12,7 @@ dynamic = ["dependencies"]
 [tool.poetry]
 name = "multi-tier-agent-ecosystem"
 version = "0.0.0"
-description = "A production-ready, LangGraph-native multi-agent system for automated software development lifecycle"
+description = "A LangGraph multi-agent pipeline that plans, writes, checks and documents code behind quality gates"
 authors = ["Harman"]
 packages = [{ include = "src" }]
 
@@ -240,6 +240,7 @@ addopts = [
 ]
 testpaths = ["tests"]
 pythonpath = ["."]
+asyncio_mode = "auto"
 
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",

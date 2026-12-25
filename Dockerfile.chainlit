@@ -32,7 +32,8 @@ WORKDIR /app
 COPY pyproject.toml poetry.lock ./
 
 # Install project dependencies (now includes chainlit from pyproject.toml)
-RUN poetry install --no-root --without dev
+# Dev tools too: the agents run Black, Ruff, mypy and pytest on generated code
+RUN poetry install --no-root --with dev
 
 # Create writable files directory
 RUN mkdir -p /tmp/.files && chmod 777 /tmp/.files

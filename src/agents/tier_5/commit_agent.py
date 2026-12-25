@@ -8,12 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
+from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
-from src.config import Settings
-from src.llm.base_client import BaseLLMClient, LLMResponse
-from src.orchestration.budget_guard import BudgetGuard
+from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
 
@@ -37,26 +35,7 @@ class CommitAgent(BaseAgent):
     Temperature: 0.2 (consistent commit messages)
     """
 
-    def __init__(
-        self,
-        llm_client: BaseLLMClient,
-        budget_guard: BudgetGuard,
-        settings: Settings,
-    ) -> None:
-        """Initialize Commit Agent.
-
-        Args:
-            llm_client: LLM client (should use Gemini-2.5-Flash for messages)
-            budget_guard: Budget guard instance
-            settings: Application settings
-        """
-        super().__init__(
-            name="CommitAgent",
-            llm_client=llm_client,
-            budget_guard=budget_guard,
-            settings=settings,
-            token_budget=2000,  # 2K tokens for commit message generation
-        )
+    default_token_budget: ClassVar[int] = 2000
 
     async def _build_prompt(
         self,
@@ -228,8 +207,11 @@ Generate the commit message now based on the provided context.
         # Execute git commands
         commit_status = "not_committed"
         try:
-            # Check if we're in a git repository
-            await self._run_git_command(["git", "rev-parse", "--git-dir"])
+            # The workspace must be its own repository: "git add ." inside a
+            # parent repository would commit into the application's own history.
+            git_dir = await self._run_git_command(["git", "rev-parse", "--git-dir"])
+            if git_dir and git_dir != ".git":
+                raise RuntimeError("Workspace is not a git repository of its own")
 
             # Stage all changes
             await self._run_git_command(["git", "add", "."])
@@ -308,6 +290,7 @@ Generate the commit message now based on the provided context.
         """
         process = await asyncio.create_subprocess_exec(
             *args,
+            cwd=self.workspace.root,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
