@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Costs are what OpenRouter charged. Before, any model that the app did not know counted as free, so the budget limit did not apply to it.
+- The default model is `deepseek/deepseek-v3.2`, which is paid. OpenRouter no longer offers the earlier default, so real runs failed.
 - The API refuses an example `JWT_SECRET_KEY`, and `docker-compose.yml` no longer has a public default for it. Before, anyone who could reach that API could sign their own token. **Generate your own** if the API stops with a message about it.
 - Compose uses the model keys from `.env`. Before, it replaced them with empty ones.
 - The budget in `.env.example` works. It was named `MAX_MONTHLY_BUDGET`, which the app ignored. **Rename it to `MAX_MONTHLY_BUDGET_USD`** in your own file.
@@ -25,6 +27,9 @@
 
 ### Added
 
+- The chat UI lets you choose the models, one for code and one for the rest, from OpenRouter's current list.
+- `PLAYGROUND_MODE`: people who use your chat UI bring their own OpenRouter key.
+- `GOOGLE_API_KEY` is optional. Without it there is no fallback.
 - `python -m src.demo` runs a whole workflow offline.
 - Approval gates that pause and resume a workflow, in the API and the chat UI.
 - Fallback to the second model provider when the first fails.

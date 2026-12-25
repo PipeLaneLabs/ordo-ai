@@ -12,6 +12,9 @@ from src.exceptions import ConfigurationError
 
 logger = logging.getLogger(__name__)
 
+# The key that each user brings in playground mode
+KEY_NAME = "OPENROUTER_API_KEY"
+
 
 def _is_usable(secret: str | None) -> bool:
     return bool(secret) and not is_example_secret(str(secret))
@@ -51,6 +54,13 @@ def protect_ui() -> None:
 
     from chainlit.config import config
     from chainlit.server import sio
+
+    if settings.playground_mode:
+        # Chainlit asks for the key on its own page and hides it, so that it never
+        # becomes a chat message. It stays in the browser and in this session.
+        config.project.user_env = [KEY_NAME]
+        config.project.mask_user_env = True
+        config.project.persist_user_env = False
 
     origins = list(config.project.allow_origins)
     if not origins or "*" in origins:

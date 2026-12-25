@@ -133,9 +133,13 @@ class TestChainlitApp:
         with patch("chainlit.user_session") as mock_session:
             mock_session.set = MagicMock()
 
-            with patch("chainlit.Message", _FakeMessage):
+            with (
+                patch("chainlit.Message", _FakeMessage),
+                patch("src.chainlit_app.app.offer_models", AsyncMock()) as offer,
+            ):
                 await on_chat_start()
 
+            offer.assert_awaited_once()
             # Verify session initialization
             assert mock_session.set.call_count == 2
             calls = [call[0] for call in mock_session.set.call_args_list]

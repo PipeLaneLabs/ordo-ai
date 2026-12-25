@@ -58,17 +58,21 @@ flowchart LR
 | [One workspace per workflow](docs/architecture/adr/0003-workspace-per-workflow.md) | Generated files cannot leave their directory, and tools never see API keys |
 | Budget limits on every model call | A loop between agents cannot spend without end |
 | The order of stages is data | Adding a stage is one entry in [`PIPELINE`](src/orchestration/nodes.py), not new routing code |
-| Provider fallback | If OpenRouter fails after its retries, Google Gemini takes over |
+| Provider fallback | If OpenRouter fails after its retries, Google Gemini takes over, if you set its key |
 
 ## Run it with a real model
 
 ```bash
-cp .env.example .env          # Then fill in the keys, passwords and secrets
+cp .env.example .env          # Then fill in your OpenRouter key, password and secrets
 poetry run uvicorn src.main:app --port 8000
 poetry run chainlit run src/chainlit_app/app.py --port 8080
 ```
 
 The first server is the REST API, with JWT authentication and three roles. The second is a chat interface, which asks for `CHAINLIT_USERNAME` (in the field that Chainlit labels "Email address") and `CHAINLIT_PASSWORD`. They are separate, and each runs its own workflows. See the [API reference](docs/API_REFERENCE.md) for tokens and routes.
+
+In the chat, the gear in the message box lists OpenRouter's models with their prices. You can pick one for planning and review, and another for code. `OPENROUTER_MODEL` sets the default.
+
+**Letting other people use it:** set `PLAYGROUND_MODE=true`. Each person then enters their own OpenRouter key, which pays for their workflows, and your keys are never used in the chat. Everyone shares one login, and generated code runs on your machine without a sandbox, so share it only with people you trust.
 
 A real run costs money at your model provider, and it runs generated tests on your machine. Use a container or a machine without sensitive data.
 

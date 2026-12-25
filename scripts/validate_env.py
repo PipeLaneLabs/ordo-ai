@@ -60,7 +60,7 @@ def validate_all() -> list[tuple[str, bool, str]]:
     checks.append(
         (
             "GOOGLE_API_KEY",
-            *check_env_var("GOOGLE_API_KEY", required=True, min_length=10),
+            *check_env_var("GOOGLE_API_KEY", required=False, min_length=10),
         )
     )
 

@@ -27,6 +27,15 @@ All ports listen on `127.0.0.1` only.
 
 Compose reads `.env`, the same file as local runs. Create it from `.env.example`. Compose sets the container host names itself. The passwords in the compose file are for local development only.
 
+### Playground mode
+
+`PLAYGROUND_MODE=true` makes the chat UI ask each user for their own OpenRouter key.
+
+- The key is checked with OpenRouter before a workflow starts. It stays in that user's browser and in the server's memory, and never goes into a chat message or a log.
+- Only that key is used. There is no Google fallback, and each workflow has its own budget.
+- `OPENROUTER_API_KEY` must still be set, because the REST API uses it. A placeholder works if you do not use that API.
+- **Do not put it on the public internet yet.** Generated code runs without a sandbox (D-01), and everyone shares one login without a limit on attempts.
+
 ## GitHub Actions
 
 | Workflow | Runs on | Does |
