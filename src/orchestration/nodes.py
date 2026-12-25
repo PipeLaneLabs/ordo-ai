@@ -29,7 +29,8 @@ Gate = Callable[[dict[str, Any]], list[str]]
 class Node(Protocol):
     """A graph node; LangGraph matches the ``state`` parameter by name."""
 
-    async def __call__(self, state: WorkflowState) -> WorkflowState: ...
+    async def __call__(self, state: WorkflowState) -> WorkflowState:
+        """Run the node and return the new state."""
 
 
 class Agent(Protocol):
