@@ -13,7 +13,6 @@ from src.llm.base_client import LLMResponse
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.state import create_initial_state
 
-
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_GIT") != "1",
     reason="Requires git repository initialization and proper subprocess mocking",

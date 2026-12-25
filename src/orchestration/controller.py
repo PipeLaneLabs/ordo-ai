@@ -23,7 +23,6 @@ from src.orchestration.nodes import (
 )
 from src.orchestration.state import WorkflowState, create_initial_state
 
-
 logger = structlog.get_logger()
 
 
@@ -155,7 +154,7 @@ class OrchestrationController:
 
     def _build_graph(
         self, agents: Mapping[str, Agent], checkpointer: BaseCheckpointSaver[Any]
-    ) -> CompiledStateGraph:
+    ) -> CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState]:
         graph = StateGraph(WorkflowState)
         graph.add_node(DEVIATION_NODE, make_deviation_node(agents[DEVIATION_NODE]))
         next_nodes = [*(stage.node for stage in PIPELINE[1:]), END]

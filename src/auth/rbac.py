@@ -11,7 +11,6 @@ from typing import Any
 
 from src.exceptions import ConfigurationError
 
-
 # Get logger for this module
 logger = logging.getLogger(__name__)
 

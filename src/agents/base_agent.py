@@ -22,7 +22,6 @@ from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.state import WorkflowState, update_budget
 from src.storage.workspace import Workspace
 
-
 # Results with these keys are the workflow's shared documents and files.
 _DOCUMENT_FIELDS = (
     "requirements",

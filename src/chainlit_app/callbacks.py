@@ -21,7 +21,6 @@ import chainlit as cl
 from src.observability.logging import bind_workflow_context
 from src.orchestration.state import WorkflowState
 
-
 logger = logging.getLogger(__name__)
 
 

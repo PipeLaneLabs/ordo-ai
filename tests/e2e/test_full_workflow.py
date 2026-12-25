@@ -16,7 +16,6 @@ from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.checkpoints import CheckpointManager
 from src.orchestration.state import create_initial_state
 
-
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_E2E") != "1",
     reason="E2E tests are gated behind RUN_E2E=1",

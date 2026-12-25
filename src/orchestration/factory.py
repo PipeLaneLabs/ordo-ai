@@ -28,7 +28,6 @@ from src.orchestration.controller import OrchestrationController
 from src.orchestration.nodes import DEVIATION_NODE
 from src.storage.workspace import Workspace
 
-
 _STAGE_AGENTS: dict[str, type[BaseAgent]] = {
     "tier_1_requirements": RequirementsStrategyAgent,
     "tier_1_validator": StrategyValidatorAgent,

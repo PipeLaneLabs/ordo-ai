@@ -21,7 +21,6 @@ from src.orchestration.factory import build_controller
 from src.orchestration.nodes import PIPELINE
 from src.orchestration.state import WorkflowState
 
-
 logger = structlog.get_logger()
 
 ControllerFactory = Callable[[str], OrchestrationController]

@@ -13,7 +13,6 @@ import pytest_asyncio
 from src.exceptions import CheckpointNotFoundError, DatabaseConnectionError
 from src.storage.checkpoint_repository import CheckpointRepository
 
-
 asyncpg_module = importlib.import_module("asyncpg")
 PostgresError = cast(type[Exception], asyncpg_module.PostgresError)
 

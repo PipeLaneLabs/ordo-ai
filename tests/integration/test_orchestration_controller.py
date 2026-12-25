@@ -17,7 +17,6 @@ from src.api.workflow_service import (
 from src.orchestration.nodes import PIPELINE
 from tests.mocks.scripted_agents import TOKENS_PER_CALL, make_controller, make_settings
 
-
 REQUEST = "Build a small service"
 
 

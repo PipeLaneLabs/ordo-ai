@@ -12,7 +12,6 @@ import pytest
 
 from src.config import Settings
 
-
 # Skip performance tests unless explicitly enabled
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_PERFORMANCE") != "1",

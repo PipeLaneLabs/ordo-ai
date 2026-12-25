@@ -23,7 +23,6 @@ from src.api.workflow_service import (
 )
 from src.auth.dependencies import require
 
-
 logger = structlog.get_logger()
 
 router = APIRouter(prefix="/workflow", tags=["workflows"])

@@ -17,7 +17,6 @@ from src.config import settings
 from src.exceptions import ConfigurationError
 from src.observability.logging import bind_agent_context
 
-
 # Get logger for this module
 logger = logging.getLogger(__name__)
 

@@ -16,7 +16,6 @@ from src.agents.tier_4.verdict import read_verdict
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -313,15 +312,13 @@ Generate the complete SECURITY_REPORT.md now.
         for file_path in code_files[:20]:  # Limit to 20 files to avoid token overflow
             try:
                 content = file_path.read_text(encoding="utf-8")
-                formatted.append(
-                    f"""
+                formatted.append(f"""
 ### File: {file_path}
 
 ```python
 {content}
 ```
-"""
-                )
+""")
             except (OSError, UnicodeDecodeError) as e:
                 logger.warning("Skipped unreadable file %s: %s", file_path, e)
                 continue

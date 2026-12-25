@@ -13,7 +13,6 @@ from src.llm.google_client import GoogleClient
 from src.llm.openrouter_client import OpenRouterClient
 from tests.mocks.scripted_agents import make_settings
 
-
 REPLY = LLMResponse(
     content="hi",
     model="m",

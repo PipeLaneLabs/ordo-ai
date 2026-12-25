@@ -21,7 +21,6 @@ from src.observability.metrics import (
     workflow_rejection_count,
 )
 
-
 __all__ = [
     "agent_execution_duration",
     "agent_rejections_total",

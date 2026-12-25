@@ -12,7 +12,6 @@ from dotenv import load_dotenv
 from rich.console import Console
 from rich.table import Table
 
-
 console = Console()
 
 # Load .env file
@@ -182,9 +181,7 @@ def main() -> int:
         console.print()
         console.print("[dim]Helpful commands:[/dim]")
         console.print("[dim]- Generate JWT secret: openssl rand -hex 32[/dim]")
-        console.print(
-            '[dim]- Generate encryption key: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"[/dim]'
-        )
+        console.print("[dim]- Generate encryption key: openssl rand -base64 32[/dim]")
         return 1
 
 

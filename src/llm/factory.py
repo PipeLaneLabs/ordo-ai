@@ -11,7 +11,6 @@ from src.llm.google_client import GoogleClient
 from src.llm.openrouter_client import OpenRouterClient
 from src.observability.metrics import llm_fallback_triggered_total
 
-
 logger = structlog.get_logger()
 
 _CLIENTS = {"openrouter": OpenRouterClient, "google": GoogleClient}
