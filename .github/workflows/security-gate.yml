@@ -4,14 +4,12 @@
 name: Security Gate (PR Blocker)
 on:
   pull_request:
-    branches: [main, staging, develop]
+    branches: [main, develop]
     types: [opened, synchronize, reopened] # Runs when PR is made or updated
   workflow_dispatch: # --- ADDED: MANUAL TRIGGER ---
 
 permissions:
-  contents: read
-  pull-requests: write
-  security-events: write # Required for CodeQL/Bandit reporting
+  contents: read # CodeQL asks for more in its own job
 
 jobs:
   dependency-review:
@@ -49,7 +47,7 @@ jobs:
           fetch-depth: 0
       
       - name: TruffleHog OSS Secret Scanner
-        uses: trufflesecurity/trufflehog@v3.101.0
+        uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47 # v3.101.0
         with:
           path: ./
           # CRITICAL FIX 2: Handle Manual Trigger (workflow_dispatch)

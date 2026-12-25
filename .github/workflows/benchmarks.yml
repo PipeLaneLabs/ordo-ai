@@ -1,0 +1,62 @@
+# Measures develop every night and compares it with earlier results on gh-pages.
+# On a pull request to main it only checks that the benchmarks run.
+name: Benchmarks
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  performance:
+    name: Performance Benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # Saves the results on gh-pages, and comments on a slow commit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+
+      - name: Install Poetry
+        run: |
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'poetry'
+
+      - name: Install dependencies
+        run: poetry install --no-root --with dev
+
+      - name: Run the benchmarks
+        env:
+          RUN_PERFORMANCE: "1"
+          OPENROUTER_API_KEY: sk-fake-key-for-testing
+          GOOGLE_API_KEY: fake-google-key
+          JWT_SECRET_KEY: fake-super-secret-key-for-testing-only
+          POSTGRES_PASSWORD: fake-password-for-testing
+          MINIO_SECRET_KEY: fake-minio-key-for-testing
+        run: >
+          poetry run pytest tests/performance -v --benchmark-only
+          --benchmark-json=benchmark-results.json --benchmark-min-rounds=5
+
+      - name: Compare with earlier results
+        if: github.event_name != 'pull_request'
+        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
+        with:
+          tool: pytest
+          output-file-path: benchmark-results.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: ${{ github.ref == 'refs/heads/main' }} # Scheduled runs use main
+          comment-on-alert: true
+          fail-on-alert: true
+          alert-threshold: '200%'

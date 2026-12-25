@@ -31,10 +31,12 @@ Compose reads `.env.docker`. Create it from `.env.example`. The passwords in the
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| Baseline CI | Pull requests, work branches | Format, lint, types, tests |
+| Baseline CI | Pull requests, `develop`, `main` | Format, lint, types, all tests except benchmarks |
 | Docker Check | Pull requests | Builds both images, runs the offline demo in the API image and calls both services |
-| Security Gate | Pull requests | Dependency review, secret scan, Bandit |
-| Semantic Release | Push to `develop`, `staging`, `main` | Tags a version and creates a GitHub release |
+| Security Gate | Pull requests | Dependency review, secret scan, CodeQL |
+| Benchmarks | Every night, pull requests to `main` | Compares speed with earlier results |
+| Weekly Security Audit | Every Monday | `pip-audit`, licences, dependency list, secrets in the whole history |
+| Semantic Release | Push to `develop`, `main` | Tags a version and creates a GitHub release |
 | Publish to GHCR | A published release | Pushes the API image |
 
 ## Secrets
@@ -44,7 +46,6 @@ Local runs read `.env` files, which Git ignores. Workflows read GitHub's reposit
 | GitHub secret | Used for | Required |
 |---|---|---|
 | `BOT_APP_ID`, `BOT_PRIVATE_KEY` | The bot that creates releases | Yes |
-| `GH_TOKEN`, `OPENROUTER_API_KEY` | AI-written release notes | Only for those |
 | `CODECOV_TOKEN` | Coverage upload | No |
 
 CI uses fake values for everything else. Add a secret only when a workflow needs it.

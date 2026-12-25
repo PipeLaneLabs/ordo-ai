@@ -1,9 +1,8 @@
 # ==========================================================
-# 🚀 SEMANTIC RELEASE (Three-Tier Versioning)
+# 🚀 SEMANTIC RELEASE (Alpha and Production)
 # ==========================================================
-# Runs on push to main/staging/develop and creates:
+# Runs on push to main/develop and creates:
 # - main: v1.0.0 (Production)
-# - staging: v1.0.0-beta.1 (Beta)
 # - develop: v1.0.0-alpha.1 (Alpha)
 # ==========================================================
 name: Semantic Release
@@ -12,7 +11,6 @@ on:
   push:
     branches:
       - main
-      - staging
       - develop
 
 jobs:
@@ -38,9 +36,9 @@ jobs:
       - name: Install Poetry
         run: |
           curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           # Install plugin in Poetry's CLI context
-          $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
+          "$HOME/.local/bin/poetry" self add "poetry-dynamic-versioning[plugin]"
       
       # 2. NOW SET UP PYTHON & CACHE (Moved Down)
       - uses: actions/setup-python@v7

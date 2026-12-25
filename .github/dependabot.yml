@@ -35,3 +35,4 @@ updates:
       - "github-actions"
     commit-message:
       prefix: "fix"
+      include: "scope" # The PR title check requires a scope

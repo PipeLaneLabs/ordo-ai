@@ -1,314 +1,118 @@
-# ==========================================================
-# 🚀 BASELINE CI (Fast Feedback for PRs)
-# ==========================================================
+# The checks every change must pass. Runs once per pull request, and again on
+# develop and main after a merge.
 name: Baseline CI
 
 on:
   pull_request:
-    # Trigger on PRs targeting any of our three main tiers
-    branches: [main, staging, develop]
+    branches: [main, develop]
   push:
-    # Trigger on personal work branches only
-    branches: ['feature/**', 'task/**', 'feat/**', 'fix/**', 'chore/**', 'dependabot/**']
-  workflow_dispatch: # --- ADDED: MANUAL TRIGGER ---
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baseline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # ------------------------------------------------------------------
-  # JOB 1: CODE QUALITY (Ruff, Black, MyPy)
-  # ------------------------------------------------------------------
   lint:
-    runs-on: ubuntu-latest
     name: Code Quality Checks
-    
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      
-      - name: Install Poetry 2.5.3
+
+      - name: Install Poetry
         run: |
           curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
-          # This helps the action find the poetry executable we just installed
-          cache-dependency-path: poetry.lock
-      
-      - name: Configure Poetry
-        run: |
-          poetry config virtualenvs.create true
-          poetry config virtualenvs.in-project true
-      
+
       - name: Install dependencies
         run: poetry install --no-root --with dev
-      
-      - name: Run Black formatter check
+
+      - name: Black
         run: poetry run black --check .
-      
-      - name: Run Ruff linter
+
+      # Includes the security rules (S), which cover most of what Bandit checks
+      - name: Ruff
         run: poetry run ruff check .
-      
-      - name: Run MyPy type checker
+
+      - name: mypy
         run: poetry run mypy
 
-  # ------------------------------------------------------------------
-  # JOB 2: TEST SUITE (Unit & Integration)
-  # ------------------------------------------------------------------
   test:
-    runs-on: ubuntu-latest
     name: Test Suite
-    
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: agent_ecosystem_test
-          POSTGRES_USER: agent_user
-          POSTGRES_PASSWORD: agent_password_secure_123
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-      
-      redis:
-        image: redis:7-alpine
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 6379:6379
-    
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Fake values: the settings only check that they are present and long enough
+      OPENROUTER_API_KEY: sk-fake-key-for-testing
+      GOOGLE_API_KEY: fake-google-key
+      JWT_SECRET_KEY: fake-super-secret-key-for-testing-only
+      MINIO_SECRET_KEY: fake-minio-key
+      POSTGRES_PASSWORD: fake-password
     steps:
       - uses: actions/checkout@v7
-      
-      - name: Install Poetry 2.5.3
+
+      - name: Install Poetry
         run: |
           curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
-          # This helps the action find the poetry executable we just installed
-          cache-dependency-path: poetry.lock
-      
-      - name: Configure Poetry
-        run: |
-          poetry config virtualenvs.create true
-          poetry config virtualenvs.in-project true
-            
+
       - name: Install dependencies
         run: poetry install --no-root --with dev
 
-      - name: Create reports directory
-        run: mkdir -p reports
-      
-      - name: Run unit tests
+      # The minimum coverage is in pyproject.toml
+      - name: Unit tests with coverage
+        run: >
+          poetry run pytest tests/unit
+          --cov --cov-report=xml --cov-report=term-missing
+          --junitxml=reports/unit.xml --durations=10
+
+      - name: Integration, API, security and end-to-end tests
         env:
-          OPENROUTER_API_KEY: "sk-fake-key-for-testing"
-          GOOGLE_API_KEY: "fake-google-key"
-          JWT_SECRET_KEY: "fake-super-secret-key-for-testing-only"
-          MINIO_SECRET_KEY: "fake-minio-key"
-          POSTGRES_PASSWORD: "fake-password"
-          POSTGRES_HOST: localhost
-          POSTGRES_PORT: 5432
-          POSTGRES_DB: agent_ecosystem_test
-          POSTGRES_USER: agent_user
-          REDIS_HOST: localhost
-          REDIS_PORT: 6379
+          RUN_GIT: "1"
+          RUN_E2E: "1"
         run: |
-          set -o pipefail
-          # Added --cov (The On Switch)
-          # Removed --cov=src and --cov-fail-under (Handled by TOML)
-          poetry run pytest tests/unit/ -v \
-            --cov \
-            --cov-report=xml \
-            --cov-report=term-missing \
-            --junitxml=reports/unit-junit.xml \
-            --durations=20 \
-            --durations-min=0.5 2>&1 | tee reports/unit-timing.txt
-      
-      - name: Run integration tests
+          git config --global user.email "ci@example.com"
+          git config --global user.name "ci"
+          poetry run pytest tests/integration tests/api tests/security tests/e2e \
+            --no-cov --junitxml=reports/integration.xml --durations=10
+
+      # The unit tests use a stand-in for Chainlit; this uses the real package
+      - name: Chat UI tests with the real Chainlit
         env:
-          POSTGRES_HOST: localhost
-          POSTGRES_PORT: 5432
-          POSTGRES_DB: agent_ecosystem_test
-          POSTGRES_USER: agent_user
-          POSTGRES_PASSWORD: agent_password_secure_123
-          REDIS_HOST: localhost
-          REDIS_PORT: 6379
-          OPENROUTER_API_KEY: "sk-fake-key-for-testing"
-          GOOGLE_API_KEY: "fake-google-key"
-          JWT_SECRET_KEY: "fake-super-secret-key-for-testing-only"
-          MINIO_SECRET_KEY: "fake-minio-key"
-        run: |
-          set -o pipefail
-          poetry run pytest tests/integration/ tests/api/ tests/security/ -v --no-cov \
-            --reruns 2 \
-            --reruns-delay 1 \
-            --junitxml=reports/integration-junit.xml \
-            --durations=20 \
-            --durations-min=0.5 2>&1 | tee reports/integration-timing.txt
+          RUN_CHAINLIT_REAL: "1"
+        run: >
+          poetry run pytest
+          tests/unit/test_chainlit_app.py
+          tests/unit/test_chainlit_app_extended.py
+          tests/unit/test_chainlit_callbacks_extended.py
+          --no-cov --junitxml=reports/chainlit.xml
 
-      - name: Generate scenario map
-        if: always()
-        env:
-          POSTGRES_HOST: localhost
-          POSTGRES_PORT: 5432
-          POSTGRES_DB: agent_ecosystem_test
-          POSTGRES_USER: agent_user
-          POSTGRES_PASSWORD: agent_password_secure_123
-          REDIS_HOST: localhost
-          REDIS_PORT: 6379
-          OPENROUTER_API_KEY: "sk-fake-key-for-testing"
-          GOOGLE_API_KEY: "fake-google-key"
-          JWT_SECRET_KEY: "fake-super-secret-key-for-testing-only"
-          MINIO_SECRET_KEY: "fake-minio-key"
-        run: |
-          poetry run pytest tests/integration/ --collect-only -q > reports/scenario-map.txt
-
-      - name: Summarize test results
-        if: always()
-        env:
-          REPORT_DIR: reports
-        run: |
-          python - <<'PY'
-          import glob
-          import os
-          import re
-          import xml.etree.ElementTree as ET
-
-          report_dir = os.environ.get("REPORT_DIR", "reports")
-          junit_files = sorted(glob.glob(os.path.join(report_dir, "*.xml")))
-          timing_files = sorted(glob.glob(os.path.join(report_dir, "*timing*.txt")))
-          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-
-          def write(line=""):
-              with open(summary_path, "a", encoding="utf-8") as handle:
-                  handle.write(line + "\n")
-
-          write("## Test Summary")
-
-          failures = []
-          for junit in junit_files:
-              try:
-                  root = ET.parse(junit).getroot()
-              except Exception:
-                  continue
-              for case in root.iter("testcase"):
-                  classname = case.attrib.get("classname", "")
-                  name = case.attrib.get("name", "")
-                  for tag in ("failure", "error"):
-                      for node in case.findall(tag):
-                          msg = (node.attrib.get("message") or "").strip()
-                          failures.append((classname, name, tag, msg))
-
-          write("### Failures")
-          if failures:
-              for classname, name, tag, msg in failures[:10]:
-                  test_name = ".".join([part for part in (classname, name) if part])
-                  if msg:
-                      write(f"- {test_name} ({tag}): {msg}")
-                  else:
-                      write(f"- {test_name} ({tag})")
-              if len(failures) > 10:
-                  write(f"- ... and {len(failures) - 10} more")
-          else:
-              write("- None")
-
-          slow = []
-          timing_re = re.compile(r"^\s*([0-9.]+)s\s+(call|setup|teardown)\s+(.+)$")
-          for timing in timing_files:
-              try:
-                  with open(timing, "r", encoding="utf-8", errors="ignore") as handle:
-                      for line in handle:
-                          match = timing_re.match(line.strip())
-                          if match:
-                              slow.append((float(match.group(1)), match.group(2), match.group(3)))
-              except FileNotFoundError:
-                  continue
-
-          slow.sort(reverse=True)
-          write("### Top 10 Slow Tests")
-          if slow:
-              for duration, kind, test_name in slow[:10]:
-                  write(f"- {duration:.2f}s {kind} {test_name}")
-          else:
-              write("- None")
-          PY
-      
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: ./coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: unittests
-          name: codecov-umbrella
           fail_ci_if_error: false
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: baseline-test-reports
+          name: test-reports
           path: reports/
-
-  # ------------------------------------------------------------------
-  # JOB 3: SECURITY SCAN (Bandit)
-  # ------------------------------------------------------------------
-  security:
-    runs-on: ubuntu-latest
-    name: Security Scans (Bandit)
-    
-    steps:
-      - uses: actions/checkout@v7
-      
-      # 1. NEW CACHING
-      - name: Install Poetry 2.5.3
-        run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: 'poetry'
-          # This helps the action find the poetry executable we just installed
-          cache-dependency-path: poetry.lock
-      
-      - name: Configure Poetry
-        run: |
-          poetry config virtualenvs.create true
-          poetry config virtualenvs.in-project true
-      
-      - name: Install dependencies
-        run: poetry install --no-root --with dev
-      
-      # 2. SECURE BANDIT RUN
-      - name: Run Bandit security scanner
-        # Runs the locked version from poetry.lock
-        run: poetry run bandit -c .bandit -f json -o bandit-report.json src/
-      
-      - name: Display Bandit results
-        if: always()
-        run: |
-          if [ -f bandit-report.json ]; then
-            cat bandit-report.json
-          fi
-      
-      - name: Upload Bandit report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: bandit-security-report
-          path: bandit-report.json
