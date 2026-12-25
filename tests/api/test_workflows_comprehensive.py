@@ -10,7 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.workflow_service import WorkflowService, get_workflow_service
-from src.auth.jwt_handler import Role, jwt_service
+from src.auth.jwt_handler import jwt_service
+from src.auth.rbac import Role
 from src.main import app
 from tests.mocks.scripted_agents import make_controller, make_settings
 

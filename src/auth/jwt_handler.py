@@ -13,7 +13,6 @@ import jwt
 from jwt.exceptions import ExpiredSignatureError, InvalidTokenError
 from pydantic import BaseModel
 
-from src.auth.rbac import Role as Role  # Re-exported for callers of this module
 from src.config import settings
 from src.exceptions import ConfigurationError
 from src.observability.logging import bind_agent_context
