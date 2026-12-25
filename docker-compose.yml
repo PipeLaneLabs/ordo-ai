@@ -1,7 +1,8 @@
 # ============================================================================
 # Multi-Tier Agent Ecosystem - Docker Compose Configuration
 # ============================================================================
-# Uses .env.docker for container-specific settings
+# Your settings come from .env, the same file that local runs use. Only what differs
+# inside a container, such as host names, is set here.
 
 services:
   # ============================================================================
@@ -120,7 +121,7 @@ services:
     container_name: agent-api
     restart: unless-stopped
     env_file:
-      - .env.docker
+      - .env
     depends_on:
       postgres:
         condition: service_healthy
@@ -147,13 +148,12 @@ services:
       MINIO_BUCKET: agent-artifacts
       MINIO_SECURE: "false"
       
-      # The model keys and JWT_SECRET_KEY come from .env.docker. Naming them here
+      # The model keys and JWT_SECRET_KEY come from .env. Naming them here
       # would replace those values with an empty or public one.
       
       # Application
       ENVIRONMENT: development
       LOG_LEVEL: INFO
-      MAX_MONTHLY_BUDGET: ${MAX_MONTHLY_BUDGET:-20.0}
       WORKFLOW_TIMEOUT_SECONDS: ${WORKFLOW_TIMEOUT_SECONDS:-14400}
       
       # Python
@@ -194,7 +194,7 @@ services:
     container_name: agent-ui
     restart: unless-stopped
     env_file:
-      - .env.docker
+      - .env
     depends_on:
       agent-api:
         condition: service_healthy
@@ -202,7 +202,10 @@ services:
       CHAINLIT_URL: http://0.0.0.0:8080
       CHAINLIT_APP_ROOT: /app/src/chainlit_app  # Where .chainlit/config.toml is
       FASTAPI_BACKEND_URL: http://agent-api:8000
-      # CHAINLIT_PASSWORD and CHAINLIT_AUTH_SECRET come from .env.docker. They have
+      POSTGRES_HOST: postgres
+      REDIS_HOST: redis
+      MINIO_ENDPOINT: minio:9000
+      # CHAINLIT_PASSWORD and CHAINLIT_AUTH_SECRET come from .env. They have
       # no default: a public one would let anyone sign in.
       PYTHONPATH: /app  # Python module resolution path
       HOST: 0.0.0.0
