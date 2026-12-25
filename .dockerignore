@@ -1,0 +1,9 @@
+# Allow only what the images copy, so no .env file, key or local report can get in.
+*
+!pyproject.toml
+!poetry.lock
+!src/
+
+**/.env*
+**/__pycache__/
+**/.files/

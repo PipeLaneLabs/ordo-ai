@@ -1,0 +1,54 @@
+# Architecture
+
+How the system is built today. Reasons are in the [decision records](adr/), and gaps are in the [roadmap](../plan/roadmap.md).
+
+## Parts
+
+```mermaid
+flowchart TB
+    API[REST API<br/>src/main.py, port 8000] --> S1[WorkflowService]
+    UI[Chat UI<br/>src/chainlit_app, port 8080] --> S2[WorkflowService]
+    S1 & S2 --> C[OrchestrationController<br/>LangGraph graph]
+    C --> A[Agents, tiers 0 to 5]
+    A --> L[LLM clients<br/>OpenRouter, then Google Gemini]
+    A --> W[Workspace<br/>one directory per workflow]
+    W --> T[Black, Ruff, mypy, pytest]
+```
+
+The API and the chat UI are separate processes. Each has its own `WorkflowService`, so neither sees the other's workflows.
+
+| Part | Responsibility |
+|---|---|
+| `src/api/workflow_service.py` | Starts workflows, keeps their status and takes approvals |
+| `src/orchestration/controller.py` | Builds the graph, pauses at approval gates and enforces the stage limit |
+| `src/orchestration/nodes.py` | `PIPELINE`: the stages, their order and their gates |
+| `src/orchestration/budget_guard.py` | Checks the token budget before each model call |
+| `src/agents/` | One class per agent, all on `BaseAgent` |
+| `src/llm/` | Provider clients, retries and fallback |
+| `src/storage/workspace.py` | Resolves generated paths and runs tools |
+
+## A workflow
+
+1. A request creates a workspace directory and an initial `WorkflowState`.
+2. Each stage in `PIPELINE` runs its agent, then its gate. An empty list of reasons passes; anything else rejects.
+3. A rejection goes to the tier 0 deviation handler, which picks the stage that must fix it. Every stage from there on must pass again.
+4. Repeated rejections stop the workflow and leave the issues for a person.
+5. The graph pauses at the approval gates that are switched on in the settings. By default these are after tier 4 and before the final stage.
+
+| Tier | Stages | Gate |
+|---|---|---|
+| 1 Planning | requirements, validator, architect | The validator rejects weak requirements |
+| 2 Preparation | planner, dependencies, infrastructure, observability | No GPL dependencies |
+| 3 Development | engineer, static analysis, quality | Files exist; tools, tests and coverage pass |
+| 4 Validation | security, product | Both must say `APPROVED` |
+| 5 Delivery | docs, deployment | A person approves first |
+
+## State
+
+Workflow state is held in memory ([ADR-0002](adr/0002-in-memory-workflow-state.md)). A restart loses running workflows, and the API must run with one worker. Code for PostgreSQL, Redis and MinIO is in `src/storage/`, but workflows do not depend on it yet.
+
+## Trust boundaries
+
+- **Requests** need a JWT with the right permission. The chat UI has no login, so it must stay on the local machine. Even there, a website open in the same browser could connect to it (D-13).
+- **Model output** is untrusted. It reaches the disk and the tools only through `Workspace`, which refuses paths outside the workflow's directory and hides the service's secrets.
+- **Generated tests** still run as the service's own user. That is the largest open risk (D-01).

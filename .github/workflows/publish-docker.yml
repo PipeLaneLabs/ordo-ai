@@ -67,4 +67,4 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             # Ensure your Dockerfile has: ARG POETRY_DYNAMIC_VERSIONING_BYPASS
-            POETRY_DYNAMIC_VERSIONING_BYPASS=${{ github.ref_name }}
+            POETRY_DYNAMIC_VERSIONING_BYPASS=${{ github.event_name == 'release' && github.ref_name || '0.0.0' }}

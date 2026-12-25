@@ -202,6 +202,7 @@ services:
         condition: service_healthy
     environment:
       CHAINLIT_URL: http://0.0.0.0:8080
+      CHAINLIT_APP_ROOT: /app/src/chainlit_app  # Where .chainlit/config.toml is
       FASTAPI_BACKEND_URL: http://agent-api:8000
       CHAINLIT_AUTH_SECRET: ${CHAINLIT_AUTH_SECRET:-dev-chainlit-secret-change-in-prod}
       PYTHONPATH: /app  # Python module resolution path

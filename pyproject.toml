@@ -1,13 +1,12 @@
 [project]
 name = "multi-tier-agent-ecosystem"
-version = "0.0.0"
 description = "A LangGraph multi-agent pipeline that plans, writes, checks and documents code behind quality gates"
 authors = [
     {name = "Harman"}
 ]
 license = "MIT"
 requires-python = ">=3.12,<3.13"
-dynamic = ["dependencies"]
+dynamic = ["dependencies", "version"]
 
 [tool.poetry]
 name = "multi-tier-agent-ecosystem"
@@ -301,7 +300,8 @@ tag = true
 push = true
 upload_to_pypi = false
 upload_to_release = true
-build_command = "pip install poetry poetry-dynamic-versioning && poetry build"
+# The new tag does not exist yet when this runs, so the version is passed in
+build_command = "pip install poetry poetry-dynamic-versioning && POETRY_DYNAMIC_VERSIONING_BYPASS=$NEW_VERSION poetry build"
 
 # ------------------------------------------------------------------
 # 🌳 THREE-TIER PROMOTION STRATEGY (Alpha → Beta → Production)

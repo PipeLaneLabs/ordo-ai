@@ -81,7 +81,7 @@ poetry run pytest
 poetry run black --check . && poetry run ruff check . && poetry run mypy
 ```
 
-The unit tests cover 87% of `src`, branches included. The integration tests run the real graph and agents, and the API tests use real tokens. CI also runs Bandit, dependency review and secret scanning.
+The unit tests cover 87% of `src`, branches included. The integration tests run the real graph and agents, and the API tests use real tokens. CI also builds both Docker images and runs the offline demo inside one, and runs Bandit, dependency review and secret scanning.
 
 **Built with** Python 3.12, LangGraph, FastAPI, Chainlit, Pydantic, structlog and Prometheus.
 
@@ -89,6 +89,7 @@ The unit tests cover 87% of `src`, branches included. The integration tests run 
 
 - [Developer guide](DEVELOPER_GUIDE.md) and [troubleshooting](docs/TROUBLESHOOTING.md)
 - [Guide for contributors and coding agents](AGENTS.md)
+- [Architecture](docs/architecture/overview.md), [deployment](docs/operations/deployment.md) and [observability](docs/operations/observability.md)
 - [Engineering standards](docs/standards/engineering-standards.md)
 - [Roadmap and known gaps](docs/plan/roadmap.md) and [changelog](docs/plan/changelog.md)
 
