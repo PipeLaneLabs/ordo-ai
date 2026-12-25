@@ -25,7 +25,7 @@ All ports listen on `127.0.0.1` only.
 | `prometheus` | 9090 | Scrapes `/metrics` on the API |
 | `grafana` | 3000 | Shows what Prometheus collects |
 
-Compose reads `.env.docker`. Create it from `.env.example`. The passwords in the compose file are for local development only.
+Compose reads `.env`, the same file as local runs. Create it from `.env.example`. Compose sets the container host names itself. The passwords in the compose file are for local development only.
 
 ## GitHub Actions
 
@@ -42,7 +42,7 @@ Compose reads `.env.docker`. Create it from `.env.example`. The passwords in the
 
 ## Secrets
 
-Local runs read `.env` files, which Git ignores. Workflows read GitHub's repository secrets, which nobody can read back, so they do not replace the `.env` files.
+Local runs and Compose read one `.env` file, which Git ignores. Workflows read GitHub's repository secrets, which nobody can read back, so they do not replace `.env`.
 
 | GitHub secret | Used for | Required |
 |---|---|---|
