@@ -49,7 +49,7 @@ COPY pyproject.toml poetry.lock ./
 # --- CHANGE 2: Accept the version from GitHub Actions ---
 # We use this variable to tell the plugin "Here is the version" 
 # since it cannot find .git tags inside the container.
-ARG POETRY_DYNAMIC_VERSIONING_BYPASS
+ARG POETRY_DYNAMIC_VERSIONING_BYPASS=0.0.0
 ENV POETRY_DYNAMIC_VERSIONING_BYPASS=${POETRY_DYNAMIC_VERSIONING_BYPASS}
 
 # Install dependencies
