@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- The API refuses an example `JWT_SECRET_KEY`, and `docker-compose.yml` no longer has a public default for it. Before, anyone who could reach that API could sign their own token. **Generate your own** if the API stops with a message about it.
+- Compose uses the model keys from `.env.docker`. Before, it replaced them with empty ones.
 - The chat UI requires a login and refuses connections from other websites. Before, any website open in the same browser could start a workflow. **Set `CHAINLIT_PASSWORD` and `CHAINLIT_AUTH_SECRET`**, or it does not start.
 - The `latest` Docker tag is the newest full release. Before, alphas took it too.
 - The weekly audit fails when it finds a vulnerability or a secret. Before, it reported success either way, and its dependency list was never created.

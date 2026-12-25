@@ -7,18 +7,14 @@ import logging
 
 import chainlit as cl
 
-from src.config import settings
+from src.config import is_example_secret, settings
 from src.exceptions import ConfigurationError
 
 logger = logging.getLogger(__name__)
 
-# Every example value in .env.example contains this. They are public, so anyone
-# could sign in, or sign a login of their own, with one of them.
-_EXAMPLE_MARK = "change-this"
-
 
 def _is_usable(secret: str | None) -> bool:
-    return bool(secret) and _EXAMPLE_MARK not in str(secret)
+    return bool(secret) and not is_example_secret(str(secret))
 
 
 async def authenticate(username: str, password: str) -> cl.User | None:
