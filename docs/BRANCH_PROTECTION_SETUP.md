@@ -4,7 +4,7 @@
 feat/*, fix/*, chore/*, docs/*  ->  develop (alpha releases)  ->  main (releases)
 ```
 
-GitHub enforces this with two rulesets, under **Settings > Rules > Rulesets**.
+GitHub enforces this with rulesets, under **Settings > Rules > Rulesets**.
 
 | Rule | `develop` | `main` |
 |---|---|---|
@@ -12,10 +12,13 @@ GitHub enforces this with two rulesets, under **Settings > Rules > Rulesets**.
 | Merge method | Squash | Merge commit |
 | Approvals | 0, while there is one maintainer | 0 |
 | Resolved conversations | Yes | Yes |
-| Branch is up to date and checks pass | Yes | Yes |
+| Checks pass | Yes | Yes |
+| Branch is up to date first | Yes | No: promotions leave a merge commit that only `main` has |
 | No deletion or force-push | Yes | Yes |
 | Linear history | Yes | No |
 | Administrators | May bypass on a pull request, never by pushing | Same |
+
+A third ruleset stops anyone from moving or deleting a version tag (`v*`). Bots have no bypass: the release bot only creates tags.
 
 When a second person joins, require one approval again.
 
@@ -25,7 +28,8 @@ When a second person joins, require one approval again.
 |---|---|---|
 | Code Quality Checks, Test Suite | Baseline CI | Both |
 | API Image, Chat UI Image | Docker Check | Both |
-| Dependency Review, Secret Scanning, CodeQL | Security Gate | Both |
+| Dependency Review, Secret Scanning | Security Gate | Both |
+| CodeQL Security Analysis (python) | CodeQL | Both |
 | Validate PR Title | Lint PR Title | Both |
 | Validate Branch Promotion Path | Branch Protection Validator | Both |
 | Performance Benchmarks | Benchmarks | `main` |
