@@ -10,6 +10,14 @@ from typing import Literal
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Parts of the example secrets that this public repository has shown, now or before
+_EXAMPLE_MARKS = ("change-this", "change-in-prod")
+
+
+def is_example_secret(value: str) -> bool:
+    """Tell whether a secret is an example value, which anyone can read."""
+    return any(mark in value.lower() for mark in _EXAMPLE_MARKS)
+
 
 class Settings(BaseSettings):
     """
@@ -186,9 +194,14 @@ class Settings(BaseSettings):
     @field_validator("jwt_secret_key")
     @classmethod
     def validate_jwt_secret(cls, v: str) -> str:
-        """Validate JWT secret key length."""
+        """Refuse a signing secret that is short or public."""
         if len(v) < 32:
             raise ValueError("JWT secret key must be at least 32 characters")
+        if is_example_secret(v):
+            raise ValueError(
+                "JWT_SECRET_KEY is an example value. "
+                "Generate your own with: openssl rand -hex 32"
+            )
         return v
 
     @field_validator("postgres_password")

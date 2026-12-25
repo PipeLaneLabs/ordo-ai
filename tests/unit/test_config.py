@@ -61,6 +61,20 @@ class TestSettingsValidation:
 
         assert "at least 32 characters" in str(exc_info.value).lower()
 
+    @pytest.mark.parametrize(
+        "secret",
+        [
+            "your-super-secret-jwt-key-minimum-32-characters-long-change-this",
+            "dev-secret-key-change-in-production-min-32-chars",
+        ],
+    )
+    def test_public_jwt_secret_is_refused(self, monkeypatch, secret):
+        """Anyone could sign a token with a secret from the public repository."""
+        monkeypatch.setenv("JWT_SECRET_KEY", secret)
+
+        with pytest.raises(PydanticValidationError, match="example value"):
+            SettingsType()
+
     def test_password_too_short(self, monkeypatch):
         """Test that passwords must be at least 8 characters."""
         monkeypatch.setenv("OPENROUTER_API_KEY", "test_key_1234567890")

@@ -147,14 +147,12 @@ services:
       MINIO_BUCKET: agent-artifacts
       MINIO_SECURE: "false"
       
-      # LLM Providers (from .env file)
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
-      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+      # The model keys and JWT_SECRET_KEY come from .env.docker. Naming them here
+      # would replace those values with an empty or public one.
       
       # Application
       ENVIRONMENT: development
       LOG_LEVEL: INFO
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-secret-key-change-in-production-min-32-chars}
       MAX_MONTHLY_BUDGET: ${MAX_MONTHLY_BUDGET:-20.0}
       WORKFLOW_TIMEOUT_SECONDS: ${WORKFLOW_TIMEOUT_SECONDS:-14400}
       
