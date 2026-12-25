@@ -2,5 +2,4 @@
 
 from tests.mocks.mock_agents import MockFailingAgent, MockSimpleAgent
 
-
 __all__ = ["MockFailingAgent", "MockSimpleAgent"]

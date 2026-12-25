@@ -20,7 +20,6 @@ from src.api.workflows import router as workflows_router
 from src.config import settings
 from src.observability.logging import configure_logging
 
-
 configure_logging()
 logger = structlog.get_logger()
 

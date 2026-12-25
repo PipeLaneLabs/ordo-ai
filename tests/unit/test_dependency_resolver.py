@@ -66,7 +66,7 @@ async def test_build_prompt_success(agent, workflow_state):
 async def test_build_prompt_missing_tasks(agent, workflow_state):
     agent._read_if_exists.side_effect = [None, "Architecture"]
 
-    with pytest.raises(ValueError, match="TASKS.md not found"):
+    with pytest.raises(ValueError, match=r"TASKS\.md not found"):
         await agent._build_prompt(workflow_state)
 
 

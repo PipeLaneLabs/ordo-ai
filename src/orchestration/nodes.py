@@ -7,7 +7,7 @@ an entry; the graph, the routing and the progress figures all follow from it.
 from __future__ import annotations
 
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
@@ -18,14 +18,19 @@ from src.exceptions import AgentRejectionError, HumanApprovalTimeoutError
 from src.observability.metrics import agent_execution_duration, agent_rejections_total
 from src.orchestration.state import WorkflowState, increment_rejection_count
 
-
 logger = structlog.get_logger()
 
 DEVIATION_NODE = "tier_0_deviation"
 
 Phase = Literal["planning", "preparation", "development", "validation", "delivery"]
 Gate = Callable[[dict[str, Any]], list[str]]
-Node = Callable[[WorkflowState], Awaitable[WorkflowState]]
+
+
+class Node(Protocol):
+    """A graph node; LangGraph matches the ``state`` parameter by name."""
+
+    async def __call__(self, state: WorkflowState) -> WorkflowState:
+        """Run the node and return the new state."""
 
 
 class Agent(Protocol):

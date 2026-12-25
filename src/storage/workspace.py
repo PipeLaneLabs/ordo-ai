@@ -16,7 +16,6 @@ import structlog
 
 from src.exceptions import FileGenerationError
 
-
 logger = structlog.get_logger()
 
 TOOL_TIMEOUT_SECONDS = 120

@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from src.storage.checkpoint_repository import Base
 
-
 # Get the Alembic config object
 config = context.config
 

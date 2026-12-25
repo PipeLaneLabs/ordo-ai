@@ -24,12 +24,12 @@ jobs:
     steps:
       - name: Generate Bot Token
         id: generate_token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ steps.generate_token.outputs.token }}
@@ -37,13 +37,13 @@ jobs:
       # 1. INSTALL POETRY FIRST (Moved Up)
       - name: Install Poetry
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           # Install plugin in Poetry's CLI context
           $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
       
       # 2. NOW SET UP PYTHON & CACHE (Moved Down)
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'

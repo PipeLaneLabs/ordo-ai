@@ -10,7 +10,6 @@ from src.orchestration.controller import OrchestrationController
 from src.orchestration.nodes import DEVIATION_NODE, PIPELINE
 from src.orchestration.state import WorkflowState, update_budget
 
-
 TOKENS_PER_CALL = 10
 
 # A result that satisfies every gate in the pipeline.

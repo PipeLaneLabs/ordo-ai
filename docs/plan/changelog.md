@@ -28,3 +28,7 @@
 - `POST /workflow/start` returns 202, because the work continues in the background.
 - Container ports listen on loopback only, and the API runs one worker.
 - Tests run in a temporary directory and no longer write to the repository.
+- Dependencies are upgraded past every open security alert, including LangGraph 1.3, FastAPI 0.168 and Chainlit 2.12.
+- `langchain`, `langchain-openai`, `langchain-google-genai`, `cryptography` and `safety` are no longer direct dependencies, because nothing needed them. `pip-audit` does the weekly scan.
+- `tiktoken` is a declared dependency. Before, it was installed only because another package needed it.
+- All other packages, GitHub Actions, commit hooks and Poetry are at their latest versions, except `pip-licenses`, whose 6.0 release makes Poetry hang.

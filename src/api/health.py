@@ -17,7 +17,6 @@ from src.api.schemas import HealthCheckResponse, HealthStatus, ReadinessCheckRes
 from src.config import settings
 from src.observability.logging import bind_agent_context
 
-
 # Get logger for this module
 logger = logging.getLogger(__name__)
 

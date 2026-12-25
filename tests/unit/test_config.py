@@ -12,7 +12,6 @@ from pydantic import ValidationError as PydanticValidationError
 
 from src.config import Settings
 
-
 SettingsType = cast(Any, Settings)
 
 

@@ -19,13 +19,13 @@ jobs:
     name: Dependency Review (Vulnerabilities + Licenses)
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # CRITICAL FIX 1: Fetch full history so the action can compare commits
           fetch-depth: 0 
       
       - name: Dependency Review Action
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
         with:
           config-file: './.github/dependency-review-config.yml'
           fail-on-severity: high
@@ -43,13 +43,13 @@ jobs:
     name: Secret Scanning (TruffleHog)
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Scan only the PR changes (not full history for speed)
           fetch-depth: 0
       
       - name: TruffleHog OSS Secret Scanner
-        uses: trufflesecurity/trufflehog@main
+        uses: trufflesecurity/trufflehog@v3.101.0
         with:
           path: ./
           # CRITICAL FIX 2: Handle Manual Trigger (workflow_dispatch)
@@ -75,19 +75,19 @@ jobs:
         language: [python]
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           # Use the default query suite (includes security queries)
           queries: security-and-quality
       
       - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
+        uses: github/codeql-action/autobuild@v4
       
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"

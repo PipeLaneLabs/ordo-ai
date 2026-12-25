@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-
 _STATUS_LINE = re.compile(r"\*\*Overall Status:\*\*(.*)", re.IGNORECASE)
 
 

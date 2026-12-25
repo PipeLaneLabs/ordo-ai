@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import cast
 
 import redis.asyncio as redis
 import structlog
 
 from src.config import settings
 from src.exceptions import CacheError
-
 
 logger = structlog.get_logger(__name__)
 
@@ -96,7 +96,8 @@ class RedisCache:
         try:
             value = await self.client.get(key)
             logger.debug("cache.get", key=key, found=value is not None)
-            return value  # type: ignore[no-any-return]
+            # The pool decodes responses, so this is never bytes.
+            return cast(str | None, value)
 
         except redis.RedisError as e:
             logger.error("cache.get_failed", key=key, error=str(e))
@@ -164,7 +165,7 @@ class RedisCache:
             deleted = result > 0
 
             logger.debug("cache.delete", key=key, deleted=deleted)
-            return deleted  # type: ignore[no-any-return]
+            return deleted
 
         except redis.RedisError as e:
             logger.error("cache.delete_failed", key=key, error=str(e))
@@ -196,7 +197,7 @@ class RedisCache:
             exists = result > 0
 
             logger.debug("cache.exists", key=key, exists=exists)
-            return exists  # type: ignore[no-any-return]
+            return exists
 
         except redis.RedisError as e:
             logger.error("cache.exists_failed", key=key, error=str(e))
@@ -227,7 +228,7 @@ class RedisCache:
         try:
             new_value = await self.client.incrby(key, amount)
             logger.debug("cache.increment", key=key, amount=amount, new_value=new_value)
-            return new_value  # type: ignore[no-any-return]
+            return new_value
 
         except redis.RedisError as e:
             logger.error("cache.increment_failed", key=key, error=str(e))
@@ -283,7 +284,7 @@ class RedisCache:
                 allowed=allowed,
             )
 
-            return allowed  # type: ignore[no-any-return]
+            return allowed
 
         except redis.RedisError as e:
             logger.error("rate_limit.check_failed", key=key, error=str(e))
@@ -324,7 +325,9 @@ class RedisCache:
 
         try:
             # Try to acquire lock
-            acquired = await self.client.set(lock_key, "1", nx=True, ex=timeout_seconds)
+            acquired = bool(
+                await self.client.set(lock_key, "1", nx=True, ex=timeout_seconds)
+            )
 
             if acquired:
                 logger.info(

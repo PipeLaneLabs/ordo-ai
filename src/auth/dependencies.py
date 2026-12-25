@@ -13,7 +13,6 @@ from jwt.exceptions import ExpiredSignatureError, InvalidTokenError
 from src.auth.jwt_handler import jwt_service
 from src.auth.rbac import check_permission
 
-
 logger = logging.getLogger(__name__)
 
 # auto_error is off so that a missing header gives 401, not FastAPI's 403.

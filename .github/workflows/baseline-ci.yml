@@ -21,15 +21,15 @@ jobs:
     name: Code Quality Checks
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -86,15 +86,15 @@ jobs:
           - 6379:6379
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -247,16 +247,17 @@ jobs:
           PY
       
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@v7
         with:
           files: ./coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
           flags: unittests
           name: codecov-umbrella
           fail_ci_if_error: false
 
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: baseline-test-reports
           path: reports/
@@ -269,16 +270,16 @@ jobs:
     name: Security Scans (Bandit)
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
       # 1. NEW CACHING
-      - name: Install Poetry 2.3.1
+      - name: Install Poetry 2.5.3
         run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.3.1
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'poetry'
@@ -307,7 +308,7 @@ jobs:
       
       - name: Upload Bandit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bandit-security-report
           path: bandit-report.json

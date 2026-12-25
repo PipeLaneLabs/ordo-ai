@@ -6,17 +6,16 @@ Implements authorization checks based on user roles and permissions.
 
 import logging
 from collections.abc import Callable
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from src.exceptions import ConfigurationError
-
 
 # Get logger for this module
 logger = logging.getLogger(__name__)
 
 
-class Role(str, Enum):
+class Role(StrEnum):
     """User roles for RBAC."""
 
     ADMIN = "admin"

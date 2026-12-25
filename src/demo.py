@@ -20,7 +20,6 @@ import structlog
 
 from src.llm.base_client import BaseLLMClient, LLMResponse
 
-
 if TYPE_CHECKING:
     from src.orchestration.state import WorkflowState
 

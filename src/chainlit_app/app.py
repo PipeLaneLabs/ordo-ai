@@ -24,7 +24,6 @@ from src.config import settings
 from src.exceptions import WorkflowError
 from src.observability.logging import bind_workflow_context
 
-
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 1
@@ -205,8 +204,7 @@ async def _handle_check_status(_message: cl.Message) -> None:
     current = await _current_status()
     if current is None:
         return
-    await cl.Message(
-        content=f"""
+    await cl.Message(content=f"""
 # Workflow Status
 
 **Workflow ID:** `{current.workflow_id}`
@@ -215,8 +213,7 @@ async def _handle_check_status(_message: cl.Message) -> None:
 **Last agent:** {current.current_agent or "None yet"}
 **Progress:** {current.progress:.0f}%
 **Last updated:** {current.updated_at.isoformat()}
-"""
-    ).send()  # type: ignore[no-untyped-call]
+""").send()  # type: ignore[no-untyped-call]
 
 
 async def _handle_approval(message: cl.Message) -> None:
@@ -243,16 +240,14 @@ async def _handle_budget_query(_message: cl.Message) -> None:
     current = await _current_status()
     if current is None:
         return
-    await cl.Message(
-        content=f"""
+    await cl.Message(content=f"""
 # Budget Summary
 
 | | Used | Remaining |
 |---|---|---|
 | Tokens | {current.budget_used_tokens:,} | {current.budget_remaining_tokens:,} |
 | Cost | ${current.budget_used_cost:.4f} | ${current.budget_remaining_cost:.2f} |
-"""
-    ).send()  # type: ignore[no-untyped-call]
+""").send()  # type: ignore[no-untyped-call]
 
 
 async def _handle_generic_request(_message: cl.Message) -> None:

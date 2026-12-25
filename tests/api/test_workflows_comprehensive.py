@@ -15,7 +15,6 @@ from src.auth.rbac import Role
 from src.main import app
 from tests.mocks.scripted_agents import make_controller, make_settings
 
-
 REQUEST = {"user_request": "Build a REST API for notes"}
 
 
