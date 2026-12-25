@@ -304,7 +304,7 @@ upload_to_release = true
 build_command = "pip install poetry poetry-dynamic-versioning && POETRY_DYNAMIC_VERSIONING_BYPASS=$NEW_VERSION poetry build"
 
 # ------------------------------------------------------------------
-# 🌳 THREE-TIER PROMOTION STRATEGY (Alpha → Beta → Production)
+# 🌳 PROMOTION STRATEGY (Alpha → Production)
 # ------------------------------------------------------------------
 
 # Tier 1: Main (Production) -> v1.0.0
@@ -312,13 +312,7 @@ build_command = "pip install poetry poetry-dynamic-versioning && POETRY_DYNAMIC_
 match = "main"
 prerelease = false
 
-# Tier 2: Staging (Beta) -> v1.0.0-beta.1
-[tool.semantic_release.branches.staging]
-match = "staging"
-prerelease = true
-prerelease_token = "beta"
-
-# Tier 3: Develop (Alpha) -> v1.0.0-alpha.1
+# Tier 2: Develop (Alpha) -> v1.0.0-alpha.1
 [tool.semantic_release.branches.develop]
 match = "develop"
 prerelease = true

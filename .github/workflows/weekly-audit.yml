@@ -6,6 +6,9 @@ on:
     - cron: '0 0 * * 1'
   workflow_dispatch:  # Allow manual triggering
 
+permissions:
+  contents: read
+
 jobs:
   deep-security-scan:
     runs-on: ubuntu-latest
@@ -20,8 +23,8 @@ jobs:
       - name: Install Poetry 2.5.3
         run: |
           curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
-          $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/poetry" self add "poetry-dynamic-versioning[plugin]"
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -43,7 +46,7 @@ jobs:
       - name: Run pip-audit (OSV Database)
         run: |
           # Uses the version locked in poetry.lock
-          poetry run pip-audit --desc --format json --output pip-audit-report.json || true
+          poetry run pip-audit --desc --format json --output pip-audit-report.json
       
       - name: Display pip-audit results
         if: always()
@@ -65,57 +68,22 @@ jobs:
   sbom-generation:
     runs-on: ubuntu-latest
     name: Generate SBOM (Software Bill of Materials)
-    
-    steps:
-      - uses: actions/checkout@v7
-      
-      - name: Install Poetry 2.5.3
-        run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
-          $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: 'poetry'
-          # This helps the action find the poetry executable we just installed
-          cache-dependency-path: poetry.lock
-      
-      - name: Install dependencies
-        run: poetry install --no-root
-      
-      - name: Generate CycloneDX SBOM
-        uses: CycloneDX/gh-python-generate-sbom@v2
-        with:
-          input: ./pyproject.toml
-          output: sbom.xml
-          format: xml
-      
-      - name: Generate SBOM in JSON format
-        uses: CycloneDX/gh-python-generate-sbom@v2
-        with:
-          input: ./pyproject.toml
-          output: sbom.json
-          format: json
-      
-      - name: Upload SBOM artifacts
+    steps:
+      # GitHub builds this list from poetry.lock and the workflows
+      - name: Export the SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > sbom.spdx.json
+          jq -e '.packages | length > 0' sbom.spdx.json
+
+      - name: Upload the SBOM
         uses: actions/upload-artifact@v7
         with:
           name: sbom-${{ github.run_number }}
-          path: |
-            sbom.xml
-            sbom.json
+          path: sbom.spdx.json
           retention-days: 90
-      
-      - name: Create SBOM release (Optional)
-        if: github.ref == 'refs/heads/main'
-        run: |
-          DATE=$(date +%Y%m%d)
-          echo "SBOM generated on $DATE" > sbom-README.txt
-          echo "Project: Multi-Tier Agent Ecosystem" >> sbom-README.txt
-          echo "Python Version: 3.12" >> sbom-README.txt
 
   license-compliance:
     runs-on: ubuntu-latest
@@ -127,8 +95,8 @@ jobs:
       - name: Install Poetry 2.5.3
         run: |
           curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
-          $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/poetry" self add "poetry-dynamic-versioning[plugin]"
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -205,17 +173,10 @@ jobs:
       
       - name: TruffleHog Deep Scan
         # 3. PINNED VERSION (Safer than @main)
-        uses: trufflesecurity/trufflehog@v3.101.0
+        uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47 # v3.101.0
         with:
           path: ./
           extra_args: --only-verified --json --debug
-        continue-on-error: true
-      
-      - name: Create scan summary
-        if: always()
-        run: |
-          echo "Full historical secret scan completed"
-          echo "Check the workflow logs for any findings"
 
   code-metrics:
     runs-on: ubuntu-latest
@@ -227,8 +188,8 @@ jobs:
       - name: Install Poetry 2.5.3
         run: |
           curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
-          $HOME/.local/bin/poetry self add "poetry-dynamic-versioning[plugin]"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/poetry" self add "poetry-dynamic-versioning[plugin]"
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -262,31 +223,3 @@ jobs:
             radon-complexity.json
             radon-maintainability.json
           retention-days: 90
-
-  summary:
-    runs-on: ubuntu-latest
-    name: Generate Audit Summary
-    needs: [deep-security-scan, sbom-generation, license-compliance, historical-secret-scan, code-metrics]
-    if: always()
-    
-    steps:
-      - name: Create summary
-        run: |
-          echo "# Weekly Security Audit Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## Jobs Completed:" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Deep Security Scan (pip-audit)" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ SBOM Generation (CycloneDX)" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ License Compliance Check" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Historical Secret Scan (TruffleHog)" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Code Metrics (Radon)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## Artifacts:" >> $GITHUB_STEP_SUMMARY
-          echo "- Vulnerability reports (pip-audit)" >> $GITHUB_STEP_SUMMARY
-          echo "- SBOM files (XML, JSON)" >> $GITHUB_STEP_SUMMARY
-          echo "- License reports (Markdown, JSON)" >> $GITHUB_STEP_SUMMARY
-          echo "- Code complexity metrics" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "All artifacts are retained for 90 days." >> $GITHUB_STEP_SUMMARY

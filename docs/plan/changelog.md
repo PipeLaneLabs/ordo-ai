@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- The weekly audit fails when it finds a vulnerability or a secret. Before, it reported success either way, and its dependency list was never created.
 - Release files are attached to the new release and carry its version. Before, they went to the highest version, named `0.0.0`.
 - The LangGraph graph compiles and runs the real agents. Before, it failed on a reserved state field and every node was a stub.
 - All `/workflow` routes work. Before, each one returned 500.
@@ -25,6 +26,7 @@
 
 ### Changed
 
+- CI runs each check once per pull request, now with the end-to-end tests. The `staging` branch, the separate Bandit job, the AI release notes and the contributors job are gone.
 - The chat UI shows real progress and cost in place of a simulation.
 - `POST /workflow/start` returns 202, because the work continues in the background.
 - Container ports listen on loopback only, and the API runs one worker.
