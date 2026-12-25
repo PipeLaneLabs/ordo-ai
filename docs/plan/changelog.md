@@ -7,6 +7,7 @@
 - The API refuses an example `JWT_SECRET_KEY`, and `docker-compose.yml` no longer has a public default for it. Before, anyone who could reach that API could sign their own token. **Generate your own** if the API stops with a message about it.
 - Compose uses the model keys from `.env`. Before, it replaced them with empty ones.
 - The budget in `.env.example` works. It was named `MAX_MONTHLY_BUDGET`, which the app ignored. **Rename it to `MAX_MONTHLY_BUDGET_USD`** in your own file.
+- `docker compose up` works again. MinIO's own images are no longer public, so Compose uses Chainguard's build. The database setup script no longer stops PostgreSQL on its first start.
 - `scripts/validate_env.py` refuses example secrets and no longer prints the start of real ones.
 - The chat UI requires a login and refuses connections from other websites. Before, any website open in the same browser could start a workflow. **Set `CHAINLIT_PASSWORD` and `CHAINLIT_AUTH_SECRET`**, or it does not start.
 - The `latest` Docker tag is the newest full release. Before, alphas took it too.

@@ -75,7 +75,10 @@ services:
         max-file: "3"
 
   minio:
-    image: minio/minio:latest
+    # MinIO's own images are no longer public. Root, so that it can write to volumes
+    # that those images created.
+    image: cgr.dev/chainguard/minio:latest
+    user: "0:0"
     container_name: minio
     restart: unless-stopped
     environment:
@@ -88,7 +91,7 @@ services:
       - "127.0.0.1:9000:9000"  # S3 API
       - "127.0.0.1:9001:9001"  # Web Console
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/ready"]
+      test: ["CMD", "mc", "ready", "local"]
       interval: 30s
       timeout: 20s
       retries: 3

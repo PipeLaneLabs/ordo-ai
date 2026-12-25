@@ -360,10 +360,13 @@ VALUES (
     )
 );
 
-RAISE NOTICE '============================================================================';
-RAISE NOTICE 'DATABASE INITIALIZATION COMPLETE';
-RAISE NOTICE '============================================================================';
-RAISE NOTICE 'Tables:      checkpoints, workflows, audit_events, artifacts, budget_tracking, quality_gates';
-RAISE NOTICE 'Views:       workflow_summary';
-RAISE NOTICE 'Functions:   cleanup_abandoned_checkpoints, archive_completed_workflows, refresh_workflow_summary';
-RAISE NOTICE '============================================================================';
+DO $$
+BEGIN
+    RAISE NOTICE '============================================================================';
+    RAISE NOTICE 'DATABASE INITIALIZATION COMPLETE';
+    RAISE NOTICE '============================================================================';
+    RAISE NOTICE 'Tables:      checkpoints, workflows, audit_events, artifacts, budget_tracking, quality_gates';
+    RAISE NOTICE 'Views:       workflow_summary';
+    RAISE NOTICE 'Functions:   cleanup_abandoned_checkpoints, archive_completed_workflows, refresh_workflow_summary';
+    RAISE NOTICE '============================================================================';
+END $$;
