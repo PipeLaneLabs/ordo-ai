@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from src.api.workflow_service import WorkflowService
+from tests.chainlit_stub import add_access_parts
 from tests.mocks.scripted_agents import make_controller, make_settings
 
 
@@ -73,6 +74,7 @@ def _make_fake_chainlit() -> ModuleType:
     fake_cl.sent_messages = sent_messages
     fake_cl.sleep_calls = sleep_calls
     fake_cl.ask_response = ask_response
+    add_access_parts(fake_cl)
     return cast(ModuleType, fake_cl)
 
 

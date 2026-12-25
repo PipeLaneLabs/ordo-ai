@@ -12,6 +12,12 @@ os.environ.setdefault("GOOGLE_API_KEY", "test-google-key-12345")
 os.environ.setdefault("JWT_SECRET_KEY", "test-jwt-secret-key-min-32-chars-long-12345")
 os.environ.setdefault("POSTGRES_PASSWORD", "test-pass-123")
 os.environ.setdefault("MINIO_SECRET_KEY", "test-minio-secret-123")
+# The chat UI does not import without these
+os.environ.setdefault("CHAINLIT_PASSWORD", "test-chat-pass-123")
+os.environ.setdefault(
+    "CHAINLIT_AUTH_SECRET", "test-chat-secret-min-32-chars-long-12345"
+)
+os.environ.setdefault("CHAINLIT_APP_ROOT", str(project_root / "src" / "chainlit_app"))
 
 
 @pytest.fixture(autouse=True)

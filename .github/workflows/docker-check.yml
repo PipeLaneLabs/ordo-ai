@@ -88,9 +88,19 @@ jobs:
             -e PYTHONPATH=/app -e CHAINLIT_APP_ROOT=/app/src/chainlit_app \
             -e WORKSPACE_DIR=/app/generated_artifacts/workflows \
             -e OPENROUTER_API_KEY -e GOOGLE_API_KEY -e JWT_SECRET_KEY \
-            -e POSTGRES_PASSWORD -e MINIO_SECRET_KEY ordo-ui:ci
+            -e POSTGRES_PASSWORD -e MINIO_SECRET_KEY \
+            -e CHAINLIT_PASSWORD="$(openssl rand -hex 16)" \
+            -e CHAINLIT_AUTH_SECRET="$(openssl rand -hex 32)" ordo-ui:ci
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:8080
           curl -fsS http://localhost:8080 | grep -q "Ordo AI"
+
+      - name: The chat UI refuses strangers and other websites
+        run: |
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          socket='http://localhost:8080/ws/socket.io/?EIO=4&transport=polling'
+          [ "$(status http://localhost:8080/user)" = 401 ]
+          [ "$(status -H 'Origin: http://localhost:8080' "$socket")" = 200 ]
+          [ "$(status -H 'Origin: https://example.com' "$socket")" = 400 ]
 
       - name: Show logs
         if: failure()

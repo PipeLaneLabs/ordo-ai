@@ -204,7 +204,6 @@ Generate the commit message now based on the provided context.
             )
 
         # Execute git commands
-        commit_status = "not_committed"
         try:
             # The workspace must be its own repository: "git add ." inside a
             # parent repository would commit into the application's own history.

@@ -49,6 +49,6 @@ Workflow state is held in memory ([ADR-0002](adr/0002-in-memory-workflow-state.m
 
 ## Trust boundaries
 
-- **Requests** need a JWT with the right permission. The chat UI has no login, so it must stay on the local machine. Even there, a website open in the same browser could connect to it (D-13).
+- **Requests** need a JWT with the right permission. The chat UI has one user with a password, accepts pages only from its own address, and does not start without both. It has no roles or login limits, so keep it on the local machine.
 - **Model output** is untrusted. It reaches the disk and the tools only through `Workspace`, which refuses paths outside the workflow's directory and hides the service's secrets.
 - **Generated tests** still run as the service's own user. That is the largest open risk (D-01).

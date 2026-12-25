@@ -356,9 +356,6 @@ class TestCallbackIntegration:
         # Workflow encounters error
         error = {"type": "error", "message": "Execution failed"}
 
-        # Error displayed to user
-        {"title": "Error", "message": error["message"]}
-
         # User provides feedback
         feedback = {"type": "negative", "rating": 1}
 

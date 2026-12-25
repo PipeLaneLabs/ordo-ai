@@ -204,7 +204,8 @@ services:
       CHAINLIT_URL: http://0.0.0.0:8080
       CHAINLIT_APP_ROOT: /app/src/chainlit_app  # Where .chainlit/config.toml is
       FASTAPI_BACKEND_URL: http://agent-api:8000
-      CHAINLIT_AUTH_SECRET: ${CHAINLIT_AUTH_SECRET:-dev-chainlit-secret-change-in-prod}
+      # CHAINLIT_PASSWORD and CHAINLIT_AUTH_SECRET come from .env.docker. They have
+      # no default: a public one would let anyone sign in.
       PYTHONPATH: /app  # Python module resolution path
       HOST: 0.0.0.0
       PORT: 8080

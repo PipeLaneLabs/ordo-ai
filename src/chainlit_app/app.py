@@ -20,11 +20,14 @@ import chainlit as cl
 
 from src.api.schemas import WorkflowStatus, WorkflowStatusResponse
 from src.api.workflow_service import get_workflow_service
+from src.chainlit_app.access import protect_ui
 from src.config import settings
 from src.exceptions import WorkflowError
 from src.observability.logging import bind_workflow_context
 
 logger = logging.getLogger(__name__)
+
+protect_ui()
 
 POLL_SECONDS = 1
 

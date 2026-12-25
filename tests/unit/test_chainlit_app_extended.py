@@ -23,6 +23,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.config import Settings
+from tests.chainlit_stub import add_access_parts
 
 
 @pytest.fixture
@@ -76,6 +77,7 @@ def _install_chainlit_stub() -> None:  # noqa: C901
     stub.on_chat_end = on_chat_end
     stub.sleep = sleep
 
+    add_access_parts(stub)
     sys.modules["chainlit"] = stub
 
 
@@ -462,12 +464,6 @@ class TestChainlitIntegration:
         error = {
             "type": "error",
             "message": "Workflow execution failed",
-        }
-
-        # Display error to user
-        {
-            "title": "Workflow Error",
-            "message": error["message"],
         }
 
         # User can retry
