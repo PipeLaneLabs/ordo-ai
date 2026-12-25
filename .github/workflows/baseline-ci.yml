@@ -152,7 +152,7 @@ jobs:
           MINIO_SECRET_KEY: "fake-minio-key"
         run: |
           set -o pipefail
-          poetry run pytest tests/integration/ -v --no-cov \
+          poetry run pytest tests/integration/ tests/api/ tests/security/ -v --no-cov \
             --reruns 2 \
             --reruns-delay 1 \
             --junitxml=reports/integration-junit.xml \

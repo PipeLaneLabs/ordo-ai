@@ -11,6 +11,9 @@ from typing import Any
 class WorkflowError(Exception):
     """Base exception for all workflow-related errors."""
 
+    # State with the cost of the failed call included, if an LLM call was made.
+    charged_state: Any = None
+
 
 class BudgetExhaustedError(WorkflowError):
     """Raised when token or cost budget is exhausted."""

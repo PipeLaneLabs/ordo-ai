@@ -1,0 +1,145 @@
+"""Isolated working directory for the files and tools of one workflow.
+
+Agents write model-generated content and run tools over it. Both are untrusted, so
+every path is confined to the workspace root and every process runs there without
+the application's secrets in its environment.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from pathlib import Path, PureWindowsPath
+from typing import TypedDict
+
+import structlog
+
+from src.exceptions import FileGenerationError
+
+
+logger = structlog.get_logger()
+
+TOOL_TIMEOUT_SECONDS = 120
+
+# Everything else, API keys and passwords included, is withheld from tools.
+_SAFE_ENV_VARS = (
+    "PATH",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "COMSPEC",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "HOME",
+    "USERPROFILE",
+    "LANG",
+    "LC_ALL",
+)
+
+# Stops tools from discovering this repository's configuration in a parent folder.
+_TOOL_CONFIG = """\
+[tool.black]
+line-length = 88
+
+[tool.ruff]
+line-length = 88
+
+[tool.mypy]
+python_version = "3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+"""
+
+
+class CommandResult(TypedDict):
+    """Outcome of one tool run; ``return_code`` is -1 if it could not finish."""
+
+    command: str
+    return_code: int
+    stdout: str
+    stderr: str
+
+
+class Workspace:
+    """Confine file access and tool execution to one directory.
+
+    Attributes:
+        root: Directory that holds the workflow's files. A relative root is resolved
+            on each use, so it follows the current directory.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    @classmethod
+    def create(cls, root: Path) -> Workspace:
+        """Create the directory with its own tool configuration and return it."""
+        root.mkdir(parents=True, exist_ok=True)
+        config = root / "pyproject.toml"
+        if not config.exists():
+            config.write_text(_TOOL_CONFIG, encoding="utf-8")
+        return cls(root)
+
+    def resolve(self, name: str) -> Path:
+        """Return the path of a workspace file.
+
+        Args:
+            name: Path relative to the workspace root.
+
+        Raises:
+            FileGenerationError: If the path is empty or leaves the workspace.
+        """
+        # PureWindowsPath also catches "C:\\x" and "\\x" when running on Linux.
+        if not name.strip() or PureWindowsPath(name).drive:
+            raise FileGenerationError(name, "not a relative workspace path")
+        candidate = self.root / name
+        if not candidate.resolve().is_relative_to(self.root.resolve()):
+            raise FileGenerationError(name, "path is outside the workspace")
+        return candidate
+
+    async def run(
+        self, args: list[str], timeout_seconds: float = TOOL_TIMEOUT_SECONDS
+    ) -> CommandResult:
+        """Run a tool in the workspace, without a shell, and capture its output.
+
+        A tool that cannot start or exceeds the timeout yields return code -1, so a
+        caller that checks for zero treats it as a failure.
+        """
+        command = " ".join(args)
+        env = {k: os.environ[k] for k in _SAFE_ENV_VARS if k in os.environ}
+        env["PYTHONIOENCODING"] = "utf-8"
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *args,
+                cwd=self.root,
+                env=env,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as e:
+            logger.warning("tool_start_failed", command=command, error=str(e))
+            return _failed(command, str(e))
+
+        try:
+            stdout, stderr = await asyncio.wait_for(
+                process.communicate(), timeout=timeout_seconds
+            )
+        except TimeoutError:
+            process.kill()
+            await process.wait()
+            logger.warning("tool_timed_out", command=command, seconds=timeout_seconds)
+            return _failed(command, f"Timed out after {timeout_seconds} seconds")
+
+        return {
+            "command": command,
+            "return_code": process.returncode or 0,
+            "stdout": stdout.decode("utf-8", errors="replace"),
+            "stderr": stderr.decode("utf-8", errors="replace"),
+        }
+
+
+def _failed(command: str, reason: str) -> CommandResult:
+    return {"command": command, "return_code": -1, "stdout": "", "stderr": reason}

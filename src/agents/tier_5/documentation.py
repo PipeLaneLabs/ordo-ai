@@ -7,13 +7,10 @@ API_REFERENCE.md, and TROUBLESHOOTING.md based on project artifacts.
 from __future__ import annotations
 
 import re
-from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
-from src.config import Settings
-from src.llm.base_client import BaseLLMClient, LLMResponse
-from src.orchestration.budget_guard import BudgetGuard
+from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
 
@@ -36,26 +33,7 @@ class DocumentationAgent(BaseAgent):
     Temperature: 0.3 (balanced creativity for documentation)
     """
 
-    def __init__(
-        self,
-        llm_client: BaseLLMClient,
-        budget_guard: BudgetGuard,
-        settings: Settings,
-    ) -> None:
-        """Initialize Documentation Agent.
-
-        Args:
-            llm_client: LLM client (should use DeepSeek-R1 for documentation)
-            budget_guard: Budget guard instance
-            settings: Application settings
-        """
-        super().__init__(
-            name="DocumentationAgent",
-            llm_client=llm_client,
-            budget_guard=budget_guard,
-            settings=settings,
-            token_budget=8000,  # 8K tokens for comprehensive documentation
-        )
+    default_token_budget: ClassVar[int] = 8000
 
     async def _build_prompt(
         self,
@@ -264,7 +242,7 @@ Generate the three documentation files now.
         Returns:
             Formatted string describing project structure
         """
-        src_path = Path("src")
+        src_path = self.workspace.root / "src"
         if not src_path.exists():
             return "Code structure not available"
 
@@ -273,7 +251,7 @@ Generate the three documentation files now.
         # Collect directories and key files
         for item in sorted(src_path.rglob("*")):
             if item.is_file() and item.suffix == ".py":
-                relative_path = item.relative_to(Path.cwd())
+                relative_path = item.relative_to(self.workspace.root)
                 structure_lines.append(f"  {relative_path}")
 
         structure_lines.append("```")

@@ -22,3 +22,9 @@ def _set_required_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-key-min-32-chars-long-12345")
     monkeypatch.setenv("POSTGRES_PASSWORD", "test-pass-123")
     monkeypatch.setenv("MINIO_SECRET_KEY", "test-minio-secret-123")
+
+
+@pytest.fixture(autouse=True)
+def _temporary_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Agents write to the current directory by default: keep that out of the repo."""
+    monkeypatch.chdir(tmp_path)

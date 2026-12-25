@@ -209,3 +209,7 @@ class TestGoogleClient:
             assert json_data["contents"][0]["parts"][0]["text"] == "Test prompt"
             assert json_data["generationConfig"]["temperature"] == 0.9
             assert json_data["generationConfig"]["maxOutputTokens"] == 500
+
+            # The key must stay out of the URL, which httpx logs
+            assert "key" not in str(call_args.args) + str(call_args.kwargs.get("url"))
+            assert call_args.kwargs["headers"] == {"x-goog-api-key": client.api_key}

@@ -15,24 +15,13 @@ from prometheus_client import make_asgi_app
 
 from src import __version__
 from src.api.health import router as health_router
+from src.api.workflow_service import get_workflow_service
 from src.api.workflows import router as workflows_router
 from src.config import settings
+from src.observability.logging import configure_logging
 
 
-# Configure logging (will be implemented in TASK-039)
-# For now, use basic structlog configuration
-structlog.configure(
-    processors=[
-        structlog.processors.add_log_level,
-        structlog.processors.TimeStamper(fmt="iso", utc=True),
-        structlog.dev.ConsoleRenderer(),
-    ],
-    wrapper_class=structlog.BoundLogger,
-    context_class=dict,
-    logger_factory=structlog.PrintLoggerFactory(),
-    cache_logger_on_first_use=True,
-)
-
+configure_logging()
 logger = structlog.get_logger()
 
 
@@ -50,19 +39,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         version=__version__,
     )
 
-    # TODO (TASK-036): Initialize PostgreSQL connection pool
-    # TODO (TASK-038): Initialize Redis connection
-    # TODO (TASK-037): Initialize MinIO client
-    # TODO (TASK-046): Run database migrations (Alembic)
-
     yield
 
     # Shutdown
     logger.info("application_shutting_down")
 
-    # TODO: Close database connections
-    # TODO: Close Redis connections
-    # TODO: Close MinIO connections
+    await get_workflow_service().shutdown()
 
 
 # Create FastAPI app

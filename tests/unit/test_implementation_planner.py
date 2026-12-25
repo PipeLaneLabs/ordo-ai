@@ -1,13 +1,6 @@
 """Unit tests for ImplementationPlannerAgent."""
 
-import sys
 from typing import Any, cast
-from unittest.mock import MagicMock
-
-
-sys.modules["structlog"] = MagicMock()
-
-
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -113,6 +106,8 @@ async def test_execute_integration(agent, mock_llm_client, workflow_state):
     mock_response = MagicMock()
     mock_response.content = "# Implementation Plan\n\n## File Structure\n\n## Dependency Inventory\n\n## Task Breakdown\n**TASK-001**\n**TASK-002**\n**TASK-003**\n**TASK-004**\n**TASK-005**\n\n## Critical Path"
     mock_response.tokens_used = 100
+    mock_response.tokens_prompt = 60
+    mock_response.tokens_completion = 40
     mock_response.cost_usd = 0.001
     mock_llm_client.generate.return_value = mock_response
 

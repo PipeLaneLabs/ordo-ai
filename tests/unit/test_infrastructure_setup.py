@@ -1,12 +1,5 @@
 """Unit tests for InfrastructureSetupAgent."""
 
-import sys
-from unittest.mock import MagicMock
-
-
-sys.modules["structlog"] = MagicMock()
-
-
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 

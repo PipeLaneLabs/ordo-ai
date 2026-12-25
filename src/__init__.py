@@ -1,8 +1,8 @@
 """
 Multi-Tier Agent Ecosystem
 
-A production-ready, LangGraph-native multi-agent system designed to automate
-the full software development lifecycle using a tiered architecture (Tier 0-5).
+A LangGraph pipeline of agents in tiers 0 to 5 that plans, writes, checks and
+documents code. Status: alpha.
 """
 
 import os

@@ -9,12 +9,14 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import sys
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+from src.storage.workspace import CommandResult
 
 
 class StaticAnalysisAgent(BaseAgent):
@@ -40,6 +42,8 @@ class StaticAnalysisAgent(BaseAgent):
         settings: Application settings
         token_budget: 2,000 tokens
     """
+
+    default_token_budget: ClassVar[int] = 2000
 
     async def execute(
         self,
@@ -68,10 +72,10 @@ class StaticAnalysisAgent(BaseAgent):
         # 2. Proceed with standard execution (build prompt -> call LLM -> parse)
         # Note: tool_results are passed via state for LLM context
         updated_state = state.copy()
-        updated_state["tool_results"] = tool_results
+        updated_state["tool_results"] = {k: dict(v) for k, v in tool_results.items()}
         return await super().execute(updated_state)
 
-    async def _run_analysis_tools(self) -> dict[str, dict[str, Any]]:
+    async def _run_analysis_tools(self) -> dict[str, CommandResult]:
         """Run static analysis tools in parallel.
 
         Tools executed:
@@ -83,110 +87,19 @@ class StaticAnalysisAgent(BaseAgent):
         Returns:
             Dictionary with tool results (command, return_code, stdout, stderr)
         """
-        results = {}
-
-        # Run tools in parallel for speed
-        black_task = self._run_command("black --check src/")
-        ruff_task = self._run_command("ruff check src/")
-        mypy_task = self._run_command("mypy src/ --ignore-missing-imports")
-        radon_task = self._run_command("radon cc src/ -a -nb")
-
-        # Gather results
-        results_tuple = await asyncio.gather(
-            black_task, ruff_task, mypy_task, radon_task, return_exceptions=True
-        )
-        black_result: dict[str, Any] | Exception = results_tuple[0]  # type: ignore[assignment]
-        ruff_result: dict[str, Any] | Exception = results_tuple[1]  # type: ignore[assignment]
-        mypy_result: dict[str, Any] | Exception = results_tuple[2]  # type: ignore[assignment]
-        radon_result: dict[str, Any] | Exception = results_tuple[3]  # type: ignore[assignment]
-
-        # Process results with proper type handling
-        results["black"] = (
-            black_result
-            if isinstance(black_result, dict)
-            else (
-                self._error_result("black", black_result)
-                if isinstance(black_result, Exception)
-                else {"status": "error"}
-            )
-        )
-        results["ruff"] = (
-            ruff_result
-            if isinstance(ruff_result, dict)
-            else (
-                self._error_result("ruff", ruff_result)
-                if isinstance(ruff_result, Exception)
-                else {"status": "error"}
-            )
-        )
-        results["mypy"] = (
-            mypy_result
-            if isinstance(mypy_result, dict)
-            else (
-                self._error_result("mypy", mypy_result)
-                if isinstance(mypy_result, Exception)
-                else {"status": "error"}
-            )
-        )
-        results["radon"] = (
-            radon_result
-            if isinstance(radon_result, dict)
-            else (
-                self._error_result("radon", radon_result)
-                if isinstance(radon_result, Exception)
-                else {"status": "error"}
-            )
-        )
-
-        return results
-
-    def _error_result(self, tool: str, exception: Exception) -> dict[str, Any]:
-        """Create error result for failed tool execution.
-
-        Args:
-            tool: Tool name
-            exception: Exception that occurred
-
-        Returns:
-            Error result dictionary
-        """
-        return {
-            "command": tool,
-            "return_code": -1,
-            "stdout": "",
-            "stderr": f"Tool execution failed: {exception!s}",
+        tools = {
+            "black": ["black", "--check", "src/"],
+            "ruff": ["ruff", "check", "src/"],
+            "mypy": ["mypy", "src/", "--ignore-missing-imports"],
+            "radon": ["radon", "cc", "src/", "-a", "-nb"],
         }
-
-    async def _run_command(self, cmd: str) -> dict[str, Any]:
-        """Run a shell command asynchronously.
-
-        Args:
-            cmd: Shell command to execute
-
-        Returns:
-            Dictionary with command, return_code, stdout, stderr
-        """
-        try:
-            process = await asyncio.create_subprocess_shell(
-                cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+        results = await asyncio.gather(
+            *(
+                self.workspace.run([sys.executable, "-m", *cmd])
+                for cmd in tools.values()
             )
-            stdout, stderr = await process.communicate()
-
-            return {
-                "command": cmd,
-                "return_code": process.returncode or 0,
-                "stdout": stdout.decode("utf-8", errors="replace"),
-                "stderr": stderr.decode("utf-8", errors="replace"),
-            }
-        except Exception as e:
-            return {
-                "command": cmd,
-                "return_code": -1,
-                "stdout": "",
-                "stderr": str(e),
-            }
+        )
+        return dict(zip(tools, results, strict=True))
 
     async def _build_prompt(self, state: WorkflowState, **_kwargs: object) -> str:
         """Build prompt with tool analysis results.
@@ -336,7 +249,7 @@ Also provide JSON summary:
     async def _parse_output(
         self,
         response: LLMResponse,
-        _state: WorkflowState,
+        state: WorkflowState,
     ) -> dict[str, Any]:
         """Parse LLM output and save COMPLIANCE_LOG.md.
 
@@ -363,6 +276,7 @@ Also provide JSON summary:
         if md_match:
             report_content = md_match.group(1)
             await self._write_file("COMPLIANCE_LOG.md", report_content)
+            result["compliance_log"] = report_content
             result["report_generated"] = True
         else:
             # Fallback: try without filename
@@ -371,6 +285,7 @@ Also provide JSON summary:
             if md_match_alt:
                 report_content = md_match_alt.group(1)
                 await self._write_file("COMPLIANCE_LOG.md", report_content)
+                result["compliance_log"] = report_content
                 result["report_generated"] = True
 
         # Extract JSON summary
@@ -384,11 +299,27 @@ Also provide JSON summary:
                 result["status"] = "ERROR"
                 result["error"] = f"Failed to parse JSON summary: {e!s}"
 
-        # Ensure status is set
         if "status" not in result:
-            result["status"] = "APPROVED"  # Default to approved if no issues
+            result["status"] = "ERROR"
+            result["error"] = "No verdict found in the analysis"
+
+        # The tools decide, not the model: a failed tool cannot be talked past.
+        failures = self._failed_tools(state.get("tool_results", {}))
+        if failures:
+            result["status"] = "REJECTED"
+            result["critical_issues"] = failures
+            result["critical_issues_count"] = len(failures)
 
         return result
+
+    @staticmethod
+    def _failed_tools(tool_results: dict[str, dict[str, Any]]) -> list[str]:
+        """Describe each blocking tool that failed (radon is advisory)."""
+        return [
+            f"{tool}: {(run['stdout'] or run['stderr']).strip()[:500]}"
+            for tool in ("black", "ruff", "mypy")
+            if (run := tool_results.get(tool)) and run["return_code"] != 0
+        ]
 
     def _get_temperature(self) -> float:
         """Get LLM temperature for static analysis.

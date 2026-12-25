@@ -34,6 +34,11 @@ class Settings(BaseSettings):
         default="INFO", description="Logging level"
     )
 
+    workspace_dir: str = Field(
+        default="generated_artifacts/workflows",
+        description="Directory that holds one workspace per workflow",
+    )
+
     # Feature Flags
     enable_deviation_handler: bool = Field(
         default=True, description="Enable Deviation Handler Agent"

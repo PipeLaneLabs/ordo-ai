@@ -8,12 +8,10 @@ Provisions and configures runtime environment with:
 - Developer onboarding guide
 """
 
-from typing import Any
+from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
-from src.config import Settings
-from src.llm.base_client import BaseLLMClient, LLMResponse
-from src.orchestration.budget_guard import BudgetGuard
+from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
 
@@ -27,26 +25,7 @@ class InfrastructureSetupAgent(BaseAgent):
         token_budget: 4,000 tokens for infrastructure setup
     """
 
-    def __init__(
-        self,
-        llm_client: BaseLLMClient,
-        budget_guard: BudgetGuard,
-        settings: Settings,
-    ) -> None:
-        """Initialize Infrastructure Setup Agent.
-
-        Args:
-            llm_client: LLM client (should use Gemini-2.5-Flash for speed)
-            budget_guard: Budget guard instance
-            settings: Application settings
-        """
-        super().__init__(
-            name="InfrastructureSetupAgent",
-            llm_client=llm_client,
-            budget_guard=budget_guard,
-            settings=settings,
-            token_budget=4000,  # 4K tokens for infrastructure config
-        )
+    default_token_budget: ClassVar[int] = 4000
 
     async def _build_prompt(
         self,

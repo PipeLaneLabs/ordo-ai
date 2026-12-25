@@ -1,12 +1,5 @@
 """Unit tests for BaseAgent."""
 
-import sys
-from unittest.mock import MagicMock
-
-
-sys.modules["structlog"] = MagicMock()
-
-
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -78,6 +71,8 @@ async def test_execute_success(
     mock_response = MagicMock()
     mock_response.content = "response content"
     mock_response.tokens_used = 100
+    mock_response.tokens_prompt = 60
+    mock_response.tokens_completion = 40
     mock_response.cost_usd = 0.001
     mock_llm_client.generate.return_value = mock_response
 

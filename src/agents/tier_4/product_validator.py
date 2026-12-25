@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
+from src.agents.tier_4.verdict import read_verdict
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
@@ -29,6 +30,8 @@ class ProductValidatorAgent(BaseAgent):
     LLM Model: DeepSeek-R1 (reasoning for acceptance validation)
     Token Budget: 6,000 per invocation
     """
+
+    default_token_budget: ClassVar[int] = 6000
 
     async def _build_prompt(
         self,
@@ -333,14 +336,7 @@ Generate the complete ACCEPTANCE_REPORT.md now.
         # Write acceptance report
         await self._write_file("ACCEPTANCE_REPORT.md", content)
 
-        # Determine validation status
-        status = "APPROVED"
-        if (
-            "❌ REJECTED" in content
-            or "Status:** ❌ REJECTED" in content
-            or "**Overall Status:** ❌" in content
-        ):
-            status = "REJECTED"
+        status = read_verdict(content)
 
         # Extract metrics
         frs_met = self._extract_fraction(content, "Functional Requirements Met")
@@ -348,6 +344,7 @@ Generate the complete ACCEPTANCE_REPORT.md now.
 
         return {
             "acceptance_report_path": "ACCEPTANCE_REPORT.md",
+            "acceptance_report": content,
             "acceptance_status": status,
             "functional_requirements_met": frs_met,
             "acceptance_criteria_met": acs_met,
@@ -360,7 +357,7 @@ Generate the complete ACCEPTANCE_REPORT.md now.
             List of Path objects for code files
         """
         code_files = []
-        src_dir = Path("src")
+        src_dir = self.workspace.root / "src"
 
         if src_dir.exists():
             # Scan for Python files
@@ -378,7 +375,7 @@ Generate the complete ACCEPTANCE_REPORT.md now.
             List of Path objects for test files
         """
         test_files = []
-        tests_dir = Path("tests")
+        tests_dir = self.workspace.root / "tests"
 
         if tests_dir.exists():
             # Scan for test files
@@ -427,7 +424,7 @@ Generate the complete ACCEPTANCE_REPORT.md now.
                         summary_lines.append(
                             f"  - Functions: {', '.join(functions[:5])}"
                         )
-                except Exception:
+                except (OSError, UnicodeDecodeError):
                     summary_lines.append(f"- **{file_path.name}** (unreadable)")
 
         return "\n".join(summary_lines)
@@ -458,7 +455,7 @@ Generate the complete ACCEPTANCE_REPORT.md now.
                     summary_lines.append(
                         f"  - Tests: {', '.join(test_functions[:3])}..."
                     )
-            except Exception:
+            except (OSError, UnicodeDecodeError):
                 summary_lines.append(f"- **{test_file.name}** (unreadable)")
 
         return "\n".join(summary_lines)

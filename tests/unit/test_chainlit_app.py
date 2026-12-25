@@ -78,8 +78,6 @@ def _install_chainlit_stub() -> None:  # noqa: C901
 if os.getenv("RUN_CHAINLIT_REAL") != "1":
     _install_chainlit_stub()
 
-_handle_approval: Any
-_handle_budget_query: Any
 _handle_check_status: Any
 _handle_generic_request: Any
 _handle_start_workflow: Any
@@ -91,8 +89,6 @@ create_chainlit_callbacks: Any
 # Conditional imports to prevent collection errors
 try:
     from src.chainlit_app.app import (
-        _handle_approval,
-        _handle_budget_query,
         _handle_check_status,
         _handle_generic_request,
         _handle_start_workflow,
@@ -101,8 +97,6 @@ try:
     )
     from src.chainlit_app.callbacks import ChainlitCallback, create_chainlit_callbacks
 except Exception:
-    _handle_approval = None
-    _handle_budget_query = None
     _handle_check_status = None
     _handle_generic_request = None
     _handle_start_workflow = None
@@ -141,7 +135,7 @@ class TestChainlitApp:
                 await on_chat_start()
 
             # Verify session initialization
-            assert mock_session.set.call_count >= 4
+            assert mock_session.set.call_count == 2
             calls = [call[0] for call in mock_session.set.call_args_list]
             assert any("session_id" in str(call) for call in calls)
             assert any("workflow_id" in str(call) for call in calls)
@@ -215,13 +209,12 @@ class TestChainlitApp:
             mock_session.get = MagicMock(return_value="test_session")
             mock_session.set = MagicMock()
             with patch("chainlit.AskUserMessage") as mock_ask:
-                mock_response = AsyncMock()
-                mock_response.content = "Create a test endpoint"
+                mock_response = {"output": "Create a test endpoint"}
                 mock_ask.return_value.send = AsyncMock(return_value=mock_response)
                 with patch("chainlit.Message") as mock_msg:
                     mock_msg.return_value.send = AsyncMock()
                     with patch(
-                        "src.chainlit_app.app._simulate_workflow_progress",
+                        "src.chainlit_app.app._follow_workflow",
                         new_callable=AsyncMock,
                     ):
                         await _handle_start_workflow(mock_message)
@@ -240,31 +233,6 @@ class TestChainlitApp:
             with patch("chainlit.Message") as mock_msg:
                 mock_msg.return_value.send = AsyncMock()
                 await _handle_check_status(mock_message)
-                mock_msg.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_handle_approval_records_decision(self) -> None:
-        """Test that _handle_approval records approval decision."""
-        mock_message = MagicMock()
-        mock_message.content = "approve - looks good"
-
-        with patch("chainlit.user_session") as mock_session:
-            mock_session.get = MagicMock(return_value="test_workflow_id")
-            with patch("chainlit.Message") as mock_msg:
-                mock_msg.return_value.send = AsyncMock()
-                await _handle_approval(mock_message)
-                mock_msg.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_handle_budget_query_displays_budget(self) -> None:
-        """Test that _handle_budget_query displays budget info."""
-        mock_message = MagicMock()
-
-        with patch("chainlit.user_session") as mock_session:
-            mock_session.get = MagicMock(side_effect=[0.0, 20.0])
-            with patch("chainlit.Message") as mock_msg:
-                mock_msg.return_value.send = AsyncMock()
-                await _handle_budget_query(mock_message)
                 mock_msg.assert_called_once()
 
     @pytest.mark.asyncio

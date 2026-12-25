@@ -9,15 +9,37 @@ Provides template method pattern for agent execution with:
 
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import aiofiles
+import structlog
 
-# Space needed for readability between standard library and third-party imports
 from src.config import Settings
+from src.exceptions import WorkflowError
 from src.llm.base_client import BaseLLMClient, LLMResponse
+from src.observability.metrics import llm_cost_usd_total, llm_tokens_consumed_total
 from src.orchestration.budget_guard import BudgetGuard
-from src.orchestration.state import WorkflowState
+from src.orchestration.state import WorkflowState, update_budget
+from src.storage.workspace import Workspace
+
+
+# Results with these keys are the workflow's shared documents and files.
+_DOCUMENT_FIELDS = (
+    "requirements",
+    "architecture",
+    "tasks",
+    "dependencies",
+    "infrastructure",
+    "observability",
+    "validation_report",
+    "compliance_log",
+    "quality_report",
+    "security_report",
+    "acceptance_report",
+)
+_FILE_FIELDS = ("code_files", "test_files")
+
+logger = structlog.get_logger()
 
 
 class BaseAgent(ABC):
@@ -39,28 +61,35 @@ class BaseAgent(ABC):
         token_budget: Maximum tokens per execution
     """
 
+    default_token_budget: ClassVar[int] = 4000
+
     def __init__(
         self,
-        name: str,
         llm_client: BaseLLMClient,
         budget_guard: BudgetGuard,
         settings: Settings,
-        token_budget: int = 4000,
+        *,
+        name: str | None = None,
+        token_budget: int | None = None,
+        workspace: Workspace | None = None,
     ) -> None:
-        """Initialize base agent.
+        """Initialize the agent.
 
         Args:
-            name: Agent identifier
             llm_client: LLM client instance
             budget_guard: Budget guard instance
             settings: Application settings
-            token_budget: Maximum tokens per execution
+            name: Agent identifier (default: the class name)
+            token_budget: Maximum tokens per execution (default: the class default)
+            workspace: Where the agent reads and writes files (default: the
+                current directory)
         """
-        self.name = name
+        self.name = name or type(self).__name__
         self.llm_client = llm_client
         self.budget_guard = budget_guard
         self.settings = settings
-        self.token_budget = token_budget
+        self.token_budget = token_budget or self.default_token_budget
+        self.workspace = workspace or Workspace(Path())
 
     async def execute(
         self,
@@ -72,8 +101,8 @@ class BaseAgent(ABC):
         1. Reserve budget for estimated token usage
         2. Build agent-specific prompt
         3. Call LLM provider
-        4. Parse LLM output
-        5. Record actual token usage
+        4. Record actual token usage
+        5. Parse LLM output
         6. Update workflow state
 
         Args:
@@ -107,23 +136,49 @@ class BaseAgent(ABC):
             **self._get_llm_kwargs(),
         )
 
-        # Step 4: Parse output (agent-specific)
-        result = await self._parse_output(response, state)
-
-        # Step 5: Record actual usage
+        # Step 4: Record actual usage, before parsing can reject the output
         self.budget_guard.record_usage(
             operation_name=f"{self.name}.execute",
             tokens_used=response.tokens_used,
             cost_usd=response.cost_usd,
             workflow_state=state,
         )
+        self._record_metrics(response)
+        charged_state = update_budget(
+            state,
+            tokens_consumed=response.tokens_used,
+            cost_usd=response.cost_usd,
+            agent_name=self.name,
+        )
+
+        # Step 5: Parse output (agent-specific)
+        try:
+            result = await self._parse_output(response, state)
+        except WorkflowError as e:
+            # The rejected work was still paid for.
+            e.charged_state = charged_state
+            raise
 
         # Step 6: Update state
-        updated_state = self._update_state(state, result)
+        updated_state = self._update_state(charged_state, result)
         updated_state["current_agent"] = self.name
         updated_state["state_version"] = state.get("state_version", 1) + 1
 
         return updated_state
+
+    def _record_metrics(self, response: LLMResponse) -> None:
+        """Export the token use and cost of one LLM call."""
+        labels = {
+            "provider": response.provider,
+            "model": response.model,
+            "agent_name": self.name,
+        }
+        for direction, tokens in (
+            ("input", response.tokens_prompt),
+            ("output", response.tokens_completion),
+        ):
+            llm_tokens_consumed_total.labels(**labels, token_type=direction).inc(tokens)
+        llm_cost_usd_total.labels(**labels).inc(response.cost_usd)
 
     @abstractmethod
     async def _build_prompt(
@@ -167,8 +222,9 @@ class BaseAgent(ABC):
     ) -> WorkflowState:
         """Update workflow state with agent results.
 
-        Default implementation updates partial_artifacts.
-        Agents can override for custom state updates.
+        Every result goes to partial_artifacts. Documents and files are also copied
+        to their own state fields, where later agents and the API read them. The
+        given state is not modified.
 
         Args:
             state: Current workflow state
@@ -178,9 +234,17 @@ class BaseAgent(ABC):
             Updated workflow state
         """
         updated = state.copy()
-        partial = updated.get("partial_artifacts", {})
-        partial.update(result)
-        updated["partial_artifacts"] = partial
+        updated["partial_artifacts"] = {**state.get("partial_artifacts", {}), **result}
+        fields: dict[str, Any] = {
+            key: result[key]
+            for key in _DOCUMENT_FIELDS
+            if isinstance(result.get(key), str)
+        }
+        for key in _FILE_FIELDS:
+            if result.get(key):
+                existing: dict[str, str] = state.get(key) or {}  # type: ignore[assignment]
+                fields[key] = {**existing, **result[key]}
+        updated.update(fields)  # type: ignore[typeddict-item]
         return updated
 
     def _get_temperature(self) -> float:
@@ -227,14 +291,15 @@ class BaseAgent(ABC):
         Returns:
             File content or None if not found
         """
-        file_path = Path(filename)
+        file_path = self.workspace.resolve(filename)
         if not file_path.exists():
             return None
 
         try:
             async with aiofiles.open(file_path, encoding="utf-8") as f:
                 return await f.read()
-        except OSError:
+        except OSError as e:
+            logger.warning("artifact_read_failed", file=filename, error=str(e))
             return None
 
     async def _write_file(self, filename: str, content: str) -> None:
@@ -249,7 +314,7 @@ class BaseAgent(ABC):
         Raises:
             OSError: On write failures
         """
-        file_path = Path(filename)
+        file_path = self.workspace.resolve(filename)
         file_path.parent.mkdir(parents=True, exist_ok=True)
 
         async with aiofiles.open(file_path, "w", encoding="utf-8") as f:
@@ -267,7 +332,7 @@ class BaseAgent(ABC):
         Raises:
             OSError: On write failures
         """
-        file_path = Path(filename)
+        file_path = self.workspace.resolve(filename)
         file_path.parent.mkdir(parents=True, exist_ok=True)
 
         async with aiofiles.open(file_path, "a", encoding="utf-8") as f:
@@ -282,4 +347,4 @@ class BaseAgent(ABC):
         Returns:
             True if file exists, False otherwise
         """
-        return Path(filename).exists()
+        return self.workspace.resolve(filename).exists()

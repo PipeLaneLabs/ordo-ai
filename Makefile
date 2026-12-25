@@ -3,6 +3,7 @@
 #
 # Usage:
 #   make setup          - Install dependencies and setup pre-commit hooks
+#   make demo           - Run one whole workflow offline, without API keys
 #   make run            - Start the FastAPI application locally
 #   make test           - Run all tests and generate coverage report
 #   make lint           - Run all code quality checks (black, ruff, mypy)
@@ -28,10 +29,14 @@ setup:
 # ▶️ APPLICATION EXECUTION
 # ==============================================================================
 
+.PHONY: demo
+demo:
+	@poetry run python -m src.demo
+
 .PHONY: run
 run:
 	@echo "🚀 Starting FastAPI application on http://localhost:8000"
-	@poetry run uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
+	@poetry run uvicorn src.main:app --host 127.0.0.1 --port 8000 --reload
 
 # ==============================================================================
 # 🧪 TESTING & QUALITY ASSURANCE

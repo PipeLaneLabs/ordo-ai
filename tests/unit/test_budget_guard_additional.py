@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -140,28 +140,12 @@ async def test_reserve_budget_async_persists_to_cache() -> None:
         cache=cast(RedisCache, cache),
     )
 
-    mock_logger = MagicMock()
-    mock_logger.bind.return_value = mock_logger
-    mock_logger.new.return_value = mock_logger
-    mock_logger.current_timestamp = "now"
-
-    logger_wrapper = MagicMock()
-    logger_wrapper.get_logger.return_value = mock_logger
-
-    with (
-        patch.object(
-            guard,
-            "check_budget",
-            new=AsyncMock(return_value={"allowed": True}),
-        ),
-        patch("src.orchestration.budget_guard.logger", logger_wrapper),
-    ):
-        result = await guard.reserve_budget_async(
-            operation_name="op",
-            estimated_tokens=5,
-            estimated_cost_usd=1.0,
-            workflow_id="wf-1",
-        )
+    result = await guard.reserve_budget_async(
+        operation_name="op",
+        estimated_tokens=5,
+        estimated_cost_usd=1.0,
+        workflow_id="wf-1",
+    )
 
     assert result["reserved"] is True
     assert cache.set_calls

@@ -1,13 +1,6 @@
 """Unit tests for DependencyResolverAgent."""
 
-import sys
 from typing import Any, cast
-from unittest.mock import MagicMock
-
-
-sys.modules["structlog"] = MagicMock()
-
-
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest

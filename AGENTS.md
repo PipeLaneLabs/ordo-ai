@@ -1,0 +1,47 @@
+# Working on this repository
+
+For people and coding agents alike. Read this first, then the standards for what you are touching.
+
+A LangGraph pipeline takes a request through 14 agent stages in tiers 1 to 5: plan, write code, check it with real tools, validate and document. A rejected stage goes to the tier 0 deviation handler, which sends the work back to the stage that must fix it. People approve at gates.
+
+## Commands
+
+```bash
+poetry install
+poetry run python -m src.demo                      # A whole workflow, offline
+poetry run pytest                                  # All tests, no services needed
+poetry run black . && poetry run ruff check .      # Format and lint
+poetry run mypy                                    # Strict types
+```
+
+## Where things are
+
+| Path | Purpose |
+|---|---|
+| `src/orchestration/nodes.py` | `PIPELINE`: the stages, their order and their gates |
+| `src/orchestration/controller.py` | The LangGraph graph, approval pauses and limits |
+| `src/orchestration/factory.py` | Builds the agents and controller for one workflow |
+| `src/agents/` | One class per agent, all on `BaseAgent` |
+| `src/storage/workspace.py` | The only place that runs tools or resolves generated file paths |
+| `src/api/workflow_service.py` | Runs workflows for both the API and the chat UI |
+| `src/auth/dependencies.py` | `require("permission")` for every protected route |
+| `src/llm/factory.py` | Provider choice and fallback |
+
+## Rules that are easy to break
+
+1. **Gates fail closed.** A missing or unclear verdict is a rejection. A tool's exit code beats the model's opinion.
+2. **Model output is untrusted.** Write files and run tools only through `Workspace`.
+3. **No fake success.** Never show a status, cost or progress figure that was not measured.
+4. **Secrets stay in environment variables.** Never in URLs, logs or tool environments.
+5. **Test through the real seam.** HTTP tests use real tokens; graph tests compile the real graph.
+6. Commit, push or publish only when the owner asks. Do not commit generated reports.
+
+## Standards
+
+- [Engineering](docs/standards/engineering-standards.md)
+- [Design principles](docs/standards/design-principles.md)
+- [Testing](docs/standards/testing.md)
+- [Operations and security](docs/standards/operations-security.md)
+- [Agent workflow](docs/standards/agent-workflow.md)
+
+Decisions are in [docs/architecture/adr/](docs/architecture/adr/), known gaps in the [roadmap](docs/plan/roadmap.md).

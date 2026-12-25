@@ -1,172 +1,132 @@
-"""Unit tests for OrchestrationController routing and execution."""
+"""The compiled graph routes each stage's result to the right next stage."""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-from types import SimpleNamespace
-from typing import Any, cast
-from unittest.mock import MagicMock, patch
-
 import pytest
-from langgraph.graph import END
 
 from src.config import Settings
-from src.exceptions import BudgetExhaustedError, InfiniteLoopDetectedError
+from src.exceptions import AgentRejectionError, HumanApprovalTimeoutError
 from src.orchestration.controller import OrchestrationController
-from src.orchestration.state import WorkflowState, create_initial_state
+from src.orchestration.nodes import DEVIATION_NODE, PIPELINE
+from src.orchestration.state import create_initial_state
+from tests.mocks.scripted_agents import (
+    PASSING,
+    TOKENS_PER_CALL,
+    make_controller,
+    make_settings,
+    route_to,
+)
 
 
-def _make_settings() -> Settings:
-    settings = MagicMock(spec=Settings)
-    settings.total_budget_tokens = 1000
-    settings.max_monthly_budget_usd = 100.0
-    return settings
+@pytest.fixture
+def settings() -> Settings:
+    """Settings without approval gates."""
+    return make_settings(human_approval_tier_4=False, human_approval_final=False)
 
 
-def _state_with_budget(workflow_id: str, remaining_tokens: int) -> WorkflowState:
-    state = create_initial_state(workflow_id, "test request", workflow_id)
-    state["current_agent"] = "TestAgent"
-    state["current_phase"] = "planning"
-    state["budget_remaining_tokens"] = remaining_tokens
-    state["budget_used_tokens"] = 10
-    state["budget_remaining_usd"] = 10.0
-    state["budget_used_usd"] = 0.5
-    state["blocking_issues"] = []
-    state["routing_decision"] = {}
-    state["rejection_count"] = 0
-    state["escalation_flag"] = False
-    return state
+async def test_stages_run_once_in_order_and_complete(settings: Settings) -> None:
+    controller, _ = make_controller(settings)
+
+    states = [s async for s in controller.stream("Build it", "wf")]
+
+    assert [s["current_task"] for s in states] == [s.node for s in PIPELINE]
+    assert states[-1]["current_phase"] == "completed"
+    assert states[-1]["quality_gates_passed"] == [s.node for s in PIPELINE]
+    assert states[-1]["budget_used_tokens"] == TOKENS_PER_CALL * len(PIPELINE)
 
 
-class DummyGraph:
-    """Minimal graph stub to capture build operations."""
-
-    def __init__(self, _state_type: type[Any]) -> None:
-        self.add_node = MagicMock()
-        self.add_edge = MagicMock()
-        self.add_conditional_edges = MagicMock()
-        self.set_entry_point = MagicMock()
-
-    def compile(self, checkpointer: object | None = None) -> SimpleNamespace:
-        return SimpleNamespace(checkpointer=checkpointer)
-
-
-class AsyncGraph:
-    """Async graph stub with configurable updates."""
-
-    def __init__(self, updates: list[dict[str, WorkflowState]]) -> None:
-        self._updates = updates
-
-    async def astream(
-        self, _state: WorkflowState, _config: dict[str, object]
-    ) -> AsyncIterator[dict[str, WorkflowState]]:
-        for update in self._updates:
-            yield update
-
-
-def _make_controller() -> OrchestrationController:
-    return OrchestrationController(
-        settings=_make_settings(),
-        budget_guard=MagicMock(),
-        checkpoint_manager=MagicMock(),
-        max_iterations=3,
+@pytest.mark.parametrize(
+    ("node", "bad_result"),
+    [
+        ("tier_2_dependencies", {"has_license_issues": True}),
+        ("tier_3_engineer", {"files_created": []}),
+        ("tier_3_static_analysis", {"status": "REJECTED"}),
+        ("tier_3_static_analysis", {}),  # No verdict must not pass
+        ("tier_3_quality", {"status": "REJECTED"}),
+        ("tier_4_security", {"security_status": "REJECTED"}),
+        ("tier_4_product", {"acceptance_status": "PENDING"}),
+    ],
+)
+async def test_rejected_stage_is_fixed_and_repeated(
+    settings: Settings, node: str, bad_result: dict[str, object]
+) -> None:
+    target = "tier_2_planner"
+    controller, agents = make_controller(
+        settings, {node: [bad_result, PASSING], DEVIATION_NODE: [route_to(target)]}
     )
 
+    final = await controller.execute_workflow("Build it", "wf")
 
-def test_build_graph_compiles_and_assigns() -> None:
-    """Graph build compiles with checkpointer."""
-    controller = _make_controller()
-
-    with patch("src.orchestration.controller.StateGraph", DummyGraph):
-        graph = controller.build_graph()
-
-    assert graph.checkpointer == controller.checkpoint_manager
-    assert controller.graph == graph
+    assert final["current_phase"] == "completed"
+    assert final["rejection_count"] == 1
+    assert agents[DEVIATION_NODE].calls == 1
+    assert agents[target].calls == 2
+    assert agents[node].calls == 2
+    assert agents["tier_1_architect"].calls == 1
 
 
-@pytest.mark.asyncio
-async def test_execute_workflow_returns_final_state() -> None:
-    """Return the final state from graph updates."""
-    controller = _make_controller()
-    workflow_id = "wf-123"
+async def test_reroute_clears_only_the_gates_that_must_pass_again(
+    settings: Settings,
+) -> None:
+    controller, _ = make_controller(
+        settings, {"tier_3_quality": [{"status": "REJECTED"}, PASSING]}
+    )
 
-    updates = [
-        {"tier_1_requirements": _state_with_budget(workflow_id, 10)},
-        {"tier_2_planner": _state_with_budget(workflow_id, 5)},
-    ]
-    controller.graph = cast(Any, AsyncGraph(updates))
+    states = [s async for s in controller.stream("Build it", "wf")]
 
-    result = await controller.execute_workflow("Do work", workflow_id)
-
-    assert result["workflow_id"] == workflow_id
-    assert result["budget_remaining_tokens"] == 5
+    rerouted = next(s for s in states if s["routing_decision"])
+    assert rerouted["quality_gates_passed"] == [s.node for s in PIPELINE[:7]]
 
 
-@pytest.mark.asyncio
-async def test_execute_workflow_budget_exhausted() -> None:
-    """Raise when budget is exhausted."""
-    controller = _make_controller()
-    workflow_id = "wf-999"
+async def test_rejection_raised_by_an_agent_is_charged_and_routed(
+    settings: Settings,
+) -> None:
+    rejection = AgentRejectionError(
+        "Requirements", "Validator", "unclear", {"blocking_issues": ["FR-001 vague"]}
+    )
+    rejection.charged_state = {
+        **create_initial_state("wf", "Build it", "wf"),
+        "budget_used_tokens": 77,
+    }
+    controller, _ = make_controller(
+        settings,
+        {
+            "tier_1_validator": [rejection, PASSING],
+            DEVIATION_NODE: [route_to("tier_1_requirements")],
+        },
+    )
 
-    updates = [{"tier_1_requirements": _state_with_budget(workflow_id, 0)}]
-    controller.graph = cast(Any, AsyncGraph(updates))
+    states = [s async for s in controller.stream("Build it", "wf")]
 
-    with pytest.raises(BudgetExhaustedError):
-        await controller.execute_workflow("Do work", workflow_id)
-
-
-@pytest.mark.asyncio
-async def test_execute_workflow_infinite_loop() -> None:
-    """Raise when iteration limit is exceeded."""
-    controller = _make_controller()
-    controller.max_iterations = 1
-    workflow_id = "wf-loop"
-
-    updates = [
-        {"tier_1_requirements": _state_with_budget(workflow_id, 10)},
-        {"tier_2_planner": _state_with_budget(workflow_id, 10)},
-    ]
-    controller.graph = cast(Any, AsyncGraph(updates))
-
-    with pytest.raises(InfiniteLoopDetectedError):
-        await controller.execute_workflow("Do work", workflow_id)
+    assert states[1]["blocking_issues"] == ["FR-001 vague"]
+    assert states[1]["budget_used_tokens"] == 77
+    assert states[-1]["current_phase"] == "completed"
 
 
-@pytest.mark.asyncio
-async def test_tier_nodes_update_state() -> None:
-    """Tier node handlers set expected agent and phase."""
-    controller = _make_controller()
-    state = _state_with_budget("wf-1", 10)
+async def test_escalation_stops_the_workflow_as_failed(settings: Settings) -> None:
+    controller, agents = make_controller(
+        settings,
+        {
+            "tier_4_security": [{"security_status": "REJECTED"}],
+            DEVIATION_NODE: [HumanApprovalTimeoutError("deviation", 1)],
+        },
+    )
 
-    state = await controller._tier_1_requirements(state)
-    assert state["current_agent"] == "RequirementsStrategy"
-    assert state["current_phase"] == "planning"
+    final = await controller.execute_workflow("Build it", "wf")
 
-    state = await controller._tier_3_engineer(state)
-    assert state["current_agent"] == "SoftwareEngineer"
-    assert state["current_phase"] == "development"
-
-    state = await controller._tier_5_deployment(state)
-    assert state["current_agent"] == "DeploymentAgent"
-    assert state["current_phase"] == "completed"
+    assert final["current_phase"] == "failed"
+    assert final["escalation_flag"]
+    assert "Security validation" in (final["approval_reason"] or "")
+    assert agents["tier_4_product"].calls == 0
 
 
-def test_routing_functions() -> None:
-    """Routing respects blocking issues and escalation rules."""
-    controller = _make_controller()
-    state = _state_with_budget("wf-1", 10)
+async def test_agent_crash_fails_the_run(settings: Settings) -> None:
+    controller, _ = make_controller(settings, {"tier_2_planner": [OSError("disk")]})
 
-    assert controller._route_validator_output(state) == "tier_1_architect"
+    with pytest.raises(OSError, match="disk"):
+        await controller.execute_workflow("Build it", "wf")
 
-    state["blocking_issues"] = ["issue"]
-    assert controller._route_validator_output(state) == "tier_0_deviation"
 
-    state["blocking_issues"] = []
-    assert controller._route_deviation_output(state) == "tier_1_requirements"
-
-    state["escalation_flag"] = True
-    assert controller._route_deviation_output(state) == END
-
-    state["escalation_flag"] = False
-    state["rejection_count"] = 3
-    assert controller._route_deviation_output(state) == END
+def test_missing_agent_is_named(settings: Settings) -> None:
+    with pytest.raises(ValueError, match="tier_5_deployment"):
+        OrchestrationController(settings, {})

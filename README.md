@@ -1,311 +1,103 @@
-# Multi-Tier Agent Ecosystem
+# Ordo AI: a multi-agent software delivery pipeline
 
-> [!WARNING]  
-> **Current Status: Early Alpha / Development Phase**  
-> This project is currently under active development. The core architecture is implemented, but the system is not yet fully functional or tested. **It is not suitable for production use at this time.**
+A LangGraph pipeline that takes a feature request through planning, coding, checking and documentation. Fourteen agents work in five tiers. Each result must pass its gate, and rejected work goes back to the agent that has to fix it. A person approves the last steps.
 
-A multi-agent orchestration system built with LangGraph, FastAPI, and PostgreSQL. This project explores complex AI workflows featuring a 6-tier hierarchical structure, human-in-the-loop approval gates, and integrated observability.
+**The idea:** a model is good at writing code and poor at judging its own work. So Black, Ruff, mypy and pytest decide what passes, and the model cannot overrule them.
 
----
+> **Status: alpha.** The whole pipeline runs with real tools and a scripted model. It has not been validated against a live model, and it is not ready for production. The [roadmap](docs/plan/roadmap.md) lists the known gaps.
 
-## 🧪 Project Health & Testing
+## See it run
 
-| Component | Status | Notes |
-|-----------|--------|-------|
-| Agent Orchestration | 🚧 WIP | LangGraph logic implemented; validation pending |
-| API Backend | ✅ Functional | FastAPI endpoints structured; auth needs testing |
-| Database/State | ✅ Functional | Postgres schema ready; migration scripts need verification |
-| Observability | ✅ Functional | Prometheus/Grafana stacks are containerized |
-| Human-in-the-loop | 🚧 WIP | Approval gates under development |
-
----
-
-## 🎯 Features (Under Construction)
-
-- **Multi-Tier Agent Architecture:** 6-tier hierarchical system (Tier 0-5) for specialized task delegation
-- **State Management:** LangGraph-based persistence with PostgreSQL checkpointing for long-running workflows
-- **Human-in-the-loop:** Planned approval gates to pause workflows for manual review
-- **Observability Stack:** Pre-configured Prometheus and Grafana dashboards for agent performance metrics
-- **Containerized Architecture:** Docker Compose setup for local development and database orchestration
-- **API-First Design:** FastAPI REST API with JWT authentication
-- **Conversational UI:** Chainlit-based web interface (experimental)
-
----
-
-## 📋 Architecture
-
-### System Components
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                   Chainlit Web UI                           │
-│              (Conversational Interface)                     │
-└────────────────────┬────────────────────────────────────────┘
-                     │
-┌────────────────────▼────────────────────────────────────────┐
-│                   FastAPI Backend                           │
-│         (REST API, Health Checks, Metrics)                  │
-└────────────────────┬────────────────────────────────────────┘
-                     │
-┌────────────────────▼────────────────────────────────────────┐
-│                LangGraph Orchestration                      │
-│    (Multi-Agent Workflow, State Management)                 │
-└────────────────────┬────────────────────────────────────────┘
-                     │
-        ┌────────────┼────────────┐
-        │            │            │
-┌───────▼──┐  ┌──────▼──┐  ┌─────▼────┐
-│PostgreSQL│  │  Redis  │  │  MinIO   │
-│(State)   │  │(Cache)  │  │(Artifacts)│
-└──────────┘  └─────────┘  └──────────┘
-```
-
-### Agent Tiers
-
-| Tier | Role | Responsibility |
-|------|------|----------------|
-| **Tier 0** | Deviation Handler | Escalation and error recovery |
-| **Tier 1** | Strategy & Architecture | Requirements analysis and design |
-| **Tier 2** | Planning & Infrastructure | Implementation planning and setup |
-| **Tier 3** | Development | Code implementation and testing |
-| **Tier 4** | Validation | Security and product validation |
-| **Tier 5** | Deployment | Documentation and deployment |
-
----
-
-## 🛠️ Development Setup
-
-### Prerequisites
-
-- Python 3.12+
-- Docker & Docker Compose
-- Git
-
-### Local Installation
+You need Python 3.12 and [Poetry](https://python-poetry.org/), but no API key and no services.
 
 ```bash
-# Clone repository
-git clone <repository-url>
-cd my-agent-team
-
-# Create virtual environment
-python3.12 -m venv venv
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Copy and configure environment
-cp .env.example .env
+git clone https://github.com/PipeLaneLabs/ordo-ai.git
+cd ordo-ai
+poetry install
+poetry run python -m src.demo
 ```
 
-### Starting the Stack
+Only the model's replies are scripted. The scripted engineer leaves an unused import in its first attempt, and the model approves it anyway. Ruff does not:
 
-The infrastructure can be launched via Docker, though application logic is currently being stabilized:
+```
+  ok  tier_3_engineer
+  XX  tier_3_static_analysis: ruff: src\slug.py:3:8: F401 [*] `os` imported but unused
+  ->  sent back to tier_3_engineer
+  ok  tier_3_engineer
+  ok  tier_3_static_analysis
+  ok  tier_3_quality
+  ok  tier_4_security
+  ok  tier_4_product
+  ||  approval gate before tier_5_docs: demo approves
+  ok  tier_5_docs
+  ||  approval gate before tier_5_deployment: demo approves
+  ok  tier_5_deployment
+
+COMPLETED: coverage 100.0%, 1 rejection, 26,450 estimated tokens
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+    R([Request]) --> T1[Tier 1<br/>Requirements, validation,<br/>architecture]
+    T1 --> T2[Tier 2<br/>Plan, dependencies,<br/>infrastructure, observability]
+    T2 --> T3[Tier 3<br/>Code, static analysis,<br/>tests]
+    T3 --> T4[Tier 4<br/>Security and<br/>product validation]
+    T4 --> H{{Person approves}}
+    H --> T5[Tier 5<br/>Documentation,<br/>deployment files]
+    T5 --> D([Delivered])
+    T1 & T2 & T3 & T4 -. rejected .-> T0[Tier 0<br/>Deviation handler]
+    T0 -. back to the stage<br/>that must fix it .-> T1 & T2 & T3
+    T0 -. third rejection .-> P([Escalated to a person])
+```
+
+| Design choice | Reason |
+|---|---|
+| [Gates fail closed](docs/architecture/adr/0001-gates-fail-closed.md) | A missing or unclear verdict must never let work through |
+| [One workspace per workflow](docs/architecture/adr/0003-workspace-per-workflow.md) | Generated files cannot leave their directory, and tools never see API keys |
+| Budget limits on every model call | A loop between agents cannot spend without end |
+| The order of stages is data | Adding a stage is one entry in [`PIPELINE`](src/orchestration/nodes.py), not new routing code |
+| Provider fallback | If OpenRouter fails after its retries, Google Gemini takes over |
+
+## Run it with a real model
 
 ```bash
-# Start databases and monitoring
-docker-compose up -d postgres redis minio prometheus grafana
-
-# Initialize database (Experimental)
-bash scripts/init_db.sh
-bash scripts/run_migrations.sh
-
-# Verify health (may fail in current state)
-bash scripts/health_check.sh
+cp .env.example .env          # Then fill in the keys, passwords and JWT secret
+poetry run uvicorn src.main:app --port 8000
+poetry run chainlit run src/chainlit_app/app.py --port 8080
 ```
 
-### Access Points (When Running)
+The first server is the REST API, with JWT authentication and three roles. The second is a chat interface. They are separate, and each runs its own workflows. See the [API reference](docs/API_REFERENCE.md) for tokens and routes.
 
-- **FastAPI:** http://localhost:8000
-- **Chainlit UI:** http://localhost:8080
-- **Prometheus:** http://localhost:9090
-- **Grafana:** http://localhost:3000 (admin/admin)
-- **MinIO Console:** http://localhost:9001 (minioadmin/minioadmin123)
+A real run costs money at your model provider, and it runs generated tests on your machine. Use a container or a machine without sensitive data.
 
----
+`docker-compose.yml` also defines PostgreSQL, Redis, MinIO, Prometheus and Grafana. Workflows do not use PostgreSQL or MinIO yet ([ADR-0002](docs/architecture/adr/0002-in-memory-workflow-state.md)).
 
-## 🧪 Testing (In Development)
-
-### Current Testing Status
-
-- **Unit Tests:** COMPLETE
-- **Integration Tests:** COMPLETE
-- **E2E Workflows:** COMPLETE
-
-> [!NOTE]  
-> The core orchestration logic is implemented, but edge cases and state recovery have not been fully validated. Use with caution.
-
-### Running Tests (When Available)
+## Quality
 
 ```bash
-# Run all tests
-pytest tests/ -v --cov=src
-
-# Run specific test suite
-pytest tests/unit/ -v
-pytest tests/integration/ -v
-pytest tests/e2e/ -v
-
-# Run with coverage report
-pytest tests/ --cov=src --cov-report=html
+poetry run pytest
+poetry run black --check . && poetry run ruff check . && poetry run mypy
 ```
 
-### Code Quality
+The unit tests cover 87% of `src`, branches included. The integration tests run the real graph and agents, and the API tests use real tokens. CI also runs Bandit, dependency review and secret scanning.
 
-```bash
-# Format code
-black src/ tests/
+**Built with** Python 3.12, LangGraph, FastAPI, Chainlit, Pydantic, structlog and Prometheus.
 
-# Lint code
-ruff check src/ tests/
+## Documentation
 
-# Type checking
-mypy src/ --ignore-missing-imports
+- [Developer guide](DEVELOPER_GUIDE.md) and [troubleshooting](docs/TROUBLESHOOTING.md)
+- [Guide for contributors and coding agents](AGENTS.md)
+- [Engineering standards](docs/standards/engineering-standards.md)
+- [Roadmap and known gaps](docs/plan/roadmap.md) and [changelog](docs/plan/changelog.md)
 
-# All checks
-black --check src/ tests/ && ruff check src/ tests/ && mypy src/
-```
-
----
-
-## 📚 Documentation
-
-- **[DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)** - Setup, running, testing, and debugging
-- **[docs/API_REFERENCE.md](docs/API_REFERENCE.md)** - Complete API documentation
-- **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** - Common issues and solutions
-- **[ARCHITECTURE.md](ARCHITECTURE.md)** - System design and constraints
-
----
-
-## 📈 Roadmap to v1.0.0
-
-### Phase 1: Core Stabilization (Current)
-- [ ] Finalize LangGraph state transitions and edge cases
-- [ ] Implement comprehensive Unit Testing suite (Pytest)
-- [ ] Validate PostgreSQL checkpointing and recovery
-- [ ] Fix known bugs in agent orchestration
-
-### Phase 2: Integration & Validation
-- [ ] End-to-End (E2E) workflow testing
-- [ ] Integration tests for all components
-- [ ] Human-in-the-loop approval gate implementation
-- [ ] Security audit and vulnerability scanning
-
-### Phase 3: Production Hardening
-- [ ] Performance optimization and benchmarking
-- [ ] Rate limiting and resource management
-- [ ] Comprehensive error handling and recovery
-- [ ] Load testing and scalability validation
-
-### Phase 4: Documentation & Release
-- [ ] Complete API documentation
-- [ ] Deployment guides and best practices
-- [ ] Example workflows and tutorials
-- [ ] v1.0.0 Release
-
----
-
-## 🤝 Contributing
-
-We welcome contributions, especially in the following areas:
-
-- **Testing:** Writing unit and integration tests for the FastAPI backend and LangGraph workflows
-- **Bug Reports:** Identifying failures in the current alpha build
-- **Documentation:** Refining the LangGraph orchestration flow documentation
-- **Feature Development:** Implementing human-in-the-loop approval gates
-
-### How to Contribute
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Make changes and commit: `git commit -am 'Add feature'`
-4. Push to branch: `git push origin feature/your-feature`
-5. Submit a pull request
-
-### Code Standards
-
-- Follow PEP 8 style guide
-- Use type hints for all public functions
-- Write docstrings for all modules and functions
-- Maintain test coverage > 80% (target for v1.0.0)
-- Run linting and type checks before committing
-
----
-
-## 🙌 Contributors
+## Contributors
 
 CONTRIBUTORS_START
 No contributors yet.
 CONTRIBUTORS_END
 
----
+## Licence
 
-## 🔐 Security
-
-### Environment Variables
-
-All sensitive configuration is managed via environment variables:
-
-```bash
-# Copy and configure
-cp .env.example .env
-
-# Required variables
-OPENROUTER_API_KEY=your-key
-GOOGLE_API_KEY=your-key
-JWT_SECRET_KEY=your-secret-key-min-32-chars
-```
-
-### Security Best Practices
-
-- Never commit `.env` file to version control
-- Use strong JWT secret keys (32+ characters)
-- Regularly update dependencies
-- Run security scans: `pip-audit`, `safety`
-
----
-
-## 🛠️ Future Deployment Considerations
-
-Once the project reaches stability, deployment will follow these patterns:
-
-### Production Checklist (v1.0.0+)
-
-- [ ] Set `ENVIRONMENT=production` in `.env`
-- [ ] Use strong JWT secret key
-- [ ] Enable HTTPS/TLS
-- [ ] Configure proper database backups
-- [ ] Set up monitoring and alerting
-- [ ] Configure log aggregation
-- [ ] Run security scans
-- [ ] Load test the application
-- [ ] Set up CI/CD pipeline
-
----
-
-## 📝 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
----
-
-## 🆘 Support
-
-- **Documentation:** See [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)
-- **Troubleshooting:** See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
-- **API Reference:** See [docs/API_REFERENCE.md](docs/API_REFERENCE.md)
-- **Issues:** Open an issue on GitHub
-- **Discussions:** Use GitHub Discussions
-
----
-
-## 📞 Contact
-
-For questions or support, please contact the development team or open an issue on GitHub.
-
----
-
-**Last Updated:** 2026-02-06  
-**Version:** 0.1.0-alpha  
-**Status:** Under Active Development
+[MIT](LICENSE)

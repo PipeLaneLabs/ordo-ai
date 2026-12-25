@@ -3,34 +3,13 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
-from types import TracebackType
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
 from src.agents.tier_3.quality_engineer import QualityEngineerAgent
 from src.config import Settings
-
-
-class _AsyncFile:
-    def __init__(self, content: str) -> None:
-        self._content = content
-
-    async def read(self) -> str:
-        return self._content
-
-    async def __aenter__(self) -> _AsyncFile:
-        return self
-
-    async def __aexit__(
-        self,
-        _exc_type: type[BaseException] | None,
-        _exc: BaseException | None,
-        _tb: TracebackType | None,
-    ) -> None:
-        return None
 
 
 @pytest.fixture
@@ -47,15 +26,12 @@ def quality_engineer() -> QualityEngineerAgent:
 @pytest.mark.asyncio
 async def test_read_src_files_collects_content(
     quality_engineer: QualityEngineerAgent,
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    fake_walk: list[tuple[str, list[str], list[str]]] = [("src", [], ["sample.py"])]
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "sample.py").write_text("print('hi')", encoding="utf-8")
 
-    monkeypatch.setattr(os, "walk", lambda _root: fake_walk)
-
-    async_file = _AsyncFile("print('hi')")
-    with patch.object(quality_engineer, "_open_file_async", return_value=async_file):
-        content = await quality_engineer._read_src_files()
+    content = await quality_engineer._read_src_files()
 
     assert "sample.py" in content
     assert "print('hi')" in content
@@ -74,9 +50,7 @@ async def test_read_existing_tests_reads_files(
 
     monkeypatch.chdir(tmp_path)
 
-    async_file = _AsyncFile("def test_ok():\n    assert True\n")
-    with patch.object(quality_engineer, "_open_file_async", return_value=async_file):
-        content = await quality_engineer._read_existing_tests()
+    content = await quality_engineer._read_existing_tests()
 
     assert "Existing Test" in content
     assert "test_sample.py" in content
@@ -93,7 +67,9 @@ def test_extract_coverage_from_json(
     monkeypatch.chdir(tmp_path)
     quality_engineer._last_pytest_run_at = 1.0
 
-    coverage = quality_engineer._extract_coverage({"stdout": ""})
+    coverage = quality_engineer._extract_coverage(
+        {"command": "pytest", "return_code": 0, "stdout": "", "stderr": ""}
+    )
 
     assert coverage == 88.5
 
@@ -108,6 +84,8 @@ def test_extract_coverage_json_error_returns_zero(
     monkeypatch.chdir(tmp_path)
     quality_engineer._last_pytest_run_at = 1.0
 
-    coverage = quality_engineer._extract_coverage({"stdout": ""})
+    coverage = quality_engineer._extract_coverage(
+        {"command": "pytest", "return_code": 0, "stdout": "", "stderr": ""}
+    )
 
     assert coverage == 0.0
