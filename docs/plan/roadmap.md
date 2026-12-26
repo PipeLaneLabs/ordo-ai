@@ -2,6 +2,16 @@
 
 The state of the project: it runs a whole workflow with real tools and a scripted model. It is an alpha, and is not ready for production.
 
+## Current epic: from request to pull request
+
+Someone describes a feature, watches the agents build it, reviews the changes and gets a GitHub pull request. All of it lands on `dev` first.
+
+1. **New web app** in React and TypeScript, in place of Chainlit: live pipeline, code viewer, side-by-side changes, and approval or sending back with comments. It starts with a clickable design for the owner to review.
+2. **Sandbox** for generated code (D-01).
+3. **Saved workflows** in PostgreSQL that survive a restart (D-02, D-03).
+4. **A GitHub pull request** with the finished code (D-05).
+5. **Published results** for a fixed set of tasks on several real models: success rate, cost and time.
+
 ## Next
 
 1. Run a workflow against a live model, and record its cost, duration and failure modes.
