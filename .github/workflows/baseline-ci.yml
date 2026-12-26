@@ -1,12 +1,12 @@
 # The checks every change must pass. Runs once per pull request, and again on
-# develop and main after a merge.
+# dev and main after a merge.
 name: Baseline CI
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, dev]
   push:
-    branches: [main, develop]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:

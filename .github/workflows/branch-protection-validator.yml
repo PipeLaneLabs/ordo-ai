@@ -1,9 +1,9 @@
-# Work goes to develop first, and only develop goes to main.
+# Work goes to dev first, and only dev goes to main.
 name: Branch Protection Validator
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, dev]
 
 permissions: {}
 
@@ -19,8 +19,8 @@ jobs:
           HEAD: ${{ github.head_ref }}
         run: |
           case "$BASE" in
-            main) allowed='^develop$' ;;
-            develop) allowed='^(feat|fix|chore|docs|dependabot)/.+' ;;
+            main) allowed='^dev$' ;;
+            dev) allowed='^(feat|fix|chore|docs|dependabot)/.+' ;;
           esac
           if [[ "$HEAD" =~ $allowed ]]; then
             echo "$HEAD -> $BASE is allowed"

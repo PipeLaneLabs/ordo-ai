@@ -311,9 +311,9 @@ build_command = "pip install poetry poetry-dynamic-versioning && POETRY_DYNAMIC_
 match = "main"
 prerelease = false
 
-# Tier 2: Develop (Alpha) -> v1.0.0-alpha.1
-[tool.semantic_release.branches.develop]
-match = "develop"
+# Tier 2: Dev (Alpha) -> v1.0.0-alpha.1
+[tool.semantic_release.branches.dev]
+match = "dev"
 prerelease = true
 prerelease_token = "alpha"
 

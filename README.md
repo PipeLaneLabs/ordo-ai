@@ -62,7 +62,7 @@ flowchart LR
 
 ## Run it in the browser
 
-[Create a codespace](https://codespaces.new/PipeLaneLabs/ordo-ai?ref=develop) to run the chat interface on GitHub, with nothing installed on your computer. It works from a phone too.
+[Create a codespace](https://codespaces.new/PipeLaneLabs/ordo-ai?ref=dev) to run the chat interface on GitHub, with nothing installed on your computer. It works from a phone too.
 
 1. GitHub asks for `OPENROUTER_API_KEY` and `CHAINLIT_PASSWORD`. They are saved as your own [Codespaces secrets](https://github.com/settings/codespaces), which nobody else can use.
 2. When the terminal says that the app is available, open port 8080 from the **Ports** tab. Keep that port private.

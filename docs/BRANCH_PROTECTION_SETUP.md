@@ -1,12 +1,12 @@
 # Branch rules
 
 ```
-feat/*, fix/*, chore/*, docs/*  ->  develop (alpha releases)  ->  main (releases)
+feat/*, fix/*, chore/*, docs/*  ->  dev (alpha releases)  ->  main (releases)
 ```
 
 GitHub enforces this with rulesets, under **Settings > Rules > Rulesets**.
 
-| Rule | `develop` | `main` |
+| Rule | `dev` | `main` |
 |---|---|---|
 | Changes need a pull request | Yes | Yes |
 | Merge method | Squash | Merge commit |
@@ -39,4 +39,4 @@ A ruleset names jobs, not workflows. Rename a job and its rule in the same chang
 ## Common problems
 
 - **Title rejected:** use `type(scope): description`, with a lowercase description. Example: `feat(api): add user authentication`.
-- **Branch rejected:** the name needs one of the prefixes above, and only `develop` can go to `main`.
+- **Branch rejected:** the name needs one of the prefixes above, and only `dev` can go to `main`.
