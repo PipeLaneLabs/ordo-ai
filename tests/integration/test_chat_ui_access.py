@@ -19,6 +19,7 @@ PASSWORD = os.urandom(12).hex()
 SECRET = os.urandom(32).hex()
 SOCKET = "/ws/socket.io/?EIO=4&transport=polling"
 OWN_ORIGIN = "http://localhost:8080"
+CODESPACE = "https://my-space-8080.app.github.dev"
 
 
 def _env(**changes: str) -> dict[str, str]:
@@ -45,7 +46,10 @@ def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         process = subprocess.Popen(  # noqa: S603
             [*command, "--headless", "--host", "127.0.0.1", "--port", str(port)],
             cwd=folder,
-            env=_env(),
+            env=_env(
+                CODESPACE_NAME="my-space",
+                GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN="app.github.dev",
+            ),
             stdout=output,
             stderr=subprocess.STDOUT,
         )
@@ -88,10 +92,17 @@ def _connect(client: httpx.Client) -> str:
 def test_other_websites_cannot_connect(server: str) -> None:
     with httpx.Client(base_url=server, timeout=10) as client:
         assert _login(client, "admin", PASSWORD).status_code == 200
-        for origin in ("https://evil.example", "http://localhost:9999", "null"):
+        for origin in (
+            "https://evil.example",
+            "https://other-space-8080.app.github.dev",
+            "http://localhost:9999",
+            "null",
+        ):
             reply = client.get(SOCKET, headers={"Origin": origin})
             assert reply.status_code == 400, origin
-        assert client.get(SOCKET, headers={"Origin": OWN_ORIGIN}).status_code == 200
+        for origin in (OWN_ORIGIN, CODESPACE):
+            reply = client.get(SOCKET, headers={"Origin": origin})
+            assert reply.status_code == 200, origin
 
 
 @pytest.mark.parametrize(

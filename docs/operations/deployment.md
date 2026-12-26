@@ -36,6 +36,10 @@ Compose reads `.env`, the same file as local runs. Create it from `.env.example`
 - `OPENROUTER_API_KEY` must still be set, because the REST API uses it. A placeholder works if you do not use that API.
 - **Do not put it on the public internet yet.** Generated code runs without a sandbox (D-01), and everyone shares one login without a limit on attempts.
 
+## GitHub Codespaces
+
+`.devcontainer/devcontainer.json` installs the project, creates `.env` with new secrets and starts the chat UI on port 8080. The UI accepts the address of its own codespace besides `localhost`. Codespaces secrets take precedence over `.env`. The other services are not started, because workflows do not need them.
+
 ## GitHub Actions
 
 | Workflow | Runs on | Does |

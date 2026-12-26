@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import os
 
 import chainlit as cl
 
@@ -34,6 +35,13 @@ async def authenticate(username: str, password: str) -> cl.User | None:
         return cl.User(identifier=settings.chainlit_username)
     logger.warning("Chat UI login refused")
     return None
+
+
+def _codespace_origin() -> str | None:
+    """Return the address of the UI in GitHub Codespaces, or None elsewhere."""
+    name = os.environ.get("CODESPACE_NAME")
+    domain = os.environ.get("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN")
+    return f"https://{name}-8080.{domain}" if name and domain else None
 
 
 def protect_ui() -> None:
@@ -69,6 +77,8 @@ def protect_ui() -> None:
             "the chat UI would accept every website: "
             "point this at src/chainlit_app, where its settings are",
         )
+    if codespace := _codespace_origin():
+        origins.append(codespace)
     # Chainlit turns this check off, and browsers do not make it for WebSockets.
     sio.eio.cors_allowed_origins = origins
     cl.password_auth_callback(authenticate)
