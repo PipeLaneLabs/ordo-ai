@@ -1,4 +1,4 @@
-# Measures develop every night and compares it with earlier results on gh-pages.
+# Measures dev every night and compares it with earlier results on gh-pages.
 # On a pull request to main it only checks that the benchmarks run.
 name: Benchmarks
 
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
 
       - name: Install Poetry
         run: |

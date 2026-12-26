@@ -38,7 +38,7 @@ These bind all code, tests, configuration and documentation here, whoever writes
 
 ## 4. Git and pull requests
 
-- Branches flow from `develop` to `main` ([branch rules](../BRANCH_PROTECTION_SETUP.md)). Work on `feat/`, `fix/`, `chore/` or `docs/` branches.
+- Branches flow from `dev` to `main` ([branch rules](../BRANCH_PROTECTION_SETUP.md)). Work on `feat/`, `fix/`, `chore/` or `docs/` branches.
 - Use [Conventional Commits](https://www.conventionalcommits.org/). Make one logical change per commit, with its tests. Keep moves and formatting in their own commit.
 - A pull request needs green CI and an owner's approval. Its description lists what was run and what was not.
 

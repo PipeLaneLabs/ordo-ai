@@ -3,7 +3,7 @@ updates:
   # 📦 Python dependencies (Poetry)
   - package-ecosystem: "pip"
     directory: "/"
-    target-branch: "develop" # Updates go to Alpha tier first
+    target-branch: "dev" # Updates go to Alpha tier first
     schedule:
       interval: "daily"
       time: "00:00"
@@ -24,7 +24,7 @@ updates:
   # 🤖 GitHub Actions updates
   - package-ecosystem: "github-actions"
     directory: "/"
-    target-branch: "develop"
+    target-branch: "dev"
     schedule:
       interval: "weekly"  # FIXED: Added closing quote
       day: "saturday"

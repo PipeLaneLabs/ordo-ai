@@ -1,9 +1,9 @@
 # ==========================================================
 # 🚀 SEMANTIC RELEASE (Alpha and Production)
 # ==========================================================
-# Runs on push to main/develop and creates:
+# Runs on push to main/dev and creates:
 # - main: v1.0.0 (Production)
-# - develop: v1.0.0-alpha.1 (Alpha)
+# - dev: v1.0.0-alpha.1 (Alpha)
 # ==========================================================
 name: Semantic Release
 
@@ -11,7 +11,7 @@ on:
   push:
     branches:
       - main
-      - develop
+      - dev
 
 jobs:
   release:
@@ -65,7 +65,7 @@ jobs:
           poetry run semantic-release version
 
       # Name the tag: by default "publish" picks the highest version, which on
-      # develop can be an older release from main.
+      # dev can be an older release from main.
       - name: Attach the package to the new release
         if: steps.release.outputs.released == 'true'
         env:
