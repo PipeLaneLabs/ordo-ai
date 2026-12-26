@@ -41,6 +41,7 @@ def _make_fake_chainlit() -> ModuleType:
     sent_messages: list[str] = []
     sleep_calls: list[float] = []
     ask_response: dict[str, str | None] = {"value": "Build a sample API"}
+    action_response: dict[str, str | None] = {"value": "start"}
 
     class _AskUserMessage:
         def __init__(self, content: str, timeout: int | None = None) -> None:
@@ -50,6 +51,15 @@ def _make_fake_chainlit() -> ModuleType:
             # The real class returns a StepDict, not a message object.
             answer = ask_response["value"]
             return None if answer is None else {"output": answer}
+
+    class _AskActionMessage:
+        def __init__(self, content: str, actions: list[Any], timeout: int) -> None:
+            self.content = content
+
+        async def send(self) -> dict[str, str] | None:
+            sent_messages.append(self.content)
+            answer = action_response["value"]
+            return None if answer is None else {"name": answer}
 
     async def sleep(seconds: float) -> None:
         sleep_calls.append(seconds)
@@ -67,6 +77,9 @@ def _make_fake_chainlit() -> ModuleType:
     fake_cl.user_session = _FakeUserSession()
     fake_cl.Message = lambda content: _FakeMessage(content, sent_messages)
     fake_cl.AskUserMessage = _AskUserMessage
+    fake_cl.AskActionMessage = _AskActionMessage
+    fake_cl.Action = SimpleNamespace
+    fake_cl.action_response = action_response
     fake_cl.on_chat_start = on_chat_start
     fake_cl.on_message = on_message
     fake_cl.on_chat_end = on_chat_end
@@ -226,3 +239,64 @@ async def test_no_workflow_starts_without_a_usable_key() -> None:
 
     assert "does not accept that key" in fake_cl.sent_messages[-1]
     assert "Workflow Started" not in "".join(fake_cl.sent_messages)
+
+
+REQUEST = SimpleNamespace(
+    content="Write a new function that shows the status and cost, with tests"
+)
+
+
+@pytest.mark.asyncio
+async def test_plain_request_starts_a_workflow_after_confirmation() -> None:
+    fake_cl: Any = _make_fake_chainlit()
+    app = _app_with_service(fake_cl)
+
+    await app.on_message(REQUEST)
+
+    assert "Start a workflow for this request?" in fake_cl.sent_messages[0]
+    assert f"**Task:** {REQUEST.content}" in fake_cl.sent_messages[1]
+    assert "Approval Needed" in fake_cl.sent_messages[-1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["cancel", None])
+async def test_plain_request_starts_nothing_without_confirmation(
+    answer: str | None,
+) -> None:
+    fake_cl: Any = _make_fake_chainlit()
+    fake_cl.action_response["value"] = answer
+    app = _app_with_service(fake_cl)
+
+    await app.on_message(REQUEST)
+
+    assert fake_cl.sent_messages[-1] == "Nothing was started."
+    assert fake_cl.user_session.get("workflow_id") is None
+
+
+@pytest.mark.asyncio
+async def test_only_a_clear_approval_passes_the_gate() -> None:
+    fake_cl: Any = _make_fake_chainlit()
+    app = _app_with_service(fake_cl)
+    await app.on_message(REQUEST)
+    first = fake_cl.user_session.get("workflow_id")
+
+    for unclear in ("I don't approve", "Looks good, build a login page next"):
+        await app.on_message(SimpleNamespace(content=unclear))
+        assert "Approval Needed" in fake_cl.sent_messages[-1]
+    assert fake_cl.user_session.get("workflow_id") == first
+
+    await app.on_message(SimpleNamespace(content="Reject, it has no tests"))
+    assert "Rejected" in fake_cl.sent_messages[-1]
+
+
+@pytest.mark.asyncio
+async def test_request_during_a_running_workflow_starts_nothing() -> None:
+    fake_cl: Any = _make_fake_chainlit()
+    app = _app_with_service(fake_cl)
+    running = app.get_workflow_service().start("First")
+    fake_cl.user_session.set("workflow_id", str(running.workflow_id))
+
+    await app.on_message(REQUEST)
+
+    assert "still running" in fake_cl.sent_messages[-1]
+    await app.get_workflow_service().shutdown()

@@ -21,6 +21,7 @@ import chainlit as cl
 from src.api.schemas import WorkflowStatus, WorkflowStatusResponse
 from src.api.workflow_service import get_workflow_service
 from src.chainlit_app.access import protect_ui
+from src.chainlit_app.commands import Command, parse_command
 from src.chainlit_app.models import (
     chosen_models,
     controller_factory,
@@ -36,6 +37,7 @@ logger = logging.getLogger(__name__)
 protect_ui()
 
 POLL_SECONDS = 1
+ANSWER_SECONDS = 300
 
 _RUNNING = (WorkflowStatus.PENDING, WorkflowStatus.IN_PROGRESS)
 _OUTCOMES = {
@@ -82,10 +84,10 @@ async def on_chat_start() -> None:
 **Session ID:** `{session_id}`
 
 ## Available Actions:
-1. **Start Workflow** - Begin a new multi-tier agent workflow
-2. **Check Status** - View current workflow progress
-3. **Approve/Reject** - Respond to human approval gates
-4. **View Budget** - Monitor token usage and costs
+1. **Describe what to build** - The agents start after you confirm
+2. **status** - View current workflow progress
+3. **approve** or **reject** - Respond to human approval gates
+4. **budget** - Monitor token usage and costs
 
 ## Budget Limits:
 - **Monthly Budget:** ${settings.max_monthly_budget_usd:.2f}
@@ -95,7 +97,8 @@ async def on_chat_start() -> None:
 Click the gear in the message box to choose them. Prices are USD per million tokens,
 in / out.
 {_PLAYGROUND_NOTE if settings.playground_mode else ""}
-Type your request or select an action below.
+Type your request below, for example: Write a function that turns a title into a URL slug,
+with tests.
 """
 
     await cl.Message(content=welcome_msg).send()  # type: ignore[no-untyped-call]
@@ -106,16 +109,12 @@ Type your request or select an action below.
 async def on_message(message: cl.Message) -> None:
     """Handle incoming chat messages.
 
-    Routes user input to appropriate workflow action:
-    - Start new workflow
-    - Check workflow status
-    - Submit approval decision
-    - Query budget information
+    A message that is not a command is a request to build something.
 
     Args:
         message: Incoming chat message from user
     """
-    user_input = message.content.strip().lower()
+    command = parse_command(message.content)
     session_id = cl.user_session.get("session_id")  # type: ignore[no-untyped-call]
     workflow_id = cl.user_session.get("workflow_id")  # type: ignore[no-untyped-call]
 
@@ -125,16 +124,18 @@ async def on_message(message: cl.Message) -> None:
     )
 
     try:
-        if "start" in user_input or "new" in user_input:
+        if command is Command.START:
             await _handle_start_workflow(message)
-        elif "status" in user_input or "progress" in user_input:
+        elif command is Command.STATUS:
             await _handle_check_status(message)
-        elif "approve" in user_input or "reject" in user_input:
+        elif command in (Command.APPROVE, Command.REJECT):
             await _handle_approval(message)
-        elif "budget" in user_input or "cost" in user_input:
+        elif command is Command.BUDGET:
             await _handle_budget_query(message)
-        else:
+        elif command is Command.HELP:
             await _handle_generic_request(message)
+        else:
+            await _handle_request(message)
 
     except WorkflowError as e:
         logger.error(
@@ -163,23 +164,75 @@ async def _handle_start_workflow(_message: cl.Message) -> None:
     Args:
         _message: Chat message containing workflow request
     """
-    session_id = cl.user_session.get("session_id")  # type: ignore[no-untyped-call]
-
-    if problem := await key_problem():
-        await cl.Message(content=f"{problem}\n{_PLAYGROUND_NOTE}").send()  # type: ignore[no-untyped-call]
+    if await _key_refused():
         return
 
     # Collect workflow description
     workflow_description = await cl.AskUserMessage(
         content="Please describe the task you want the agent team to complete:",
-        timeout=300,
+        timeout=ANSWER_SECONDS,
     ).send()
 
     if not workflow_description:
         await cl.Message(content="Workflow cancelled - no description provided.").send()  # type: ignore[no-untyped-call]
         return
 
-    description = workflow_description["output"]
+    await _begin_workflow(workflow_description["output"])
+
+
+async def _handle_request(message: cl.Message) -> None:
+    """Start a workflow for this request, if the user confirms it.
+
+    While a workflow is running or paused, the message starts nothing.
+    """
+    workflow_id = cl.user_session.get("workflow_id")  # type: ignore[no-untyped-call]
+    if workflow_id:
+        status = get_workflow_service().get(UUID(workflow_id)).status
+        if status is WorkflowStatus.APPROVAL_NEEDED:
+            if message.content.strip().lower().startswith("reject"):
+                await _handle_approval(message)
+            else:
+                await cl.Message(content=_OUTCOMES[status]).send()  # type: ignore[no-untyped-call]
+            return
+        if status in _RUNNING:
+            await cl.Message(
+                content="A workflow is still running. Send **status** to see its progress."
+            ).send()  # type: ignore[no-untyped-call]
+            return
+
+    if await _key_refused():
+        return
+
+    model, code_model = chosen_models()
+    answer = await cl.AskActionMessage(
+        content=(
+            f"**Start a workflow for this request?**\n\n{message.content[:200]}\n\n"
+            f"It uses `{model}`, and `{code_model}` for code. OpenRouter charges for "
+            f"the tokens used, up to about {settings.max_tokens_per_workflow:,}."
+        ),
+        actions=[
+            cl.Action(name="start", payload={}, label="Start"),
+            cl.Action(name="cancel", payload={}, label="Cancel"),
+        ],
+        timeout=ANSWER_SECONDS,
+    ).send()
+    if answer and answer["name"] == "start":
+        await _begin_workflow(message.content)
+    else:
+        await cl.Message(content="Nothing was started.").send()  # type: ignore[no-untyped-call]
+
+
+async def _key_refused() -> bool:
+    """Tell the user if their key cannot pay for a workflow."""
+    problem = await key_problem()
+    if problem:
+        await cl.Message(content=f"{problem}\n{_PLAYGROUND_NOTE}").send()  # type: ignore[no-untyped-call]
+    return problem is not None
+
+
+async def _begin_workflow(description: str) -> None:
+    """Start the workflow and report its progress."""
+    session_id = cl.user_session.get("session_id")  # type: ignore[no-untyped-call]
     model, code_model = chosen_models()
     workflow_id = (
         get_workflow_service().start(description, controller_factory()).workflow_id
@@ -249,8 +302,8 @@ async def _handle_approval(message: cl.Message) -> None:
     current = await _current_status()
     if current is None:
         return
-    # "reject" wins, so "reject, do not approve" is never read as an approval.
-    approve = "reject" not in message.content.lower()
+    # Only a clear approval counts, so "reject, do not approve" is a rejection.
+    approve = parse_command(message.content) is Command.APPROVE
     updated = get_workflow_service().decide(current.workflow_id, approve=approve)
     logger.info(
         "Human approval recorded",
@@ -279,19 +332,13 @@ async def _handle_budget_query(_message: cl.Message) -> None:
 
 
 async def _handle_generic_request(_message: cl.Message) -> None:
-    """Handle generic user request.
-
-    Provides help information and available commands.
-
-    Args:
-        _message: Chat message with generic content
-    """
+    """Show the available commands."""
     help_msg = """
 # Available Commands
 
 ## Workflow Management:
-- **"start workflow"** - Begin a new multi-tier agent workflow
-- **"check status"** - View current workflow progress
+- **Describe what to build** - The agents start after you confirm
+- **"status"** - View current workflow progress
 - **"approve"** - Approve pending workflow decision
 - **"reject"** - Reject pending workflow decision
 
@@ -300,10 +347,8 @@ async def _handle_generic_request(_message: cl.Message) -> None:
 - **"help"** - Show this help message
 
 ## Example Requests:
-- "Start a new workflow to create a FastAPI endpoint"
-- "Check the status of my current workflow"
-- "Approve"
-- "Show me the budget"
+- "Write a function that turns a title into a URL slug, with tests"
+- "Create a FastAPI endpoint that returns the server time"
 
 What would you like to do?
 """
