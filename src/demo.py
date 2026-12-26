@@ -4,17 +4,21 @@ The model's replies are scripted, so no API key or service is needed. Everything
 else is real: the graph, the agents, the approval gates, and Black, Ruff, mypy and
 pytest running on the files the agents write. The scripted engineer makes a mistake
 first, which the static analysis gate catches and the deviation handler routes back.
+
+``--record run.json`` saves the run for the demo page in ``docs/demo``.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import os
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import structlog
 
@@ -181,7 +185,66 @@ class ScriptedLLM(BaseLLMClient):
         return 0.0
 
 
-async def run_demo(workspace_dir: Path) -> WorkflowState:
+class Recorder:
+    """Collect what each step of a run did, for the demo page."""
+
+    _SUFFIXES = frozenset({".md", ".py"})
+
+    def __init__(self, workspace: Path) -> None:
+        self._workspace = workspace
+        self._files: dict[str, str] = {}
+        self.steps: list[dict[str, Any]] = []
+
+    def add(self, state: WorkflowState) -> None:
+        """Record one step, with the files that it wrote or changed."""
+        files = self._read_files()
+        self.steps.append(
+            {
+                "stage": state["current_task"],
+                "status": _status(state),
+                "message": self._hide_path(_message(state)),
+                "tokens": state["budget_used_tokens"],
+                "files": {
+                    path: text
+                    for path, text in files.items()
+                    if self._files.get(path) != text
+                },
+            }
+        )
+        self._files = files
+
+    def save(self, path: Path, state: WorkflowState) -> None:
+        """Write the whole run as JSON."""
+        run = {
+            "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "request": USER_REQUEST,
+            "outcome": state["current_phase"],
+            "coverage_percent": state["partial_artifacts"].get("coverage_percent"),
+            "rejections": state["rejection_count"],
+            "estimated_tokens": state["budget_used_tokens"],
+            "steps": self.steps,
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(run, indent=1), encoding="utf-8")
+
+    def _read_files(self) -> dict[str, str]:
+        return {
+            path.relative_to(self._workspace).as_posix(): self._hide_path(
+                path.read_text(encoding="utf-8")
+            )
+            for path in sorted(self._workspace.rglob("*"))
+            if path.suffix in self._SUFFIXES
+            and not any(part.startswith(".") for part in path.parts[-2:])
+        }
+
+    def _hide_path(self, text: str) -> str:
+        """Remove the directories of the computer that made the recording."""
+        return text.replace(str(self._workspace), ".").replace(str(Path.home()), "~")
+
+
+async def run_demo(
+    workspace_dir: Path, recorder: Recorder | None = None
+) -> WorkflowState:
     """Run the workflow, approving at each gate, and return the last state."""
     # Settings demands these at import time; the demo contacts none of the services.
     for name in (
@@ -209,20 +272,37 @@ async def run_demo(workspace_dir: Path) -> WorkflowState:
     while True:
         async for state in updates:
             print(_describe(state))  # noqa: T201
+            if recorder:
+                recorder.add(state)
         if state["current_phase"] != "paused":
             return state
         updates = controller.resume("demo")
 
 
-def _describe(state: WorkflowState) -> str:
+def _status(state: WorkflowState) -> str:
     if state["current_phase"] == "paused":
-        return f"  ||  approval gate before {state['approval_gate']}: demo approves"
-    if state["blocking_issues"] and state["current_agent"] != "DeviationHandler":
-        reason = state["blocking_issues"][0].splitlines()[0]
-        return f"  XX  {state['current_task']}: {reason}"
+        return "approval"
     if state["current_agent"] == "DeviationHandler":
-        return f"  ->  sent back to {state['routing_decision']['target_agent']}"
-    return f"  ok  {state['current_task']}"
+        return "returned"
+    return "rejected" if state["blocking_issues"] else "passed"
+
+
+def _message(state: WorkflowState) -> str:
+    status = _status(state)
+    if status == "approval":
+        return f"approval gate before {state['approval_gate']}: demo approves"
+    if status == "returned":
+        return f"sent back to {state['routing_decision']['target_agent']}"
+    return state["blocking_issues"][0] if status == "rejected" else ""
+
+
+def _describe(state: WorkflowState) -> str:
+    status, message = _status(state), _message(state)
+    if status == "rejected":
+        return f"  XX  {state['current_task']}: {message.splitlines()[0]}"
+    if status == "passed":
+        return f"  ok  {state['current_task']}"
+    return f"  {'||' if status == 'approval' else '->'}  {message}"
 
 
 def main() -> None:
@@ -231,12 +311,17 @@ def main() -> None:
     parser.add_argument(
         "--output", type=Path, help="Directory for the files (default: temporary)"
     )
-    output = parser.parse_args().output or Path(tempfile.mkdtemp(prefix="ordo-demo-"))
+    parser.add_argument("--record", type=Path, help="Save the run as JSON here")
+    args = parser.parse_args()
+    output = args.output or Path(tempfile.mkdtemp(prefix="ordo-demo-"))
     structlog.configure(
         wrapper_class=structlog.make_filtering_bound_logger(logging.CRITICAL)
     )
     print(f"Request: {USER_REQUEST}\n")  # noqa: T201
-    state = asyncio.run(run_demo(output))
+    recorder = Recorder(output / "demo") if args.record else None
+    state = asyncio.run(run_demo(output, recorder))
+    if recorder:
+        recorder.save(args.record, state)
     print(  # noqa: T201
         f"\n{state['current_phase'].upper()}: "
         f"coverage {state['partial_artifacts'].get('coverage_percent')}%, "

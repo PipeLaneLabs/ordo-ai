@@ -8,7 +8,9 @@ A LangGraph pipeline that takes a feature request through planning, coding, chec
 
 ## See it run
 
-You need Python 3.12 and [Poetry](https://python-poetry.org/), but no API key and no services.
+**[Watch a recorded run](https://pipelanelabs.github.io/ordo-ai/)** in your browser, with nothing to install.
+
+To run it yourself, you need Python 3.12 and [Poetry](https://python-poetry.org/), but no API key and no services.
 
 ```bash
 git clone https://github.com/PipeLaneLabs/ordo-ai.git
