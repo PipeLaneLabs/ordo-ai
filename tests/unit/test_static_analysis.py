@@ -13,6 +13,7 @@ import pytest
 from src.agents.tier_3.static_analysis import StaticAnalysisAgent
 from src.config import Settings
 from src.llm.base_client import LLMResponse
+from src.orchestration.state import WorkflowState, create_initial_state
 
 
 @pytest.fixture
@@ -31,9 +32,12 @@ Status: APPROVED
 ```""",
             model="google/gemini-2.0-flash-exp:free",
             tokens_used=100,
+            tokens_prompt=60,
+            tokens_completion=40,
             cost_usd=0.0001,
             latency_ms=300,
             provider="openrouter",
+            finish_reason="stop",
         )
     )
     return client
@@ -51,7 +55,26 @@ def mock_budget_guard():
 @pytest.fixture
 def mock_settings():
     """Mock settings for testing."""
-    return Settings()
+    return Settings(
+        environment="test",
+        log_level="DEBUG",
+        postgres_host="localhost",
+        postgres_port=5432,
+        postgres_db="test",
+        postgres_user="test",
+        postgres_password="test-pass-123",
+        redis_host="localhost",
+        redis_port=6379,
+        redis_db=0,
+        minio_endpoint="localhost:9000",
+        minio_secret_key="minio-secret-123",
+        openrouter_api_key="test-api-key-12345",
+        google_api_key="test-api-key-12345",
+        jwt_secret_key="test-secret-key-min-32-chars-long-123456",
+        human_approval_timeout=300,
+        total_budget_tokens=100000,
+        max_monthly_budget_usd=10.0,
+    )
 
 
 @pytest.fixture
@@ -77,58 +100,30 @@ def test_get_temperature(static_analysis):
     assert static_analysis._get_temperature() == 0.1
 
 
-def test_error_result_creates_proper_structure(static_analysis):
-    """Test error result has correct format."""
-    exception = Exception("Test error")
-    result = static_analysis._error_result("test_tool", exception)
-
-    assert result["command"] == "test_tool"
-    assert result["return_code"] == -1
-    assert result["stdout"] == ""
-    assert "Test error" in result["stderr"]
-
-
 @pytest.mark.asyncio
-async def test_run_command_success(static_analysis):
-    """Test successful command execution."""
-    with patch("asyncio.create_subprocess_shell") as mock_subprocess:
-        mock_process = AsyncMock()
-        mock_process.communicate = AsyncMock(return_value=(b"output", b""))
-        mock_process.returncode = 0
-        mock_subprocess.return_value = mock_process
+@pytest.mark.parametrize("tool", ["black", "ruff", "mypy"])
+async def test_failed_tool_overrules_an_approving_model(static_analysis, tool):
+    """A tool that failed, or never ran (-1), blocks whatever the model says."""
+    response = LLMResponse(
+        content='```json\n{"status": "APPROVED"}\n```',
+        model="test-model",
+        tokens_used=1,
+        tokens_prompt=1,
+        tokens_completion=0,
+        cost_usd=0.0,
+        latency_ms=1,
+        provider="openrouter",
+        finish_reason="stop",
+    )
+    state = create_initial_state("wf-1", "Static analysis", "trace-1")
+    state["tool_results"] = {
+        tool: {"command": tool, "return_code": -1, "stdout": "", "stderr": "missing"}
+    }
 
-        result = await static_analysis._run_command("echo test")
+    result = await static_analysis._parse_output(response, state)
 
-        assert result["command"] == "echo test"
-        assert result["return_code"] == 0
-        assert result["stdout"] == "output"
-
-
-@pytest.mark.asyncio
-async def test_run_command_failure(static_analysis):
-    """Test command execution failure."""
-    with patch("asyncio.create_subprocess_shell") as mock_subprocess:
-        mock_process = AsyncMock()
-        mock_process.communicate = AsyncMock(return_value=(b"", b"error"))
-        mock_process.returncode = 1
-        mock_subprocess.return_value = mock_process
-
-        result = await static_analysis._run_command("false")
-
-        assert result["return_code"] == 1
-        assert result["stderr"] == "error"
-
-
-@pytest.mark.asyncio
-async def test_run_command_exception(static_analysis):
-    """Test command execution with exception."""
-    with patch(
-        "asyncio.create_subprocess_shell", side_effect=Exception("Command failed")
-    ):
-        result = await static_analysis._run_command("invalid")
-
-        assert result["return_code"] == -1
-        assert "Command failed" in result["stderr"]
+    assert result["status"] == "REJECTED"
+    assert result["critical_issues"] == [f"{tool}: missing"]
 
 
 @pytest.mark.asyncio
@@ -141,13 +136,17 @@ Status: APPROVED
 ```""",
         model="google/gemini-2.0-flash-exp:free",
         tokens_used=100,
+        tokens_prompt=60,
+        tokens_completion=40,
         cost_usd=0.0001,
         latency_ms=300,
         provider="openrouter",
+        finish_reason="stop",
     )
+    state = create_initial_state("wf-1", "Static analysis", "trace-1")
 
     with patch.object(static_analysis, "_write_file", new=AsyncMock()):
-        result = await static_analysis._parse_output(response, {})
+        result = await static_analysis._parse_output(response, state)
 
         assert result["report_generated"] is True
 
@@ -161,12 +160,16 @@ async def test_parse_output_extracts_json_summary(static_analysis):
 ```""",
         model="google/gemini-2.0-flash-exp:free",
         tokens_used=100,
+        tokens_prompt=60,
+        tokens_completion=40,
         cost_usd=0.0001,
         latency_ms=300,
         provider="openrouter",
+        finish_reason="stop",
     )
+    state = create_initial_state("wf-1", "Static analysis", "trace-1")
 
-    result = await static_analysis._parse_output(response, {})
+    result = await static_analysis._parse_output(response, state)
 
     assert result["status"] == "APPROVED"
     assert result["critical_issues_count"] == 0
@@ -181,13 +184,17 @@ async def test_parse_output_fallback_markdown(static_analysis):
 ```""",
         model="google/gemini-2.0-flash-exp:free",
         tokens_used=100,
+        tokens_prompt=60,
+        tokens_completion=40,
         cost_usd=0.0001,
         latency_ms=300,
         provider="openrouter",
+        finish_reason="stop",
     )
+    state = create_initial_state("wf-1", "Static analysis", "trace-1")
 
     with patch.object(static_analysis, "_write_file", new=AsyncMock()):
-        result = await static_analysis._parse_output(response, {})
+        result = await static_analysis._parse_output(response, state)
 
         assert result["report_generated"] is True
 
@@ -201,38 +208,46 @@ async def test_parse_output_invalid_json(static_analysis):
 ```""",
         model="google/gemini-2.0-flash-exp:free",
         tokens_used=100,
+        tokens_prompt=60,
+        tokens_completion=40,
         cost_usd=0.0001,
         latency_ms=300,
         provider="openrouter",
+        finish_reason="stop",
     )
+    state = create_initial_state("wf-1", "Static analysis", "trace-1")
 
-    result = await static_analysis._parse_output(response, {})
+    result = await static_analysis._parse_output(response, state)
 
     assert result["status"] == "ERROR"
     assert "error" in result
 
 
 @pytest.mark.asyncio
-async def test_parse_output_defaults_to_approved(static_analysis):
-    """Test default status is APPROVED if no JSON."""
+async def test_parse_output_without_verdict_is_not_approved(static_analysis):
+    """A reply without a verdict must not pass the gate."""
     response = LLMResponse(
         content="No JSON here",
         model="google/gemini-2.0-flash-exp:free",
         tokens_used=50,
+        tokens_prompt=30,
+        tokens_completion=20,
         cost_usd=0.00005,
         latency_ms=300,
         provider="openrouter",
+        finish_reason="stop",
     )
+    state = create_initial_state("wf-1", "Static analysis", "trace-1")
 
-    result = await static_analysis._parse_output(response, {})
+    result = await static_analysis._parse_output(response, state)
 
-    assert result["status"] == "APPROVED"
+    assert result["status"] == "ERROR"
 
 
 @pytest.mark.asyncio
 async def test_build_prompt_includes_tool_results(static_analysis):
     """Test prompt includes all tool outputs."""
-    state = {}
+    state: WorkflowState = create_initial_state("wf-1", "Static analysis", "trace-1")
     tool_results = {
         "black": {"command": "black --check", "return_code": 0, "stdout": "All done!"},
         "ruff": {"command": "ruff check", "return_code": 0, "stdout": ""},

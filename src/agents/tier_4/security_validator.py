@@ -9,12 +9,12 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
+from src.agents.tier_4.verdict import read_verdict
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
-
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,8 @@ class SecurityValidatorAgent(BaseAgent):
     LLM Model: DeepSeek-R1 (reasoning for security analysis)
     Token Budget: 6,000 per invocation
     """
+
+    default_token_budget: ClassVar[int] = 6000
 
     async def _build_prompt(
         self,
@@ -260,21 +262,17 @@ Generate the complete SECURITY_REPORT.md now.
         # Write security report
         await self._write_file("SECURITY_REPORT.md", content)
 
-        # Determine validation status
-        status = "APPROVED"
-        if (
-            "❌ REJECTED" in content
-            or "Status:** ❌ REJECTED" in content
-            or "**Overall Status:** ❌" in content
-        ):
-            status = "REJECTED"
+        status = read_verdict(content)
 
         # Extract issue counts
         critical_count = self._extract_issue_count(content, "Critical Issues (P0)")
         high_count = self._extract_issue_count(content, "High Issues (P1)")
+        if critical_count > 0:
+            status = "REJECTED"
 
         return {
             "security_report_path": "SECURITY_REPORT.md",
+            "security_report": content,
             "security_status": status,
             "critical_issues": critical_count,
             "high_issues": high_count,
@@ -287,7 +285,7 @@ Generate the complete SECURITY_REPORT.md now.
             List of Path objects for code files
         """
         code_files = []
-        src_dir = Path("src")
+        src_dir = self.workspace.root / "src"
 
         if src_dir.exists():
             # Scan for Python files
@@ -314,18 +312,15 @@ Generate the complete SECURITY_REPORT.md now.
         for file_path in code_files[:20]:  # Limit to 20 files to avoid token overflow
             try:
                 content = file_path.read_text(encoding="utf-8")
-                formatted.append(
-                    f"""
+                formatted.append(f"""
 ### File: {file_path}
 
 ```python
 {content}
 ```
-"""
-                )
-            except Exception as e:
-                # Log usage to satisfy S112 and debugging
-                logger.warning(f"Error reading file {file_path}: {e}")
+""")
+            except (OSError, UnicodeDecodeError) as e:
+                logger.warning("Skipped unreadable file %s: %s", file_path, e)
                 continue
 
         if len(code_files) > 20:

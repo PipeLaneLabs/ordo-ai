@@ -1,7 +1,7 @@
 # ============================================================================
 # Test Runner Script
 # ============================================================================
-# Automatically switches to test environment and runs tests
+# Runs the tests. They set their own fake keys, so .env needs no changes
 
 param(
     [string]$TestPath = "tests/",
@@ -12,10 +12,6 @@ param(
 
 Write-Host "🧪 Test Runner - Multi-Tier Agent Ecosystem" -ForegroundColor Cyan
 Write-Host ""
-
-# Switch to test environment
-Write-Host "Switching to test environment..." -ForegroundColor Yellow
-.\switch-env.ps1 test
 
 # Build pytest command
 $pytestCmd = "pytest $TestPath"
@@ -51,10 +47,5 @@ if ($testExitCode -eq 0) {
 } else {
     Write-Host "❌ Tests failed with exit code: $testExitCode" -ForegroundColor Red
 }
-
-# Switch back to development environment
-Write-Host ""
-Write-Host "Switching back to development environment..." -ForegroundColor Yellow
-.\switch-env.ps1 development
 
 exit $testExitCode

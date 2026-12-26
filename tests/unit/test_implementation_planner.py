@@ -1,18 +1,12 @@
 """Unit tests for ImplementationPlannerAgent."""
 
-import sys
-from unittest.mock import MagicMock
-
-
-sys.modules["structlog"] = MagicMock()
-
-
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from src.agents.tier_2.implementation_planner import ImplementationPlannerAgent
-from src.orchestration.state import WorkflowState
+from src.orchestration.state import WorkflowState, create_initial_state
 
 
 @pytest.fixture
@@ -42,21 +36,20 @@ def agent(mock_llm_client, mock_budget_guard, mock_settings):
         budget_guard=mock_budget_guard,
         settings=mock_settings,
     )
-    # Mock file operations to avoid disk I/O
-    agent._read_if_exists = AsyncMock()
-    agent._write_file = AsyncMock()
+    agent_any = cast(Any, agent)
+    agent_any._read_if_exists = AsyncMock()
+    agent_any._write_file = AsyncMock()
     return agent
 
 
 @pytest.fixture
-def workflow_state():
-    return WorkflowState(
-        workflow_id="wf-123",
-        budget_remaining_tokens=10000,
-        budget_remaining_usd=1.0,
-        budget_used_tokens=0,
-        budget_used_usd=0.0,
-    )
+def workflow_state() -> WorkflowState:
+    state = create_initial_state("wf-123", "Plan implementation", "trace-123")
+    state["budget_remaining_tokens"] = 10000
+    state["budget_remaining_usd"] = 1.0
+    state["budget_used_tokens"] = 0
+    state["budget_used_usd"] = 0.0
+    return state
 
 
 @pytest.mark.anyio
@@ -82,7 +75,7 @@ async def test_build_prompt_missing_architecture(agent, workflow_state):
     agent._read_if_exists.side_effect = [None, "Requirements"]
 
     # Execute & Verify
-    with pytest.raises(ValueError, match="ARCHITECTURE.md not found"):
+    with pytest.raises(ValueError, match=r"ARCHITECTURE\.md not found"):
         await agent._build_prompt(workflow_state)
 
 
@@ -113,6 +106,8 @@ async def test_execute_integration(agent, mock_llm_client, workflow_state):
     mock_response = MagicMock()
     mock_response.content = "# Implementation Plan\n\n## File Structure\n\n## Dependency Inventory\n\n## Task Breakdown\n**TASK-001**\n**TASK-002**\n**TASK-003**\n**TASK-004**\n**TASK-005**\n\n## Critical Path"
     mock_response.tokens_used = 100
+    mock_response.tokens_prompt = 60
+    mock_response.tokens_completion = 40
     mock_response.cost_usd = 0.001
     mock_llm_client.generate.return_value = mock_response
 

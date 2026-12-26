@@ -5,6 +5,8 @@ Enforces token and cost budgets across workflows.
 Implements 75% warning threshold and 100% hard limit blocking.
 """
 
+import json
+from datetime import UTC, datetime
 from typing import Any
 
 import structlog
@@ -13,7 +15,6 @@ from src.config import settings
 from src.exceptions import BudgetExhaustedError
 from src.orchestration.state import WorkflowState
 from src.storage.cache import RedisCache
-
 
 logger = structlog.get_logger()
 
@@ -269,8 +270,6 @@ class BudgetGuard:
             budget_data = await self.cache.get(budget_key)
 
             if budget_data:
-                import json
-
                 budget = json.loads(budget_data)
                 tokens_used = budget.get("tokens_used", 0)
                 cost_used = budget.get("cost_used", 0.0)
@@ -362,7 +361,7 @@ class BudgetGuard:
 
         # Check budget first
         check_result = await self.check_budget(
-            workflow_state=None,
+            workflow_id=workflow_id,
             operation_name=operation_name,
             estimated_tokens=estimated_tokens,
             estimated_cost_usd=estimated_cost_usd,
@@ -373,8 +372,6 @@ class BudgetGuard:
         budget_data = await self.cache.get(budget_key)
 
         if budget_data:
-            import json
-
             budget = json.loads(budget_data)
             tokens_used = budget.get("tokens_used", 0)
             cost_used = budget.get("cost_used", 0.0)
@@ -387,10 +384,8 @@ class BudgetGuard:
             "tokens_used": tokens_used + estimated_tokens,
             "cost_used": cost_used + estimated_cost_usd,
             "last_operation": operation_name,
-            "last_updated": str(logger.get_logger().bind().new().current_timestamp),
+            "last_updated": datetime.now(UTC).isoformat(),
         }
-
-        import json
 
         await self.cache.set(
             budget_key, json.dumps(new_budget), ttl_seconds=86400

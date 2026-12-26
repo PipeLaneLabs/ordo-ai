@@ -18,7 +18,6 @@ from minio.error import S3Error
 from src.config import settings
 from src.exceptions import StorageError
 
-
 logger = structlog.get_logger(__name__)
 
 

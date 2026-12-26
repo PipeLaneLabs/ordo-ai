@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import sys
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
+from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
+
+from src.api.workflow_service import WorkflowService
+from tests.chainlit_stub import add_access_parts
+from tests.mocks.scripted_agents import make_controller, make_settings
 
 
 class _FakeUserSession:
@@ -31,20 +37,19 @@ class _FakeMessage:
         return self
 
 
-def _make_fake_chainlit() -> SimpleNamespace:
+def _make_fake_chainlit() -> ModuleType:
     sent_messages: list[str] = []
     sleep_calls: list[float] = []
-    ask_response = {"value": "Build a sample API"}
+    ask_response: dict[str, str | None] = {"value": "Build a sample API"}
 
     class _AskUserMessage:
         def __init__(self, content: str, timeout: int | None = None) -> None:
-            self.content = ask_response["value"]
             self.timeout = timeout
 
-        async def send(self) -> _AskUserMessage | None:
-            if self.content is None:
-                return None
-            return self
+        async def send(self) -> dict[str, str] | None:
+            # The real class returns a StepDict, not a message object.
+            answer = ask_response["value"]
+            return None if answer is None else {"output": answer}
 
     async def sleep(seconds: float) -> None:
         sleep_calls.append(seconds)
@@ -58,21 +63,22 @@ def _make_fake_chainlit() -> SimpleNamespace:
     def on_chat_end(func):
         return func
 
-    return SimpleNamespace(
-        user_session=_FakeUserSession(),
-        Message=lambda content: _FakeMessage(content, sent_messages),
-        AskUserMessage=_AskUserMessage,
-        on_chat_start=on_chat_start,
-        on_message=on_message,
-        on_chat_end=on_chat_end,
-        sleep=sleep,
-        sent_messages=sent_messages,
-        sleep_calls=sleep_calls,
-        ask_response=ask_response,
-    )
+    fake_cl: Any = ModuleType("chainlit")
+    fake_cl.user_session = _FakeUserSession()
+    fake_cl.Message = lambda content: _FakeMessage(content, sent_messages)
+    fake_cl.AskUserMessage = _AskUserMessage
+    fake_cl.on_chat_start = on_chat_start
+    fake_cl.on_message = on_message
+    fake_cl.on_chat_end = on_chat_end
+    fake_cl.sleep = sleep
+    fake_cl.sent_messages = sent_messages
+    fake_cl.sleep_calls = sleep_calls
+    fake_cl.ask_response = ask_response
+    add_access_parts(fake_cl)
+    return cast(ModuleType, fake_cl)
 
 
-def _import_app(fake_cl: SimpleNamespace) -> object:
+def _import_app(fake_cl: ModuleType) -> Any:
     sys.modules.pop("src.chainlit_app.app", None)
     sys.modules["chainlit"] = fake_cl
     return importlib.import_module("src.chainlit_app.app")
@@ -116,18 +122,6 @@ async def test_handle_start_workflow_cancelled() -> None:
 
 
 @pytest.mark.asyncio
-async def test_handle_start_workflow_success_sets_workflow_id() -> None:
-    fake_cl = _make_fake_chainlit()
-    app = _import_app(fake_cl)
-
-    with patch.object(app, "_simulate_workflow_progress", new=AsyncMock()):
-        await app._handle_start_workflow(SimpleNamespace(content="start"))
-
-    workflow_id = fake_cl.user_session.get("workflow_id")
-    assert workflow_id is not None
-
-
-@pytest.mark.asyncio
 async def test_handle_check_status_no_workflow() -> None:
     fake_cl = _make_fake_chainlit()
     app = _import_app(fake_cl)
@@ -137,29 +131,65 @@ async def test_handle_check_status_no_workflow() -> None:
     assert "No active workflow" in "".join(fake_cl.sent_messages)
 
 
-@pytest.mark.asyncio
-async def test_handle_budget_query_sends_summary() -> None:
-    fake_cl = _make_fake_chainlit()
+def _app_with_service(
+    fake_cl: Any,
+    overrides: dict[str, list[dict[str, Any] | Exception]] | None = None,
+) -> Any:
+    """Import the app on a real service with scripted agents and one approval gate."""
     app = _import_app(fake_cl)
+    settings = make_settings(human_approval_tier_4=False, human_approval_final=True)
 
-    fake_cl.user_session.set("budget_used", 10.0)
-    fake_cl.user_session.set("budget_limit", 40.0)
+    def scripted(_id: str) -> Any:
+        return make_controller(settings, overrides)[0]
 
+    service = WorkflowService(settings, scripted)
+    app.get_workflow_service = lambda: service
+    app.controller_factory = lambda: scripted
+
+    async def sleep(_seconds: float) -> None:
+        await asyncio.sleep(0.001)
+
+    fake_cl.sleep = sleep
+    return app
+
+
+@pytest.mark.asyncio
+async def test_workflow_pauses_then_completes_after_approval() -> None:
+    fake_cl: Any = _make_fake_chainlit()
+    app = _app_with_service(fake_cl)
+
+    await app._handle_start_workflow(SimpleNamespace(content="start"))
+    assert "Approval Needed" in fake_cl.sent_messages[-1]
+
+    await app._handle_check_status(SimpleNamespace(content="status"))
+    assert "approval_needed" in fake_cl.sent_messages[-1]
     await app._handle_budget_query(SimpleNamespace(content="budget"))
-
-    assert "Budget Summary" in "".join(fake_cl.sent_messages)
-
-
-@pytest.mark.asyncio
-async def test_handle_approval_records_decision() -> None:
-    fake_cl = _make_fake_chainlit()
-    app = _import_app(fake_cl)
-
-    fake_cl.user_session.set("workflow_id", "wf-1")
+    assert "| Tokens | 130 |" in fake_cl.sent_messages[-1]
 
     await app._handle_approval(SimpleNamespace(content="approve"))
+    assert fake_cl.sent_messages[-1] == "# Workflow Completed"
 
-    assert "Approval Recorded" in "".join(fake_cl.sent_messages)
+
+@pytest.mark.asyncio
+async def test_failed_workflow_is_never_shown_as_completed() -> None:
+    fake_cl: Any = _make_fake_chainlit()
+    app = _app_with_service(fake_cl, {"tier_2_planner": [RuntimeError("boom")]})
+
+    await app._handle_start_workflow(SimpleNamespace(content="start"))
+
+    assert "Workflow Failed" in fake_cl.sent_messages[-1]
+    assert "Completed" not in "".join(fake_cl.sent_messages)
+
+
+@pytest.mark.asyncio
+async def test_reject_wins_over_approve_in_one_message() -> None:
+    fake_cl: Any = _make_fake_chainlit()
+    app = _app_with_service(fake_cl)
+    await app._handle_start_workflow(SimpleNamespace(content="start"))
+
+    await app._handle_approval(SimpleNamespace(content="reject, do not approve"))
+
+    assert "Rejected" in fake_cl.sent_messages[-1]
 
 
 @pytest.mark.asyncio
@@ -173,18 +203,6 @@ async def test_handle_generic_request_shows_help() -> None:
 
 
 @pytest.mark.asyncio
-async def test_simulate_workflow_progress_runs() -> None:
-    fake_cl = _make_fake_chainlit()
-    app = _import_app(fake_cl)
-
-    await app._simulate_workflow_progress("wf-123")
-
-    assert fake_cl.user_session.get("current_phase") == "tier_5_integration"
-    assert len(fake_cl.sent_messages) >= 2
-    assert fake_cl.sleep_calls
-
-
-@pytest.mark.asyncio
 async def test_on_chat_end_runs() -> None:
     fake_cl = _make_fake_chainlit()
     app = _import_app(fake_cl)
@@ -193,3 +211,18 @@ async def test_on_chat_end_runs() -> None:
     fake_cl.user_session.set("workflow_id", "wf-1")
 
     await app.on_chat_end()
+
+
+@pytest.mark.asyncio
+async def test_no_workflow_starts_without_a_usable_key() -> None:
+    fake_cl: Any = _make_fake_chainlit()
+    app = _app_with_service(fake_cl)
+
+    async def refused() -> str:
+        return "OpenRouter does not accept that key."
+
+    app.key_problem = refused
+    await app._handle_start_workflow(SimpleNamespace(content="start"))
+
+    assert "does not accept that key" in fake_cl.sent_messages[-1]
+    assert "Workflow Started" not in "".join(fake_cl.sent_messages)

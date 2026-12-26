@@ -1,19 +1,19 @@
-"""OpenRouter API client for DeepSeek and Gemini models.
+"""OpenRouter API client, the primary LLM provider.
 
-Primary LLM provider with support for:
-- deepseek/deepseek-v3.2 (PAID, strongest coder)
-- deepseek/deepseek-r1-0528:free (FREE, reasoning)
-- google/gemini-2.5-flash (FREE, fast)
+It works with any OpenRouter text model. The default is ``OPENROUTER_MODEL``.
 """
 
 import time
 from typing import ClassVar, cast
 
 import httpx
+import structlog
 
 from src.config import Settings
 from src.exceptions import LLMProviderError
 from src.llm.base_client import BaseLLMClient, LLMResponse
+
+logger = structlog.get_logger()
 
 
 class OpenRouterClient(BaseLLMClient):
@@ -26,39 +26,33 @@ class OpenRouterClient(BaseLLMClient):
         model_costs: Pricing per 1M tokens (prompt/completion)
     """
 
-    # Model pricing per 1M tokens (as of 2026-01-21)
+    # Used only if a reply does not say what it cost. USD per 1M tokens.
     MODEL_COSTS: ClassVar[dict[str, dict[str, float]]] = {
         "deepseek/deepseek-v3.2": {
             "prompt": 0.27,  # $0.27 per 1M input tokens
             "completion": 1.10,  # $1.10 per 1M output tokens
-        },
-        "deepseek/deepseek-r1-0528:free": {
-            "prompt": 0.0,
-            "completion": 0.0,
-        },
-        "google/gemini-2.5-flash": {
-            "prompt": 0.0,
-            "completion": 0.0,
         },
     }
 
     def __init__(
         self,
         settings: Settings,
-        default_model: str = "google/gemini-2.5-flash",
+        default_model: str | None = None,
+        api_key: str | None = None,
         **_kwargs: object,
     ) -> None:
         """Initialize OpenRouter client.
 
         Args:
             settings: Application settings with OPENROUTER_API_KEY
-            default_model: Default model to use
+            default_model: Model to use (default: OPENROUTER_MODEL)
+            api_key: Key to use in place of the one in the settings
             **_kwargs: Additional arguments passed to BaseLLMClient
         """
         super().__init__()
-        self.api_key = settings.openrouter_api_key
+        self.api_key = api_key or settings.openrouter_api_key
         self.base_url = "https://openrouter.ai/api/v1"
-        self.default_model = default_model
+        self.default_model = default_model or settings.openrouter_model
 
     async def generate(
         self,
@@ -124,10 +118,12 @@ class OpenRouterClient(BaseLLMClient):
                         "total_tokens", tokens_prompt + tokens_completion
                     )
 
-                    # Calculate cost
-                    cost_usd = self.calculate_cost(
-                        tokens_prompt, tokens_completion, model
-                    )
+                    # What OpenRouter charged, which is right for every model
+                    cost_usd = usage.get("cost")
+                    if cost_usd is None:
+                        cost_usd = self.calculate_cost(
+                            tokens_prompt, tokens_completion, model
+                        )
 
                     latency_ms = int((time.time() - start_time) * 1000)
 
@@ -216,7 +212,7 @@ class OpenRouterClient(BaseLLMClient):
         model = model or self.default_model
 
         if model not in self.MODEL_COSTS:
-            # Unknown model, assume free
+            logger.warning("model_price_unknown", model=model)
             return 0.0
 
         pricing = self.MODEL_COSTS[model]

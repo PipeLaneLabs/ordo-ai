@@ -20,7 +20,6 @@ from src.config import Settings
 from src.orchestration.state import WorkflowState
 from src.storage.checkpoint_repository import CheckpointRepository
 
-
 logger = structlog.get_logger()
 
 

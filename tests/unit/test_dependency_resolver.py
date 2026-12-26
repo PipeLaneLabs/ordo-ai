@@ -1,18 +1,12 @@
 """Unit tests for DependencyResolverAgent."""
 
-import sys
-from unittest.mock import MagicMock
-
-
-sys.modules["structlog"] = MagicMock()
-
-
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from src.agents.tier_2.dependency_resolver import DependencyResolverAgent
-from src.orchestration.state import WorkflowState
+from src.orchestration.state import WorkflowState, create_initial_state
 
 
 @pytest.fixture
@@ -42,20 +36,20 @@ def agent(mock_llm_client, mock_budget_guard, mock_settings):
         budget_guard=mock_budget_guard,
         settings=mock_settings,
     )
-    agent._read_if_exists = AsyncMock()
-    agent._write_file = AsyncMock()
+    agent_any = cast(Any, agent)
+    agent_any._read_if_exists = AsyncMock()
+    agent_any._write_file = AsyncMock()
     return agent
 
 
 @pytest.fixture
-def workflow_state():
-    return WorkflowState(
-        workflow_id="wf-123",
-        budget_remaining_tokens=5000,
-        budget_remaining_usd=1.0,
-        budget_used_tokens=0,
-        budget_used_usd=0.0,
-    )
+def workflow_state() -> WorkflowState:
+    state = create_initial_state("wf-123", "Resolve dependencies", "trace-123")
+    state["budget_remaining_tokens"] = 5000
+    state["budget_remaining_usd"] = 1.0
+    state["budget_used_tokens"] = 0
+    state["budget_used_usd"] = 0.0
+    return state
 
 
 @pytest.mark.anyio
@@ -72,7 +66,7 @@ async def test_build_prompt_success(agent, workflow_state):
 async def test_build_prompt_missing_tasks(agent, workflow_state):
     agent._read_if_exists.side_effect = [None, "Architecture"]
 
-    with pytest.raises(ValueError, match="TASKS.md not found"):
+    with pytest.raises(ValueError, match=r"TASKS\.md not found"):
         await agent._build_prompt(workflow_state)
 
 

@@ -10,7 +10,6 @@ from src.agents.tier_5.commit_agent import CommitAgent
 from src.agents.tier_5.deployment import DeploymentAgent
 from src.agents.tier_5.documentation import DocumentationAgent
 
-
 __all__ = [
     "CommitAgent",
     "DeploymentAgent",

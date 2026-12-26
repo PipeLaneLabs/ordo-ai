@@ -8,12 +8,10 @@ Breaks down architecture into file-level tasks with:
 - Tool configuration files generation
 """
 
-from typing import Any
+from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
-from src.config import Settings
-from src.llm.base_client import BaseLLMClient, LLMResponse
-from src.orchestration.budget_guard import BudgetGuard
+from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
 
@@ -27,26 +25,7 @@ class ImplementationPlannerAgent(BaseAgent):
         token_budget: 6,000 tokens for task planning
     """
 
-    def __init__(
-        self,
-        llm_client: BaseLLMClient,
-        budget_guard: BudgetGuard,
-        settings: Settings,
-    ) -> None:
-        """Initialize Implementation Planner Agent.
-
-        Args:
-            llm_client: LLM client (should use DeepSeek-R1 for planning)
-            budget_guard: Budget guard instance
-            settings: Application settings
-        """
-        super().__init__(
-            name="ImplementationPlannerAgent",
-            llm_client=llm_client,
-            budget_guard=budget_guard,
-            settings=settings,
-            token_budget=6000,  # 6K tokens for task planning
-        )
+    default_token_budget: ClassVar[int] = 6000
 
     async def _build_prompt(
         self,

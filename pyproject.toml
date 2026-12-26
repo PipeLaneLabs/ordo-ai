@@ -1,80 +1,83 @@
 [project]
 name = "multi-tier-agent-ecosystem"
-version = "0.0.0"
-description = "A production-ready, LangGraph-native multi-agent system for automated software development lifecycle"
+description = "A LangGraph multi-agent pipeline that plans, writes, checks and documents code behind quality gates"
 authors = [
     {name = "Harman"}
 ]
 license = "MIT"
 requires-python = ">=3.12,<3.13"
-dynamic = ["dependencies"]
+dynamic = ["dependencies", "version"]
 
 [tool.poetry]
+name = "multi-tier-agent-ecosystem"
+version = "0.0.0"
+description = "A LangGraph multi-agent pipeline that plans, writes, checks and documents code behind quality gates"
+authors = ["Harman"]
 packages = [{ include = "src" }]
 
 [tool.poetry.dependencies]
 python = ">=3.12,<3.13"  # Force Python 3.12.x only (LangGraph compatibility)
 
 # Core Orchestration (LangGraph Stack)
-langgraph = "^0.4.0"
-langgraph-checkpoint = "^3.0.0"  # Security fix for CVE-2025-64439
-langchain = "^0.3.0"
-langchain-openai = "^0.2.0"
-langchain-google-genai = "^2.0.0"
+langgraph = "^1.3.6"
+langgraph-checkpoint = "^4.4.2"
+langchain-core = "^1.4.7"
 
 # Backend Framework
-fastapi = "^0.120.0"  # Upgraded for Starlette 0.49.1 compatibility
-starlette = "^0.49.1"  # Security fix for GHSA-7f5h-v6xp-fcq8
-uvicorn = {extras = ["standard"], version = "^0.35.0"}  # Upgraded for Chainlit 2.9.4+
+fastapi = "^0.168.4"
+uvicorn = {extras = ["standard"], version = "^0.58.0"}
 pydantic = "^2.10.0"
-pydantic-settings = "^2.7.0"
+pydantic-settings = "^2.14.2"
 
 # Frontend UI
-chainlit = "^2.9.4"  # Upgraded for patched SSRF fix and Pydantic 2.10+ compatibility
+chainlit = "^2.12.0"
 
 # Database & Storage
-asyncpg = "^0.30.0"
-sqlalchemy = {extras = ["asyncio"], version = "^2.0.36"}
-redis = {extras = ["hiredis"], version = "^5.2.0"}
+asyncpg = "^0.32.0"
+sqlalchemy = {extras = ["asyncio"], version = "^2.1.0"}
+redis = {extras = ["hiredis"], version = "^8.2.1"}
 minio = "^7.2.0"
 
 # Authentication & Security
-pyjwt = "^2.10.0"
-cryptography = "^44.0.0"
-python-multipart = "^0.0.22"  # Patched for GHSA-wp53-j4wj-2cfg
+pyjwt = "^2.15.0"
+python-multipart = "^0.0.37"  # Security floor; Chainlit allows older versions
 
 # Observability
-structlog = "^24.4.0"
-prometheus-client = "^0.21.0"
-protobuf = "^6.33.5"  # Security fix for CVE-2026-0994
+structlog = "^26.1.0"
+prometheus-client = "^0.27.0"
+protobuf = ">=6.33.5"  # Security fix for CVE-2026-0994
 
 # Utilities
-python-dotenv = "^1.0.1"
-aiofiles = ">=23.1.0,<24.0.0"  # Pinned by chainlit dependency
-httpx = "^0.28.0"
+python-dotenv = "^1.2.2"
+aiofiles = ">=23.1.0"
+httpx = "^0.29.0"
+tiktoken = ">=0.12,<1.0"  # Token counts for OpenRouter models
 
 [tool.poetry.group.dev.dependencies]
 # Testing
-pytest = "^8.3.0"
-pytest-asyncio = "^0.24.0"
-pytest-cov = "^6.0.0"
+pytest = "^9.0.3"
+pytest-asyncio = "^1.5.0"
+pytest-cov = "^7.1.0"
 pytest-mock = "^3.14.0"
-pytest-rerunfailures = "^14.0.0"
+pytest-rerunfailures = "^16.7"
 freezegun = "^1.5.1"
 
 # Code Quality
-black = "^24.10.0"
-ruff = "^0.8.0"
-mypy = "^1.13.0"
-radon = "^5.1.0"
+black = "^26.3.1"
+ruff = "^0.17.8"
+mypy = "^2.5.0"
+radon = "^6.0.1"
 pre-commit = "^4.0.0"
 
 # Security Scanning
-pip = "^26.0"  # Security fix for CVE-2026-1703
+pip = "^26.2"  # Security floor
 pip-audit = "^2.7.0"
-safety = "^3.3.0"
 types-aiofiles = "^25.1.0.20251011"
 bandit = "^1.9.3"
+commitizen = "^4.13.7"
+pytest-benchmark = "^5.2.3"
+python-semantic-release = "^10.5.3"
+gitpython = ">=3.1.44"
 
 [build-system]
 requires = ["poetry-core>=1.0.0", "poetry-dynamic-versioning>=1.0.0,<2.0.0"]
@@ -156,8 +159,6 @@ ignore = [
     "B008",    # Allow function calls in default args (REQUIRED for FastAPI Depends)
     "COM812",  # Trailing comma missing (Conflicts with Black formatter)
     "ISC001",  # Implicit string concatenation (Conflicts with Black formatter)
-    "ANN101",  # Deprecated: Missing type annotation for self
-    "ANN102",  # Deprecated: Missing type annotation for cls
     "ANN401",  # Allow 'Any' type hints (Necessary for some dynamic Python patterns)
 ]
 
@@ -170,44 +171,57 @@ ignore = [
     "ARG",     # Allow unused arguments (Standard for Pytest fixtures)
     "E402",    # Allow imports not at top (Standard for mocking)
 ]
+"src/agents/**/*.py" = ["S608"]  # LLM prompts that read like SQL; storage code is still checked
 "__init__.py" = ["F401"]  # Allow unused imports in package initialization
 
 [tool.ruff.lint.isort]
 known-first-party = ["src"]
 force-single-line = false
-lines-after-imports = 2
+lines-after-imports = -1  # Automatic: agrees with Black
 section-order = ["future", "standard-library", "third-party", "first-party", "local-folder"]
 
 [tool.mypy]
+# 1. Base Setup
 python_version = "3.12"
-strict = true
+files = ["src", "tests"]
+strict = true            # Turns on ALL strict checks by default
+
+# 2. Strictness Refinements
+# These are redundant because 'strict=true' sets them, but keeping them
+# is good documentation for your team.
+warn_unreachable = true
 warn_return_any = true
 warn_unused_configs = true
-disallow_untyped_defs = true
-disallow_any_generics = true
-check_untyped_defs = true
 no_implicit_reexport = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-warn_no_return = true
 strict_equality = true
 strict_concatenate = true
 
-# Allow some flexibility
-allow_subclassing_any = true
-allow_untyped_calls = false
-allow_untyped_decorators = true
+# 3. Flexibility Configuration (FIXED KEYS)
+# strict=true sets these to 'true'. We force them to 'false' to allow flexibility.
+disallow_subclassing_any = false 
+disallow_untyped_decorators = false 
 
-# Third-party packages without stubs
+# strict=true sets this to 'true'. We keep it 'true' to enforce strictness.
+disallow_untyped_calls = true
+
+# 4. Third-party packages without stubs
 [[tool.mypy.overrides]]
 module = [
     "chainlit.*",
     "minio.*",
     "langgraph.*",
-    "langchain.*",
     "prometheus_client.*",
 ]
 ignore_missing_imports = true
+# Stop MyPy from complaining if these libs return 'Any'
+warn_return_any = false 
+
+# 5. Test Suite Overrides (The "Tiered Strictness")
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false       # Allows: def test_logic():
+disallow_incomplete_defs = true    # Allows: def test_logic(fixture):
+warn_unreachable = true            # Tests often use intentionally unreachable paths
 
 [tool.pytest.ini_options]
 minversion = "8.0"
@@ -218,7 +232,8 @@ addopts = [
 ]
 testpaths = ["tests"]
 pythonpath = ["."]
-
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
@@ -241,6 +256,7 @@ branch = true
 precision = 2
 show_missing = true
 skip_covered = false
+fail_under = 70
 exclude_lines = [
     "pragma: no cover",
     "def __repr__",
@@ -249,6 +265,8 @@ exclude_lines = [
     "if __name__ == .__main__.:",
     "if TYPE_CHECKING:",
     "@abstractmethod",
+    "pass",      # Added: useful for abstract classes
+    "\\.\\.\\.", # Added: captures '...' (Ellipsis)
 ]
 
 [tool.coverage.html]
@@ -267,20 +285,25 @@ skips = ["B608"]
 # ============================================================================
 
 [tool.semantic_release]
+# 1. The Parser: Defines feat=Minor, fix=Patch, feat!=Major
+commit_parser = "angular" 
 version_toml = [] 
-version_variables = []
+# 2. Version Variables: Since you use dynamic versioning, point to your init file
+version_variables = ["src/__init__.py:__version__"]
+
+major_on_zero = false 
+allow_zero_version = true
 
 commit = false
 tag = true
 push = true
-
 upload_to_pypi = false
 upload_to_release = true
-# Update build command to ensure plugin is present if build runs
-build_command = "pip install poetry poetry-dynamic-versioning && poetry build"
+# The new tag does not exist yet when this runs, so the version is passed in
+build_command = "pip install poetry poetry-dynamic-versioning && POETRY_DYNAMIC_VERSIONING_BYPASS=$NEW_VERSION poetry build"
 
 # ------------------------------------------------------------------
-# 🌳 THREE-TIER PROMOTION STRATEGY (Alpha → Beta → Production)
+# 🌳 PROMOTION STRATEGY (Alpha → Production)
 # ------------------------------------------------------------------
 
 # Tier 1: Main (Production) -> v1.0.0
@@ -288,22 +311,16 @@ build_command = "pip install poetry poetry-dynamic-versioning && poetry build"
 match = "main"
 prerelease = false
 
-# Tier 2: Staging (Beta) -> v1.0.0-beta.1
-[tool.semantic_release.branches.staging]
-match = "staging"
-prerelease = true
-prerelease_token = "beta"
-
-# Tier 3: Develop (Alpha) -> v1.0.0-alpha.1
-[tool.semantic_release.branches.develop]
-match = "develop"
+# Tier 2: Dev (Alpha) -> v1.0.0-alpha.1
+[tool.semantic_release.branches.dev]
+match = "dev"
 prerelease = true
 prerelease_token = "alpha"
 
 [tool.semantic_release.changelog]
+# UPDATED: Removed chore(deps) from exclusion so Dependabot fixes are logged
 exclude_commit_patterns = [
     "chore(release):",
-    "chore(deps):",
     "ci:",
 ]
 

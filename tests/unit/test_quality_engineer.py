@@ -13,6 +13,7 @@ import pytest
 from src.agents.tier_3.quality_engineer import QualityEngineerAgent
 from src.config import Settings
 from src.llm.base_client import LLMResponse
+from src.storage.workspace import Workspace
 
 
 @pytest.fixture
@@ -24,9 +25,12 @@ def mock_llm_client():
             content="```python:tests/unit/test_example.py\ndef test_example():\n    assert True\n```",
             model="deepseek/deepseek-chat",
             tokens_used=100,
+            tokens_prompt=60,
+            tokens_completion=40,
             cost_usd=0.0001,
             latency_ms=500,
             provider="openrouter",
+            finish_reason="stop",
         )
     )
     return client
@@ -42,9 +46,15 @@ def mock_budget_guard():
 
 
 @pytest.fixture
-def mock_settings():
+def mock_settings() -> Settings:
     """Mock settings for testing."""
-    return Settings()
+    return Settings(
+        openrouter_api_key="sk-fake-key-for-testing",
+        google_api_key="fake-google-key",
+        jwt_secret_key="test-secret-key-min-32-chars-long-123456",
+        postgres_password="test_password_123",
+        minio_secret_key="fake-minio-key",
+    )
 
 
 @pytest.fixture
@@ -167,9 +177,12 @@ def test_b():
 ```""",
         model="deepseek/deepseek-chat",
         tokens_used=200,
+        tokens_prompt=120,
+        tokens_completion=80,
         cost_usd=0.0002,
         latency_ms=500,
         provider="openrouter",
+        finish_reason="stop",
     )
 
     with (
@@ -207,9 +220,12 @@ def test_a():
 ```""",
         model="deepseek/deepseek-chat",
         tokens_used=200,
+        tokens_prompt=120,
+        tokens_completion=80,
         cost_usd=0.0002,
         latency_ms=500,
         provider="openrouter",
+        finish_reason="stop",
     )
 
     with (
@@ -234,37 +250,50 @@ def test_a():
 
 
 @pytest.mark.asyncio
-async def test_run_pytest_success(quality_engineer):
-    """Test pytest execution success."""
-    with patch("asyncio.create_subprocess_shell") as mock_subprocess:
-        mock_process = AsyncMock()
-        mock_process.communicate = AsyncMock(
-            return_value=(b"All tests passed\nTOTAL 100 0 100%", b"")
-        )
-        mock_process.returncode = 0
-        mock_subprocess.return_value = mock_process
+@pytest.mark.parametrize(("expected", "passes"), [(2, True), (3, False)])
+async def test_run_pytest_reports_the_real_outcome(
+    quality_engineer, tmp_path, expected, passes
+):
+    """The generated tests really run, with coverage of the generated code."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "calc.py").write_text("def two():\n    return 2\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_calc.py").write_text(
+        f"from src.calc import two\n\ndef test_two():\n    assert two() == {expected}\n"
+    )
+    quality_engineer.workspace = Workspace.create(tmp_path)
 
-        result = await quality_engineer._run_pytest()
+    result = await quality_engineer._run_pytest()
 
-        assert result["return_code"] == 0
-        assert "All tests passed" in result["stdout"]
+    assert (result["return_code"] == 0) is passes
+    assert quality_engineer._extract_coverage(result) == 100.0
 
 
 @pytest.mark.asyncio
-async def test_run_pytest_failure(quality_engineer):
-    """Test pytest execution failure."""
-    with patch("asyncio.create_subprocess_shell") as mock_subprocess:
-        mock_process = AsyncMock()
-        mock_process.communicate = AsyncMock(
-            return_value=(b"Tests failed", b"Error details")
-        )
-        mock_process.returncode = 1
-        mock_subprocess.return_value = mock_process
+async def test_run_pytest_ignores_an_installed_src_package(quality_engineer, tmp_path):
+    """`poetry install` makes this project's own ``src`` importable by the tools.
 
-        result = await quality_engineer._run_pytest()
+    Python prefers it to a generated ``src`` without ``__init__.py``.
+    """
+    installed = tmp_path / "installed"
+    (installed / "src").mkdir(parents=True)
+    (installed / "src" / "__init__.py").touch()
+    root = tmp_path / "workspace"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "calc.py").write_text("def two():\n    return 2\n")
+    (root / "tests").mkdir()
+    (root / "tests" / "test_calc.py").write_text(
+        "from src.calc import two\n\ndef test_two():\n    assert two() == 2\n"
+    )
+    (root / "pyproject.toml").write_text(
+        f"[tool.pytest.ini_options]\npythonpath = ['.', '{installed.as_posix()}']\n"
+    )
+    quality_engineer.workspace = Workspace.create(root)
 
-        assert result["return_code"] == 1
-        assert "Tests failed" in result["stdout"]
+    result = await quality_engineer._run_pytest()
+
+    assert result["return_code"] == 0, result["stdout"]
+    assert quality_engineer._extract_coverage(result) == 100.0
 
 
 @pytest.mark.asyncio

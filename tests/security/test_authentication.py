@@ -3,13 +3,20 @@ import pytest
 from fastapi.testclient import TestClient
 from freezegun import freeze_time
 
-from src.api.workflows import get_current_user
-from src.auth.jwt_handler import Role, jwt_service
+from src.api.workflow_service import WorkflowService, get_workflow_service
+from src.auth.dependencies import get_current_user
+from src.auth.jwt_handler import jwt_service
+from src.auth.rbac import Role
 from src.main import app
+from tests.mocks.scripted_agents import make_controller, make_settings
 
 
 @pytest.fixture
 def api_client_factory():
+    settings = make_settings()
+    service = WorkflowService(settings, lambda _id: make_controller(settings)[0])
+    app.dependency_overrides[get_workflow_service] = lambda: service
+
     def _factory(user_payload):
         async def override_get_current_user():
             return user_payload
@@ -26,7 +33,7 @@ def test_jwt_creation_and_validation():
     Tests that a JWT token can be created and validated successfully.
     """
     user_id = "test_user"
-    roles = [Role.DEVELOPER.value]
+    roles: list[str] = [Role.DEVELOPER.value]
     token = jwt_service.create_access_token(user_id, roles)
 
     payload = jwt_service.verify_token(token)
@@ -39,7 +46,7 @@ def test_jwt_expired():
     Tests that an expired JWT token fails validation.
     """
     user_id = "test_user"
-    roles = [Role.DEVELOPER.value]
+    roles: list[str] = [Role.DEVELOPER.value]
     with freeze_time("2023-01-01 12:00:00"):
         token = jwt_service.create_access_token(user_id, roles)
 
@@ -55,7 +62,7 @@ def test_jwt_invalid_signature():
     Tests that a JWT with an invalid signature fails validation.
     """
     user_id = "test_user"
-    roles = [Role.DEVELOPER.value]
+    roles: list[str] = [Role.DEVELOPER.value]
     token = jwt_service.create_access_token(user_id, roles)
 
     # Tamper with the token
@@ -76,7 +83,7 @@ def test_rbac_developer_permissions(api_client_factory):
         response = client.post(
             "/workflow/start", json={"user_request": "this is a valid test request"}
         )
-        assert response.status_code == 200
+        assert response.status_code == 202
         workflow_id = response.json()["workflow_id"]
 
         # This should fail
@@ -97,7 +104,7 @@ def test_rbac_viewer_permissions(api_client_factory):
             "/workflow/start",
             json={"user_request": "this is a valid test request"},
         )
-        assert start.status_code == 200
+        assert start.status_code == 202
         workflow_id = start.json()["workflow_id"]
 
         viewer = {"sub": "viewer_user", "roles": [Role.VIEWER.value]}
@@ -121,7 +128,7 @@ def test_jwt_empty_roles():
     Tests JWT creation with empty roles list.
     """
     user_id = "test_user"
-    roles = []
+    roles: list[str] = []
     token = jwt_service.create_access_token(user_id, roles)
 
     payload = jwt_service.verify_token(token)
@@ -134,7 +141,7 @@ def test_jwt_multiple_roles():
     Tests JWT creation with multiple roles.
     """
     user_id = "test_user"
-    roles = [Role.DEVELOPER.value, Role.VIEWER.value]
+    roles: list[str] = [Role.DEVELOPER.value, Role.VIEWER.value]
     token = jwt_service.create_access_token(user_id, roles)
 
     payload = jwt_service.verify_token(token)
@@ -148,7 +155,7 @@ def test_jwt_custom_expiration():
     Tests JWT creation with custom expiration time.
     """
     user_id = "test_user"
-    roles = [Role.DEVELOPER.value]
+    roles: list[str] = [Role.DEVELOPER.value]
 
     # Create token with 30 minute expiration
     from datetime import timedelta
@@ -194,7 +201,7 @@ def test_rbac_admin_permissions(api_client_factory):
     try:
         # All these should succeed for admin
         response = client.post("/workflow/start", json={"user_request": "test request"})
-        assert response.status_code == 200
+        assert response.status_code == 202
 
         workflow_id = response.json()["workflow_id"]
 

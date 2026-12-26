@@ -21,7 +21,6 @@ import chainlit as cl
 from src.observability.logging import bind_workflow_context
 from src.orchestration.state import WorkflowState
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -391,7 +390,7 @@ and try again, or contact support for assistance.
 
         return node_name
 
-    def _format_output(self, output: dict[str, object]) -> str:
+    def _format_output(self, output: object) -> str:
         """Format node output for display in Chainlit.
 
         Args:

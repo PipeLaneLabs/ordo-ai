@@ -5,10 +5,14 @@ Tests Settings class validation, environment variable loading,
 and configuration constraints.
 """
 
+from typing import Any, cast
+
 import pytest
 from pydantic import ValidationError as PydanticValidationError
 
 from src.config import Settings
+
+SettingsType = cast(Any, Settings)
 
 
 class TestSettingsValidation:
@@ -23,7 +27,7 @@ class TestSettingsValidation:
         monkeypatch.setenv("POSTGRES_PASSWORD", "test_password_123")
         monkeypatch.setenv("MINIO_SECRET_KEY", "test_minio_secret_123")
 
-        settings = Settings()
+        settings = SettingsType()
 
         assert settings.openrouter_api_key == "test_key_1234567890"
         assert settings.google_api_key == "test_google_key_1234567890"
@@ -40,7 +44,7 @@ class TestSettingsValidation:
         monkeypatch.setenv("MINIO_SECRET_KEY", "test_minio_secret_123")
 
         with pytest.raises(PydanticValidationError) as exc_info:
-            Settings()
+            SettingsType()
 
         assert "at least 10 characters" in str(exc_info.value).lower()
 
@@ -53,9 +57,23 @@ class TestSettingsValidation:
         monkeypatch.setenv("MINIO_SECRET_KEY", "test_minio_secret_123")
 
         with pytest.raises(PydanticValidationError) as exc_info:
-            Settings()
+            SettingsType()
 
         assert "at least 32 characters" in str(exc_info.value).lower()
+
+    @pytest.mark.parametrize(
+        "secret",
+        [
+            "your-super-secret-jwt-key-minimum-32-characters-long-change-this",
+            "dev-secret-key-change-in-production-min-32-chars",
+        ],
+    )
+    def test_public_jwt_secret_is_refused(self, monkeypatch, secret):
+        """Anyone could sign a token with a secret from the public repository."""
+        monkeypatch.setenv("JWT_SECRET_KEY", secret)
+
+        with pytest.raises(PydanticValidationError, match="example value"):
+            SettingsType()
 
     def test_password_too_short(self, monkeypatch):
         """Test that passwords must be at least 8 characters."""
@@ -66,7 +84,7 @@ class TestSettingsValidation:
         monkeypatch.setenv("MINIO_SECRET_KEY", "test_minio_secret_123")
 
         with pytest.raises(PydanticValidationError) as exc_info:
-            Settings()
+            SettingsType()
 
         assert "at least 8 characters" in str(exc_info.value).lower()
 
@@ -89,8 +107,9 @@ class TestSettingsValidation:
         monkeypatch.delenv("MAX_TOKENS_PER_WORKFLOW", raising=False)
         monkeypatch.delenv("MAX_MONTHLY_BUDGET_USD", raising=False)
         monkeypatch.delenv("BUDGET_ALERT_THRESHOLD_PCT", raising=False)
+        monkeypatch.delenv("MINIO_BUCKET", raising=False)
 
-        settings = Settings(_env_file=None)
+        settings = SettingsType(_env_file=None)
 
         # Check default values
         assert settings.environment == "development"
@@ -104,8 +123,7 @@ class TestSettingsValidation:
         assert settings.redis_db == 0
         assert settings.minio_endpoint == "localhost:9000"
         assert settings.minio_access_key == "minioadmin"
-        # In test environment, bucket name is agent-artifacts-test (from .env.test)
-        assert settings.minio_bucket in ["agent-artifacts", "agent-artifacts-test"]
+        assert settings.minio_bucket == "agent-artifacts"
         assert settings.minio_secure is False
         assert settings.max_tokens_per_workflow == 500000
         assert settings.max_monthly_budget_usd == 20.0
@@ -125,7 +143,7 @@ class TestSettingsValidation:
         monkeypatch.setenv("MAX_TOKENS_PER_WORKFLOW", "1000000")
         monkeypatch.setenv("MAX_MONTHLY_BUDGET_USD", "50.0")
 
-        settings = Settings()
+        settings = SettingsType()
 
         assert settings.environment == "production"
         assert settings.log_level == "DEBUG"
@@ -142,7 +160,7 @@ class TestSettingsValidation:
         monkeypatch.setenv("POSTGRES_PASSWORD", "test_password_123")
         monkeypatch.setenv("MINIO_SECRET_KEY", "test_minio_secret_123")
 
-        settings = Settings()
+        settings = SettingsType()
 
         expected_url = (
             f"postgresql+asyncpg://{settings.postgres_user}:{settings.postgres_password}"
@@ -158,7 +176,7 @@ class TestSettingsValidation:
         monkeypatch.setenv("POSTGRES_PASSWORD", "test_password_123")
         monkeypatch.setenv("MINIO_SECRET_KEY", "test_minio_secret_123")
 
-        settings = Settings()
+        settings = SettingsType()
 
         expected_url = (
             f"redis://{settings.redis_host}:{settings.redis_port}/{settings.redis_db}"
@@ -175,7 +193,7 @@ class TestSettingsValidation:
         monkeypatch.setenv("MAX_TOKENS_PER_WORKFLOW", "-1000")  # Invalid
 
         with pytest.raises(PydanticValidationError):
-            Settings()
+            SettingsType()
 
     def test_alert_threshold_range(self, monkeypatch):
         """Test that alert threshold is between 0 and 100."""
@@ -187,4 +205,4 @@ class TestSettingsValidation:
         monkeypatch.setenv("BUDGET_ALERT_THRESHOLD_PCT", "150")  # Invalid
 
         with pytest.raises(PydanticValidationError):
-            Settings()
+            SettingsType()

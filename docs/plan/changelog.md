@@ -1,0 +1,50 @@
+# Changelog
+
+## Unreleased
+
+### Fixed
+
+- Costs are what OpenRouter charged. Before, any model that the app did not know counted as free, so the budget limit did not apply to it.
+- The default model is `deepseek/deepseek-v3.2`, which is paid. OpenRouter no longer offers the earlier default, so real runs failed.
+- The API refuses an example `JWT_SECRET_KEY`, and `docker-compose.yml` no longer has a public default for it. Before, anyone who could reach that API could sign their own token. **Generate your own** if the API stops with a message about it.
+- Compose uses the model keys from `.env`. Before, it replaced them with empty ones.
+- The budget in `.env.example` works. It was named `MAX_MONTHLY_BUDGET`, which the app ignored. **Rename it to `MAX_MONTHLY_BUDGET_USD`** in your own file.
+- `docker compose up` works again. MinIO's own images are no longer public, so Compose uses Chainguard's build. The database setup script no longer stops PostgreSQL on its first start.
+- `scripts/validate_env.py` refuses example secrets and no longer prints the start of real ones.
+- The chat UI requires a login and refuses connections from other websites. Before, any website open in the same browser could start a workflow. **Set `CHAINLIT_PASSWORD` and `CHAINLIT_AUTH_SECRET`**, or it does not start.
+- The `latest` Docker tag is the newest full release. Before, alphas took it too.
+- The weekly audit fails when it finds a vulnerability or a secret. Before, it reported success either way, and its dependency list was never created.
+- Release files are attached to the new release and carry its version. Before, they went to the highest version, named `0.0.0`.
+- The LangGraph graph compiles and runs the real agents. Before, it failed on a reserved state field and every node was a stub.
+- All `/workflow` routes work. Before, each one returned 500.
+- Refresh tokens are no longer accepted as access tokens.
+- The Google API key is sent in a header, so it no longer appears in logged URLs.
+- `BudgetGuard.reserve_budget_async` works. Before, it always raised an error.
+- The cost of rejected work counts towards the budget.
+- The chat UI reads the user's answer in the form that Chainlit returns.
+- Validation gates reject a missing or unclear verdict.
+- A code block without a file name no longer creates a file called `python`.
+
+### Added
+
+- The chat UI lets you choose the models, one for code and one for the rest, from OpenRouter's current list.
+- `PLAYGROUND_MODE`: people who use your chat UI bring their own OpenRouter key.
+- `GOOGLE_API_KEY` is optional. Without it there is no fallback.
+- `python -m src.demo` runs a whole workflow offline.
+- Approval gates that pause and resume a workflow, in the API and the chat UI.
+- Fallback to the second model provider when the first fails.
+- One isolated workspace per workflow.
+- Project standards, decision records, `AGENTS.md` and an MIT licence.
+
+### Changed
+
+- `.env` is the only local settings file, for both local runs and Docker Compose. `.env.docker`, `.env.development`, `.env.production` and `.env.test` are no longer read, and `switch-env.ps1` is gone. **Create `.env` from `.env.example`.**
+- CI runs each check once per pull request, now with the end-to-end tests. The `staging` branch, the separate Bandit job, the AI release notes and the contributors job are gone.
+- The chat UI shows real progress and cost in place of a simulation.
+- `POST /workflow/start` returns 202, because the work continues in the background.
+- Container ports listen on loopback only, and the API runs one worker.
+- Tests run in a temporary directory and no longer write to the repository.
+- Dependencies are upgraded past every open security alert, including LangGraph 1.3, FastAPI 0.168 and Chainlit 2.12.
+- `langchain`, `langchain-openai`, `langchain-google-genai`, `cryptography` and `safety` are no longer direct dependencies, because nothing needed them. `pip-audit` does the weekly scan.
+- `tiktoken` is a declared dependency. Before, it was installed only because another package needed it.
+- All other packages, GitHub Actions, commit hooks and Poetry are at their latest versions, except `pip-licenses`, whose 6.0 release makes Poetry hang.

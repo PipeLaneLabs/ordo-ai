@@ -1,0 +1,60 @@
+# Records a new offline demo run and publishes it with docs/demo on GitHub Pages.
+# Pages serves gh-pages, which also holds the benchmark results in dev/bench.
+name: Demo Page
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'docs/demo/**'
+      - 'src/**'
+      - '.github/workflows/demo-page.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-page
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Record and Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Pushes the page to gh-pages
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Poetry
+        run: |
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'poetry'
+
+      - name: Install dependencies
+        run: poetry install --with dev
+
+      - name: Record a run
+        run: poetry run python -m src.demo --record "$RUNNER_TEMP/run.json"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: pages
+
+      - name: Publish the page
+        run: |
+          cp docs/demo/index.html "$RUNNER_TEMP/run.json" pages/
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html run.json
+          git commit -m "docs(demo): publish a new recording"
+          git push

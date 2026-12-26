@@ -1,0 +1,46 @@
+{
+  "name": "Ordo AI",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  // GitHub asks for these when you create the codespace, and keeps them as your own
+  // Codespaces secrets. They are never stored in the repository.
+  "secrets": {
+    "OPENROUTER_API_KEY": {
+      "description": "Your OpenRouter key, for workflows with a real model. Use a low spending limit.",
+      "documentationUrl": "https://openrouter.ai/keys"
+    },
+    "CHAINLIT_PASSWORD": {
+      "description": "The password you want for the chat UI: 12 characters or more."
+    }
+  },
+  "containerEnv": {
+    "POETRY_VIRTUALENVS_IN_PROJECT": "true"
+  },
+  "postCreateCommand": "pipx install poetry==2.5.3 && poetry install --with dev && poetry run python scripts/create_env.py",
+  // Starts the chat UI in a terminal each time you open the codespace.
+  "postAttachCommand": "poetry run python -m chainlit run src/chainlit_app/app.py --port 8080 --headless",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": {
+      "label": "Chat UI",
+      "onAutoForward": "notify"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "tamasfe.even-better-toml",
+        "github.vscode-github-actions"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python",
+        "editor.formatOnSave": true,
+        "files.trimTrailingWhitespace": true
+      }
+    }
+  }
+}

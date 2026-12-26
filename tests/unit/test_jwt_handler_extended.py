@@ -13,7 +13,8 @@ import jwt
 import pytest
 from jwt.exceptions import ExpiredSignatureError, InvalidTokenError
 
-from src.auth.jwt_handler import JWTAuthService, Role, TokenData
+from src.auth.jwt_handler import JWTAuthService, TokenData
+from src.auth.rbac import Role
 from src.exceptions import ConfigurationError
 
 

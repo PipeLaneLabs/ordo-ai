@@ -10,6 +10,14 @@ from typing import Literal
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Parts of the example secrets that this public repository has shown, now or before
+_EXAMPLE_MARKS = ("change-this", "change-in-prod")
+
+
+def is_example_secret(value: str) -> bool:
+    """Tell whether a secret is an example value, which anyone can read."""
+    return any(mark in value.lower() for mark in _EXAMPLE_MARKS)
+
 
 class Settings(BaseSettings):
     """
@@ -32,6 +40,11 @@ class Settings(BaseSettings):
     )
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
         default="INFO", description="Logging level"
+    )
+
+    workspace_dir: str = Field(
+        default="generated_artifacts/workflows",
+        description="Directory that holds one workspace per workflow",
     )
 
     # Feature Flags
@@ -76,8 +89,19 @@ class Settings(BaseSettings):
         description="OpenRouter API key for DeepSeek and other models",
         min_length=10,
     )
-    google_api_key: str = Field(
-        ..., description="Google Gemini API key (fallback provider)", min_length=10
+    openrouter_model: str = Field(
+        default="deepseek/deepseek-v3.2",
+        description="OpenRouter model for every agent, unless a user picks another",
+        min_length=3,
+    )
+    google_api_key: str | None = Field(
+        default=None,
+        description="Google Gemini API key. Without it there is no fallback",
+        min_length=10,
+    )
+    playground_mode: bool = Field(
+        default=False,
+        description="Chat UI users bring their own OpenRouter key; yours is not used",
     )
 
     # Security
@@ -91,8 +115,14 @@ class Settings(BaseSettings):
     )
     chainlit_auth_secret: str | None = Field(
         default=None,
-        description="Chainlit authentication secret",
+        description="Signs the chat UI's logins (min 32 characters)",
         min_length=32,
+    )
+    chainlit_username: str = Field(default="admin", description="Chat UI user name")
+    chainlit_password: str | None = Field(
+        default=None,
+        description="Chat UI password. The UI does not start without it",
+        min_length=12,
     )
 
     # Database (PostgreSQL)
@@ -172,12 +202,23 @@ class Settings(BaseSettings):
         default=None, description="Sentry DSN for error tracking (optional)"
     )
 
+    @field_validator("google_api_key", mode="before")
+    @classmethod
+    def empty_key_means_none(cls, v: str | None) -> str | None:
+        """Read ``GOOGLE_API_KEY=`` as no key."""
+        return v or None
+
     @field_validator("jwt_secret_key")
     @classmethod
     def validate_jwt_secret(cls, v: str) -> str:
-        """Validate JWT secret key length."""
+        """Refuse a signing secret that is short or public."""
         if len(v) < 32:
             raise ValueError("JWT secret key must be at least 32 characters")
+        if is_example_secret(v):
+            raise ValueError(
+                "JWT_SECRET_KEY is an example value. "
+                "Generate your own with: openssl rand -hex 32"
+            )
         return v
 
     @field_validator("postgres_password")
@@ -205,6 +246,18 @@ class Settings(BaseSettings):
     artifact_retention_days: int = Field(
         default=90, description="Days to retain artifacts (MinIO)"
     )
+
+    # Versioning
+    version: str = Field(default="0.0.0", description="Application version")
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def load_version(cls, v: str) -> str:
+        # Pydantic will auto-load "VERSION" from env if it exists,
+        # otherwise we can fallback to the module version
+        from src import __version__
+
+        return v or __version__
 
 
 # Global settings instance

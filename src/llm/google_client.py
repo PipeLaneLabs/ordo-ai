@@ -37,7 +37,7 @@ class GoogleClient(BaseLLMClient):
             **_kwargs: Additional arguments passed to BaseLLMClient
         """
         super().__init__()
-        self.api_key = settings.google_api_key
+        self.api_key = settings.google_api_key or ""
         self.base_url = "https://generativelanguage.googleapis.com/v1beta"
         self.default_model = default_model
 
@@ -72,10 +72,7 @@ class GoogleClient(BaseLLMClient):
         async def _call_api() -> LLMResponse:
             async with httpx.AsyncClient() as client:
                 # Google Gemini API endpoint format
-                endpoint = (
-                    f"{self.base_url}/models/{model}:generateContent"
-                    f"?key={self.api_key}"
-                )
+                endpoint = f"{self.base_url}/models/{model}:generateContent"
 
                 payload: dict[str, Any] = {
                     "contents": [{"parts": [{"text": prompt}]}],
@@ -92,6 +89,8 @@ class GoogleClient(BaseLLMClient):
                     response = await client.post(
                         endpoint,
                         json=payload,
+                        # A header, not "?key=": httpx logs every request URL.
+                        headers={"x-goog-api-key": self.api_key},
                         timeout=self.timeout_seconds,
                     )
                     response.raise_for_status()
@@ -142,7 +141,7 @@ class GoogleClient(BaseLLMClient):
                         provider="google",
                         details={"model": model, "error": str(e)},
                     ) from e
-                except KeyError as e:
+                except (KeyError, IndexError) as e:
                     raise LLMProviderError(
                         message=f"Unexpected Google Gemini response format: {e}",
                         provider="google",

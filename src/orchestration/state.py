@@ -91,10 +91,6 @@ class WorkflowState(TypedDict):
     routing_decision: dict[str, str]  # {target_agent, reason, iteration_count}
     escalation_flag: bool  # Has workflow been escalated to human?
 
-    # ========== Checkpoint Management ==========
-    checkpoint_id: NotRequired[str]  # Current checkpoint ID (optional)
-    previous_checkpoint_id: NotRequired[str]  # Previous checkpoint (for rollback)
-
     # ========== Additional State (Dynamic) ==========
     tool_results: NotRequired[dict[str, dict[str, Any]]]  # Static analysis tool results
     deviations: NotRequired[list[dict[str, Any]]]  # Deviation entries

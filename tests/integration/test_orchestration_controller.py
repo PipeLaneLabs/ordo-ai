@@ -1,572 +1,100 @@
-"""Integration tests for OrchestrationController with mock agents."""
+"""WorkflowService runs controllers in the background and reports their real state."""
 
-import os
-from unittest.mock import MagicMock, patch
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+from uuid import uuid4
 
 import pytest
 
-from src.config import Settings
-from src.orchestration.budget_guard import BudgetGuard
-from src.orchestration.checkpoints import CheckpointManager
-from src.orchestration.controller import OrchestrationController
-from src.orchestration.state import WorkflowState
+from src.api.schemas import WorkflowStatus
+from src.api.workflow_service import (
+    NotAwaitingApprovalError,
+    WorkflowNotFoundError,
+    WorkflowService,
+)
+from src.orchestration.nodes import PIPELINE
+from tests.mocks.scripted_agents import TOKENS_PER_CALL, make_controller, make_settings
+
+REQUEST = "Build a small service"
 
 
-@pytest.fixture
-def mock_settings() -> Settings:
-    """Create mock settings."""
-    return Settings(
-        environment="test",
-        log_level="DEBUG",
-        postgres_url="postgresql://test:test@localhost/test",
-        redis_url="redis://localhost:6379/0",
-        minio_endpoint="localhost:9000",
-        openrouter_api_key="test-api-key-12345",
-        google_api_key="test-api-key-12345",
-        jwt_secret_key="test-secret-key-min-32-chars-long-123456",
-        human_approval_timeout=300,
-        total_budget_tokens=100000,
-        max_monthly_budget_usd=10.0,
+def make_service(
+    overrides: dict[str, list[dict[str, Any] | Exception]] | None = None,
+    **settings: Any,
+) -> WorkflowService:
+    app_settings = make_settings(**{"human_approval_tier_4": False, **settings})
+    return WorkflowService(
+        app_settings, lambda _id: make_controller(app_settings, overrides)[0]
     )
 
 
-@pytest.fixture
-def mock_budget_guard() -> MagicMock:
-    """Create mock budget guard."""
-    guard = MagicMock(spec=BudgetGuard)
-    guard.reserve_budget = MagicMock()
-    guard.record_usage = MagicMock()
-    return guard
+async def settle(service: WorkflowService) -> None:
+    """Wait for the background work to reach a pause or an end."""
+    for record in service._records.values():
+        assert record.task is not None
+        await record.task
 
 
-@pytest.fixture
-def mock_checkpoint_manager() -> MagicMock:
-    """Create mock checkpoint manager."""
-    manager = MagicMock(spec=CheckpointManager)
-    return manager
+async def test_approved_workflow_completes_with_real_figures() -> None:
+    service = make_service()
+    started = service.start(REQUEST)
+    assert started.status is WorkflowStatus.PENDING
+
+    await settle(service)
+    paused = service.get(started.workflow_id)
+    assert paused.status is WorkflowStatus.APPROVAL_NEEDED
+    assert paused.budget_used_tokens == TOKENS_PER_CALL * (len(PIPELINE) - 1)
+    assert 0 < paused.progress < 100
+
+    service.decide(started.workflow_id, approve=True)
+    await settle(service)
+    done = service.get(started.workflow_id)
+    assert (done.status, done.progress) == (WorkflowStatus.COMPLETED, 100)
+    assert done.completed_at is not None
 
 
-class TestOrchestrationControllerInitialization:
-    """Test OrchestrationController initialization."""
+async def test_rejected_workflow_stops_and_takes_no_second_decision() -> None:
+    service = make_service()
+    workflow_id = service.start(REQUEST).workflow_id
+    await settle(service)
 
-    def test_initialization_default_params(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test initialization with default parameters."""
-        # Act
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-
-        # Assert
-        assert controller.settings == mock_settings
-        assert controller.budget_guard == mock_budget_guard
-        assert controller.checkpoint_manager == mock_checkpoint_manager
-        assert controller.max_iterations == 50
-
-    def test_initialization_custom_max_iterations(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test initialization with custom max iterations."""
-        # Act
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-            max_iterations=100,
-        )
-
-        # Assert
-        assert controller.max_iterations == 100
+    assert service.decide(workflow_id, approve=False).status is WorkflowStatus.REJECTED
+    with pytest.raises(NotAwaitingApprovalError):
+        service.decide(workflow_id, approve=True)
 
 
-class TestOrchestrationControllerGraphBuilding:
-    """Test OrchestrationController graph building."""
+async def test_second_approval_does_not_resume_twice() -> None:
+    service = make_service()
+    workflow_id = service.start(REQUEST).workflow_id
+    await settle(service)
 
-    @pytest.mark.skipif(
-        os.getenv("RUN_INTEGRATION") != "1",
-        reason="Requires full LangGraph StateGraph compilation with real checkpointer",
-    )
-    def test_build_graph_creates_graph(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test build_graph() creates StateGraph."""
-        # Arrange
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-
-        # Act
-        with patch("src.orchestration.controller.StateGraph") as mock_graph:
-            mock_graph.return_value.compile.return_value = MagicMock()
-            graph = controller.build_graph()
-
-        # Assert
-        assert graph is not None
-        assert controller.graph is not None
-
-    @pytest.mark.skipif(
-        os.getenv("RUN_INTEGRATION") != "1",
-        reason="Requires full LangGraph StateGraph compilation with real checkpointer",
-    )
-    def test_build_graph_adds_tier_nodes(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test build_graph() adds all tier nodes."""
-        # Arrange
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-
-        # Act
-        with patch("src.orchestration.controller.StateGraph") as mock_graph:
-            mock_graph.return_value.compile.return_value = MagicMock()
-            graph = controller.build_graph()
-
-        # Assert - Graph is created successfully
-        # (Full node verification requires LangGraph internals access)
-        assert graph is not None
+    service.decide(workflow_id, approve=True)
+    with pytest.raises(NotAwaitingApprovalError):
+        service.decide(workflow_id, approve=True)
+    await settle(service)
 
 
-class TestOrchestrationControllerTierNodes:
-    """Test OrchestrationController tier node implementations."""
+async def test_crash_is_reported_as_failed() -> None:
+    service = make_service({"tier_2_planner": [RuntimeError("boom")]})
+    workflow_id = service.start(REQUEST).workflow_id
 
-    @pytest.mark.asyncio
-    async def test_tier_0_deviation_handler(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test tier_0_deviation_handler node."""
-        # Arrange
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-        state: WorkflowState = {
-            "workflow_id": "test-123",
-            "user_request": "test",
-            "current_phase": "testing",
-            "current_task": "test",
-            "current_agent": "Test",
-            "rejection_count": 0,
-            "state_version": 1,
-            "requirements": "",
-            "architecture": "",
-            "tasks": "",
-            "code_files": {},
-            "test_files": {},
-            "partial_artifacts": {},
-            "validation_report": "",
-            "quality_report": "",
-            "security_report": "",
-            "budget_used_tokens": 0,
-            "budget_used_usd": 0.0,
-            "budget_remaining_tokens": 100000,
-            "budget_remaining_usd": 10.0,
-            "quality_gates_passed": [],
-            "blocking_issues": [],
-            "awaiting_human_approval": False,
-            "approval_gate": "",
-            "approval_timeout": "",
-            "routing_decision": {},
-            "escalation_flag": False,
-            "trace_id": "test-123",
-            "dependencies": "",
-            "infrastructure": "",
-            "observability": "",
-            "deviation_log": "",
-            "compliance_log": "",
-            "acceptance_report": "",
-            "agent_token_usage": {},
-            "created_at": "2026-01-23T19:00:00+13:00",
-            "updated_at": "2026-01-23T19:00:00+13:00",
-        }
+    await settle(service)
 
-        # Act
-        result = await controller._tier_0_deviation_handler(state)
-
-        # Assert
-        assert result["current_agent"] == "DeviationHandler"
-
-    @pytest.mark.asyncio
-    async def test_tier_1_requirements(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test tier_1_requirements node."""
-        # Arrange
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-        state: WorkflowState = {
-            "workflow_id": "test-123",
-            "user_request": "test",
-            "current_phase": "testing",
-            "current_task": "test",
-            "current_agent": "Test",
-            "rejection_count": 0,
-            "state_version": 1,
-            "requirements": "",
-            "architecture": "",
-            "tasks": "",
-            "code_files": {},
-            "test_files": {},
-            "partial_artifacts": {},
-            "validation_report": "",
-            "quality_report": "",
-            "security_report": "",
-            "budget_used_tokens": 0,
-            "budget_used_usd": 0.0,
-            "budget_remaining_tokens": 100000,
-            "budget_remaining_usd": 10.0,
-            "quality_gates_passed": [],
-            "blocking_issues": [],
-            "awaiting_human_approval": False,
-            "approval_gate": "",
-            "approval_timeout": "",
-            "routing_decision": {},
-            "escalation_flag": False,
-            "trace_id": "test-123",
-            "dependencies": "",
-            "infrastructure": "",
-            "observability": "",
-            "deviation_log": "",
-            "compliance_log": "",
-            "acceptance_report": "",
-            "agent_token_usage": {},
-            "created_at": "2026-01-23T19:00:00+13:00",
-            "updated_at": "2026-01-23T19:00:00+13:00",
-        }
-
-        # Act
-        result = await controller._tier_1_requirements(state)
-
-        # Assert
-        assert result["current_agent"] == "RequirementsStrategy"
-        assert result["current_phase"] == "planning"
-
-    @pytest.mark.asyncio
-    async def test_tier_3_engineer(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test tier_3_engineer node."""
-        # Arrange
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-        state: WorkflowState = {
-            "workflow_id": "test-123",
-            "user_request": "test",
-            "current_phase": "testing",
-            "current_task": "test",
-            "current_agent": "Test",
-            "rejection_count": 0,
-            "state_version": 1,
-            "requirements": "",
-            "architecture": "",
-            "tasks": "",
-            "code_files": {},
-            "test_files": {},
-            "partial_artifacts": {},
-            "validation_report": "",
-            "quality_report": "",
-            "security_report": "",
-            "budget_used_tokens": 0,
-            "budget_used_usd": 0.0,
-            "budget_remaining_tokens": 100000,
-            "budget_remaining_usd": 10.0,
-            "quality_gates_passed": [],
-            "blocking_issues": [],
-            "awaiting_human_approval": False,
-            "approval_gate": "",
-            "approval_timeout": "",
-            "routing_decision": {},
-            "escalation_flag": False,
-            "trace_id": "test-123",
-            "dependencies": "",
-            "infrastructure": "",
-            "observability": "",
-            "deviation_log": "",
-            "compliance_log": "",
-            "acceptance_report": "",
-            "agent_token_usage": {},
-            "created_at": "2026-01-23T19:00:00+13:00",
-            "updated_at": "2026-01-23T19:00:00+13:00",
-        }
-
-        # Act
-        result = await controller._tier_3_engineer(state)
-
-        # Assert
-        assert result["current_agent"] == "SoftwareEngineer"
-        assert result["current_phase"] == "development"
+    assert service.get(workflow_id).status is WorkflowStatus.FAILED
 
 
-class TestOrchestrationControllerRoutingLogic:
-    """Test OrchestrationController routing decision functions."""
+async def test_shutdown_cancels_running_workflows() -> None:
+    service = make_service()
+    workflow_id = service.start(REQUEST).workflow_id
+    await asyncio.sleep(0)
 
-    def test_route_validator_output_with_no_issues(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test _route_validator_output() with no blocking issues."""
-        # Arrange
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-        state: WorkflowState = {
-            "workflow_id": "test-123",
-            "user_request": "test",
-            "current_phase": "testing",
-            "current_task": "test",
-            "current_agent": "Test",
-            "rejection_count": 0,
-            "state_version": 1,
-            "requirements": "",
-            "architecture": "",
-            "tasks": "",
-            "code_files": {},
-            "test_files": {},
-            "partial_artifacts": {},
-            "validation_report": "",
-            "quality_report": "",
-            "security_report": "",
-            "budget_used_tokens": 0,
-            "budget_used_usd": 0.0,
-            "budget_remaining_tokens": 100000,
-            "budget_remaining_usd": 10.0,
-            "quality_gates_passed": [],
-            "blocking_issues": [],
-            "awaiting_human_approval": False,
-            "approval_gate": "",
-            "approval_timeout": "",
-            "routing_decision": {},
-            "escalation_flag": False,
-            "trace_id": "test-123",
-            "dependencies": "",
-            "infrastructure": "",
-            "observability": "",
-            "deviation_log": "",
-            "compliance_log": "",
-            "acceptance_report": "",
-            "agent_token_usage": {},
-            "created_at": "2026-01-23T19:00:00+13:00",
-            "updated_at": "2026-01-23T19:00:00+13:00",
-        }
+    await service.shutdown()
 
-        # Act
-        route = controller._route_validator_output(state)
+    assert service.get(workflow_id).status is WorkflowStatus.CANCELLED
 
-        # Assert
-        assert route == "tier_1_architect"
 
-    def test_route_validator_output_with_blocking_issues(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test _route_validator_output() with blocking issues."""
-        # Arrange
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-        state: WorkflowState = {
-            "workflow_id": "test-123",
-            "user_request": "test",
-            "current_phase": "testing",
-            "current_task": "test",
-            "current_agent": "Test",
-            "rejection_count": 0,
-            "state_version": 1,
-            "requirements": "",
-            "architecture": "",
-            "tasks": "",
-            "code_files": {},
-            "test_files": {},
-            "partial_artifacts": {},
-            "validation_report": "",
-            "quality_report": "",
-            "security_report": "",
-            "budget_used_tokens": 0,
-            "budget_used_usd": 0.0,
-            "budget_remaining_tokens": 100000,
-            "budget_remaining_usd": 10.0,
-            "quality_gates_passed": [],
-            "blocking_issues": ["Test blocking issue"],
-            "awaiting_human_approval": False,
-            "approval_gate": "",
-            "approval_timeout": "",
-            "routing_decision": {},
-            "escalation_flag": False,
-            "trace_id": "test-123",
-            "dependencies": "",
-            "infrastructure": "",
-            "observability": "",
-            "deviation_log": "",
-            "compliance_log": "",
-            "acceptance_report": "",
-            "agent_token_usage": {},
-            "created_at": "2026-01-23T19:00:00+13:00",
-            "updated_at": "2026-01-23T19:00:00+13:00",
-        }
-
-        # Act
-        route = controller._route_validator_output(state)
-
-        # Assert
-        assert route == "tier_0_deviation"
-
-    def test_route_deviation_output_to_target_agent(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test _route_deviation_output() routes to target agent."""
-        # Arrange
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-        state: WorkflowState = {
-            "workflow_id": "test-123",
-            "user_request": "test",
-            "current_phase": "testing",
-            "current_task": "test",
-            "current_agent": "Test",
-            "rejection_count": 0,
-            "state_version": 1,
-            "requirements": "",
-            "architecture": "",
-            "tasks": "",
-            "code_files": {},
-            "test_files": {},
-            "partial_artifacts": {},
-            "validation_report": "",
-            "quality_report": "",
-            "security_report": "",
-            "budget_used_tokens": 0,
-            "budget_used_usd": 0.0,
-            "budget_remaining_tokens": 100000,
-            "budget_remaining_usd": 10.0,
-            "quality_gates_passed": [],
-            "blocking_issues": [],
-            "awaiting_human_approval": False,
-            "approval_gate": "",
-            "approval_timeout": "",
-            "routing_decision": {"target_agent": "tier_3_engineer"},
-            "escalation_flag": False,
-            "trace_id": "test-123",
-            "dependencies": "",
-            "infrastructure": "",
-            "observability": "",
-            "deviation_log": "",
-            "compliance_log": "",
-            "acceptance_report": "",
-            "agent_token_usage": {},
-            "created_at": "2026-01-23T19:00:00+13:00",
-            "updated_at": "2026-01-23T19:00:00+13:00",
-        }
-
-        # Act
-        route = controller._route_deviation_output(state)
-
-        # Assert
-        assert route == "tier_3_engineer"
-
-    def test_route_deviation_output_escalation(
-        self,
-        mock_settings: Settings,
-        mock_budget_guard: MagicMock,
-        mock_checkpoint_manager: MagicMock,
-    ) -> None:
-        """Test _route_deviation_output() escalates when needed."""
-        # Arrange
-        controller = OrchestrationController(
-            settings=mock_settings,
-            budget_guard=mock_budget_guard,
-            checkpoint_manager=mock_checkpoint_manager,
-        )
-        state: WorkflowState = {
-            "workflow_id": "test-123",
-            "user_request": "test",
-            "current_phase": "testing",
-            "current_task": "test",
-            "current_agent": "Test",
-            "rejection_count": 3,
-            "state_version": 1,
-            "requirements": "",
-            "architecture": "",
-            "tasks": "",
-            "code_files": {},
-            "test_files": {},
-            "partial_artifacts": {},
-            "validation_report": "",
-            "quality_report": "",
-            "security_report": "",
-            "budget_used_tokens": 0,
-            "budget_used_usd": 0.0,
-            "budget_remaining_tokens": 100000,
-            "budget_remaining_usd": 10.0,
-            "quality_gates_passed": [],
-            "blocking_issues": [],
-            "awaiting_human_approval": False,
-            "approval_gate": "",
-            "approval_timeout": "",
-            "routing_decision": {},
-            "escalation_flag": False,
-            "trace_id": "test-123",
-            "dependencies": "",
-            "infrastructure": "",
-            "observability": "",
-            "deviation_log": "",
-            "compliance_log": "",
-            "acceptance_report": "",
-            "agent_token_usage": {},
-            "created_at": "2026-01-23T19:00:00+13:00",
-            "updated_at": "2026-01-23T19:00:00+13:00",
-        }
-
-        # Act
-        route = controller._route_deviation_output(state)
-
-        # Assert - Should route to END (escalation)
-        assert route == "__end__"
+def test_unknown_workflow_is_an_error() -> None:
+    with pytest.raises(WorkflowNotFoundError):
+        make_service().get(uuid4())

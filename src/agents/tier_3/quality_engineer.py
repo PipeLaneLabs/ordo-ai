@@ -6,18 +6,22 @@ Generates unit, integration, and e2e tests with coverage analysis.
 
 from __future__ import annotations
 
-import asyncio
-import os
+import logging
 import re
+import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
-from venv import logger
+from typing import Any, ClassVar
+
+import aiofiles
 
 from src.agents.base_agent import BaseAgent
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+from src.storage.workspace import CommandResult
+
+logger = logging.getLogger(__name__)
 
 
 class QualityEngineerAgent(BaseAgent):
@@ -48,6 +52,8 @@ class QualityEngineerAgent(BaseAgent):
         settings: Application settings
         token_budget: 12,000 tokens
     """
+
+    default_token_budget: ClassVar[int] = 12000
 
     _last_pytest_run_at: float | None = None
 
@@ -270,7 +276,7 @@ Begin test generation now.
                 - status: "APPROVED" or "REJECTED"
         """
         content = response.content
-        files_created: list[str] = []
+        test_files: dict[str, str] = {}
 
         # 1. Save Test Files
         pattern = r"```(?:(\w+):)?([^\n]+)\n(.*?)```"
@@ -283,7 +289,9 @@ Begin test generation now.
             # Only save test files
             if filename.startswith("tests/") and filename.endswith(".py"):
                 await self._write_file(filename, code_content)
-                files_created.append(filename)
+                test_files[filename] = code_content
+
+        files_created = list(test_files)
 
         # 2. Run Pytest with Coverage
         test_results = await self._run_pytest()
@@ -306,6 +314,8 @@ Begin test generation now.
 
         return {
             "files_created": files_created,
+            "test_files": test_files,
+            "quality_report": report,
             "test_results": test_results,
             "coverage_percent": coverage_percent,
             "report_generated": True,
@@ -321,30 +331,28 @@ Begin test generation now.
         Returns:
             Concatenated source code context
         """
-        context = ""
-        file_count = 0
         max_files = 50  # Limit to avoid token overflow
+        files = [
+            path
+            for path in sorted((self.workspace.root / "src").rglob("*.py"))
+            if not path.name.startswith("__")
+        ]
+        context = await self._read_files(files[:max_files], "File")
+        if len(files) > max_files:
+            context += "\n... (truncated, too many files)\n"
+        return context
 
-        for root, _, files in os.walk("src"):
-            for file in files:
-                if file.endswith(".py") and not file.startswith("__"):
-                    if file_count >= max_files:
-                        context += "\n... (truncated, too many files)\n"
-                        return context
-
-                    from pathlib import Path
-
-                    path = Path(root) / file
-                    try:
-                        async with self._open_file_async(str(path)) as f:
-                            content = await f.read()
-                            context += (
-                                f"\n### File: {path}\n```python\n{content}\n```\n"
-                            )
-                            file_count += 1
-                    except Exception as e:
-                        logger.warning(f"Failed to process file: {e}")
-
+    async def _read_files(self, paths: list[Path], label: str) -> str:
+        """Return the files as labelled code blocks, skipping unreadable ones."""
+        context = ""
+        for path in paths:
+            try:
+                async with aiofiles.open(path, encoding="utf-8") as f:
+                    content = await f.read()
+            except (OSError, UnicodeDecodeError) as e:
+                logger.warning("Skipped unreadable file %s: %s", path, e)
+                continue
+            context += f"\n### {label}: {path}\n```python\n{content}\n```\n"
         return context
 
     async def _read_existing_tests(self) -> str:
@@ -353,66 +361,28 @@ Begin test generation now.
         Returns:
             Concatenated existing test files
         """
-        context = ""
-        tests_dir = Path("tests")
+        tests = sorted((self.workspace.root / "tests").rglob("test_*.py"))
+        return await self._read_files(tests, "Existing Test")
 
-        if not tests_dir.exists():
-            return ""
-
-        for test_file in tests_dir.rglob("test_*.py"):
-            try:
-                async with self._open_file_async(str(test_file)) as f:
-                    content = await f.read()
-                    context += (
-                        f"\n### Existing Test: {test_file}\n```python\n{content}\n```\n"
-                    )
-            except Exception as e:
-                logger.warning(f"Failed to process file: {e}")
-
-        return context
-
-    def _open_file_async(self, path: str) -> Any:
-        """Open file asynchronously for reading.
-
-        Args:
-            path: File path
-
-        Returns:
-            Async file handle
-        """
-        import aiofiles
-
-        return aiofiles.open(path, encoding="utf-8")
-
-    async def _run_pytest(self) -> dict[str, Any]:
+    async def _run_pytest(self) -> CommandResult:
         """Run pytest with coverage and capture output.
 
         Returns:
             Dictionary with return_code, stdout, stderr
         """
-        cmd = "pytest tests/ --cov=src --cov-report=term-missing --cov-report=json -v"
         self._last_pytest_run_at = time.monotonic()
-        try:
-            process = await asyncio.create_subprocess_shell(
-                cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            stdout, stderr = await process.communicate()
+        # Without this file, an installed package named "src", such as this project
+        # after `poetry install`, is imported instead of the generated code.
+        if (self.workspace.root / "src").is_dir():
+            self.workspace.resolve("src/__init__.py").touch()
+        return await self.workspace.run(
+            [
+                *(sys.executable, "-m", "pytest", "tests/", "-v"),
+                *("--cov=src", "--cov-report=term-missing", "--cov-report=json"),
+            ]
+        )
 
-            return {
-                "return_code": process.returncode or 0,
-                "stdout": stdout.decode("utf-8", errors="replace"),
-                "stderr": stderr.decode("utf-8", errors="replace"),
-            }
-        except Exception as e:
-            return {
-                "return_code": -1,
-                "stdout": "",
-                "stderr": str(e),
-            }
-
-    def _extract_coverage(self, results: dict[str, Any]) -> float:
+    def _extract_coverage(self, results: CommandResult) -> float:
         """Extract coverage percentage from pytest output.
 
         Args:
@@ -436,17 +406,17 @@ Begin test generation now.
         try:
             import json
 
-            with Path("coverage.json").open() as f:
+            with self.workspace.resolve("coverage.json").open() as f:
                 coverage_data = json.load(f)
                 return float(
                     coverage_data.get("totals", {}).get("percent_covered", 0.0)
                 )
-        except Exception as e:
-            logger.warning(f"Failed to read coverage.json: {e}")
+        except (OSError, ValueError) as e:
+            logger.warning("Failed to read coverage.json: %s", e)
 
         return 0.0
 
-    def _is_approved(self, results: dict[str, Any], coverage: float) -> bool:
+    def _is_approved(self, results: CommandResult, coverage: float) -> bool:
         """Determine if tests pass quality gate.
 
         Args:
@@ -463,7 +433,7 @@ Begin test generation now.
 
     def _generate_quality_report(
         self,
-        results: dict[str, Any],
+        results: CommandResult,
         new_tests: list[str],
         coverage: float,
     ) -> str:

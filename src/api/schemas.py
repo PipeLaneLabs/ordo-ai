@@ -6,14 +6,14 @@ Defines data validation and serialization for all API endpoints.
 """
 
 from datetime import datetime
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 
-class WorkflowStatus(str, Enum):
+class WorkflowStatus(StrEnum):
     """Possible workflow statuses."""
 
     PENDING = "pending"
@@ -153,7 +153,7 @@ class BudgetSummaryResponse(BaseModel):
     )
 
 
-class HealthStatus(str, Enum):
+class HealthStatus(StrEnum):
     """Health status values."""
 
     HEALTHY = "healthy"

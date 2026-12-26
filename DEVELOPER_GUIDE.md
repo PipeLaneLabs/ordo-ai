@@ -1,8 +1,8 @@
 # Developer Guide
 
 **Project:** Multi-Tier Agent Ecosystem  
-**Version:** 1.0  
-**Last Updated:** 2026-01-30
+**Status:** alpha  
+**Last Updated:** 2026-12-25
 
 ## Table of Contents
 
@@ -27,7 +27,14 @@
 - PostgreSQL client tools (psql)
 - Redis CLI (optional)
 
-### 5-Minute Setup
+### See it work first
+
+```bash
+poetry install
+poetry run python -m src.demo   # A whole workflow, offline, without API keys
+```
+
+### Full stack
 
 ```bash
 # 1. Clone the repository
@@ -68,8 +75,8 @@ python3.12 -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 
 # 2. Install dependencies
-pip install -r requirements.txt
-pip install -e .
+pip install poetry
+poetry install
 
 # 3. Set up environment variables
 cp .env.example .env
@@ -113,10 +120,10 @@ docker-compose down -v
 
 ```bash
 # Development mode (with hot reload)
-uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn src.main:app --port 8000 --reload
 
-# Production mode
-uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 4
+# Without reload. Use one worker: running workflows live in process memory
+uvicorn src.main:app --port 8000 --workers 1
 ```
 
 ### Chainlit UI
@@ -174,7 +181,7 @@ pytest tests/unit/test_config.py::test_config_loading -v
 pytest tests/integration/ -v
 
 # Run optional integration suites (git/langgraph)
-RUN_INTEGRATION=1 RUN_GIT=1 pytest tests/integration/ -v
+RUN_GIT=1 pytest tests/integration/ -v
 
 # Run with specific markers
 pytest -m integration -v
@@ -199,26 +206,22 @@ pytest -m e2e -v
 # Run all tests with coverage
 pytest tests/ -v --cov=src --cov-report=html
 
-# Run with specific Python version
-tox -e py312
-
-# Run with linting
-pytest tests/ -v --flake8 --mypy
+# Lint, format check and types
+make lint
 ```
 
 ### Test Configuration
 
 Tests use `pytest` with the following configuration:
-- **Config file:** `pytest.ini`
+- **Config:** `[tool.pytest.ini_options]` in `pyproject.toml`
 - **Fixtures:** `tests/conftest.py`
 - **Markers:** `unit`, `integration`, `e2e`
 
 ### Optional Test Suites (CI)
 
-Some integration suites require a configured git repo and full LangGraph setup.
-They are gated behind environment flags and run in a dedicated CI job.
+Some suites need git or the real Chainlit package. They are skipped unless their flag
+is set; report a skipped suite as NOT RUN.
 
-- `RUN_INTEGRATION=1` enables extended integration suites.
 - `RUN_GIT=1` enables git-dependent integration suites.
 - `RUN_E2E=1` enables e2e suites when present.
 - `RUN_CHAINLIT_REAL=1` runs Chainlit tests against the real Chainlit package
@@ -227,6 +230,21 @@ They are gated behind environment flags and run in a dedicated CI job.
 ---
 
 ## Code Standards
+
+The binding rules are in [docs/standards/](docs/standards/engineering-standards.md). This section shows the commands.
+
+### Commit Messages
+
+This project follows the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) specification. To ensure consistency, all commits should be made using the `commitizen` tool, which provides a guided process for creating compliant commit messages.
+
+Instead of `git commit`, use:
+
+```bash
+# Run the interactive commitizen prompt
+cz commit
+```
+
+The pre-commit hook will still validate your commit message if you use `git commit`, but `cz commit` is the recommended and easiest way to ensure your commits are formatted correctly.
 
 ### Style Guide
 
@@ -267,10 +285,9 @@ mypy src/ --html mypy_report
 All public functions and classes must have type hints:
 
 ```python
-from typing import Optional, List
 from src.models import User
 
-def get_user(user_id: str) -> Optional[User]:
+def get_user(user_id: str) -> User | None:
     """Get user by ID.
     
     Args:
@@ -312,7 +329,7 @@ def process_workflow(workflow_id: str, config: dict) -> dict:
 ### Complexity Limits
 
 - **Cyclomatic Complexity:** Max 10 per function
-- **Line Length:** Max 100 characters
+- **Line Length:** Max 88 characters (Black)
 - **Function Length:** Max 50 lines (excluding docstrings)
 
 ---
@@ -440,7 +457,7 @@ MONITOR
 
 ### Issue: Database Connection Failed
 
-**Symptoms:** `psycopg2.OperationalError: could not connect to server`
+**Symptoms:** `connection refused` on port 5432
 
 **Solutions:**
 1. Check PostgreSQL is running: `docker-compose ps postgres`
@@ -526,7 +543,7 @@ pytest tests/
 
 ## Getting Help
 
-- Check [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues
-- Review [API_REFERENCE.md](API_REFERENCE.md) for API documentation
+- Check [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for common issues
+- Review [API_REFERENCE.md](docs/API_REFERENCE.md) for API documentation
 - Open an issue on GitHub
 - Contact the development team

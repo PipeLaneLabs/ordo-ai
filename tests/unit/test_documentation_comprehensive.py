@@ -12,7 +12,6 @@ Tests cover:
 - Error handling
 """
 
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -232,9 +231,13 @@ class TestParseOutput:
         response = LLMResponse(
             content=response_content,
             tokens_used=1000,
+            tokens_prompt=600,
+            tokens_completion=400,
+            cost_usd=0.0,
             model="test-model",
             latency_ms=100,
             provider="test",
+            finish_reason="stop",
         )
 
         with patch.object(documentation_agent, "_write_file") as mock_write:
@@ -272,9 +275,13 @@ Run `pip install project`
         response = LLMResponse(
             content=response_content,
             tokens_used=500,
+            tokens_prompt=300,
+            tokens_completion=200,
+            cost_usd=0.0,
             model="test-model",
             latency_ms=100,
             provider="test",
+            finish_reason="stop",
         )
 
         with patch.object(documentation_agent, "_write_file") as mock_write:
@@ -296,9 +303,13 @@ Run `pip install project`
         response = LLMResponse(
             content="",
             tokens_used=0,
+            tokens_prompt=0,
+            tokens_completion=0,
+            cost_usd=0.0,
             model="test-model",
             latency_ms=100,
             provider="test",
+            finish_reason="stop",
         )
 
         with pytest.raises(ValueError) as exc_info:
@@ -314,9 +325,13 @@ Run `pip install project`
         response = LLMResponse(
             content="This is just plain text with no structure",
             tokens_used=100,
+            tokens_prompt=60,
+            tokens_completion=40,
+            cost_usd=0.0,
             model="test-model",
             latency_ms=100,
             provider="test",
+            finish_reason="stop",
         )
 
         with pytest.raises(ValueError) as exc_info:
@@ -342,9 +357,13 @@ Run `pip install project`
         response = LLMResponse(
             content=response_content,
             tokens_used=800,
+            tokens_prompt=480,
+            tokens_completion=320,
+            cost_usd=0.0,
             model="test-model",
             latency_ms=100,
             provider="test",
+            finish_reason="stop",
         )
 
         with patch.object(documentation_agent, "_write_file") as mock_write:
@@ -374,9 +393,13 @@ Run `pip install project`
         response = LLMResponse(
             content=response_content,
             tokens_used=600,
+            tokens_prompt=360,
+            tokens_completion=240,
+            cost_usd=0.0,
             model="test-model",
             latency_ms=100,
             provider="test",
+            finish_reason="stop",
         )
 
         with patch.object(documentation_agent, "_write_file") as mock_write:
@@ -410,72 +433,25 @@ class TestGetTemperature:
 class TestAnalyzeCodeStructure:
     """Tests for code structure analysis."""
 
-    def test_analyze_code_structure_with_existing_src(self, documentation_agent):
-        """Test code structure analysis when src directory exists."""
-        with patch("src.agents.tier_5.documentation.Path") as mock_path_class:
-            mock_src_path = MagicMock()
-            mock_src_path.exists.return_value = True
+    def test_analyze_code_structure_lists_only_python_files(
+        self, documentation_agent, tmp_path
+    ):
+        """Python files under src are listed; other files are not."""
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "main.py").touch()
+        (tmp_path / "src" / "readme.txt").touch()
 
-            # Create mock files with proper comparison support
-            mock_file1 = MagicMock()
-            mock_file1.is_file.return_value = True
-            mock_file1.suffix = ".py"
-            mock_file1.relative_to.return_value = Path("src/main.py")
-            mock_file1.__lt__ = lambda self, other: True  # For sorting
-
-            mock_file2 = MagicMock()
-            mock_file2.is_file.return_value = True
-            mock_file2.suffix = ".py"
-            mock_file2.relative_to.return_value = Path("src/config.py")
-            mock_file2.__lt__ = lambda self, other: False  # For sorting
-
-            mock_src_path.rglob.return_value = [mock_file1, mock_file2]
-            mock_path_class.return_value = mock_src_path
-
-            result = documentation_agent._analyze_code_structure()
+        result = documentation_agent._analyze_code_structure()
 
         assert "Project Structure:" in result
-        assert "```" in result
+        assert "main.py" in result
+        assert "readme.txt" not in result
 
     def test_analyze_code_structure_without_src(self, documentation_agent):
-        """Test code structure analysis when src directory doesn't exist."""
-        with patch("src.agents.tier_5.documentation.Path") as mock_path_class:
-            mock_src_path = MagicMock()
-            mock_src_path.exists.return_value = False
-            mock_path_class.return_value = mock_src_path
-
-            result = documentation_agent._analyze_code_structure()
+        """A workspace without src says so."""
+        result = documentation_agent._analyze_code_structure()
 
         assert result == "Code structure not available"
-
-    def test_analyze_code_structure_filters_python_files(self, documentation_agent):
-        """Test that code structure analysis only includes Python files."""
-        with patch("src.agents.tier_5.documentation.Path") as mock_path_class:
-            mock_src_path = MagicMock()
-            mock_src_path.exists.return_value = True
-
-            # Create mock files with different extensions and proper comparison
-            py_file = MagicMock()
-            py_file.is_file.return_value = True
-            py_file.suffix = ".py"
-            py_file.relative_to.return_value = Path("src/main.py")
-            py_file.__lt__ = lambda self, other: True  # For sorting
-
-            txt_file = MagicMock()
-            txt_file.is_file.return_value = True
-            txt_file.suffix = ".txt"
-            txt_file.relative_to.return_value = Path("src/readme.txt")
-            txt_file.__lt__ = lambda self, other: False  # For sorting
-
-            mock_src_path.rglob.return_value = [py_file, txt_file]
-            mock_path_class.return_value = mock_src_path
-
-            result = documentation_agent._analyze_code_structure()
-
-        assert (
-            "main.py" in result
-        )  # Check for file presence regardless of path separator
-        assert "src/readme.txt" not in result
 
 
 class TestDocumentationAgentIntegration:
@@ -495,9 +471,13 @@ class TestDocumentationAgentIntegration:
             </FILE>
             """,
             tokens_used=1000,
+            tokens_prompt=600,
+            tokens_completion=400,
+            cost_usd=0.0,
             model="test-model",
             latency_ms=100,
             provider="test",
+            finish_reason="stop",
         )
 
         with patch.object(documentation_agent, "_read_if_exists") as mock_read:

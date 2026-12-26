@@ -12,17 +12,12 @@ from dotenv import load_dotenv
 from rich.console import Console
 from rich.table import Table
 
-
 console = Console()
 
-# Load .env file
-env_path = Path(__file__).parent.parent / ".env"
-if env_path.exists():
-    load_dotenv(env_path)
-else:
-    console.print(f"[yellow]⚠️  .env file not found at: {env_path}[/yellow]")
-    console.print("[yellow]Copy .env.example to .env and fill in your values[/yellow]")
-    sys.exit(1)
+# Parts of the example values in .env.example, which anyone can read
+EXAMPLE_MARKS = ("change-this", "change-in-prod", "your-")
+
+ENV_PATH = Path(__file__).parent.parent / ".env"
 
 
 def check_env_var(
@@ -40,10 +35,13 @@ def check_env_var(
     if min_length > 0 and len(value) < min_length:
         return False, f"Too short (min {min_length} chars, got {len(value)})"
 
-    # Mask sensitive values
-    if "KEY" in name or "SECRET" in name or "PASSWORD" in name:
-        masked = value[:10] + "..." if len(value) > 10 else value
-        return True, f"Set ({masked})"
+    # Never show any part of a secret
+    if any(word in name for word in ("KEY", "SECRET", "PASSWORD", "TOKEN", "DSN")):
+        if any(mark in value.lower() for mark in EXAMPLE_MARKS):
+            if required:
+                return False, "Example value (required: set your own)"
+            return True, "Example value (optional)"
+        return True, "Set (hidden)"
     else:
         return True, f"Set ({value})"
 
@@ -62,7 +60,7 @@ def validate_all() -> list[tuple[str, bool, str]]:
     checks.append(
         (
             "GOOGLE_API_KEY",
-            *check_env_var("GOOGLE_API_KEY", required=True, min_length=10),
+            *check_env_var("GOOGLE_API_KEY", required=False, min_length=10),
         )
     )
 
@@ -74,11 +72,17 @@ def validate_all() -> list[tuple[str, bool, str]]:
         )
     )
 
-    # Optional but Recommended
+    # The chat UI does not start without these
     checks.append(
         (
             "CHAINLIT_AUTH_SECRET",
-            *check_env_var("CHAINLIT_AUTH_SECRET", required=False, min_length=32),
+            *check_env_var("CHAINLIT_AUTH_SECRET", required=True, min_length=32),
+        )
+    )
+    checks.append(
+        (
+            "CHAINLIT_PASSWORD",
+            *check_env_var("CHAINLIT_PASSWORD", required=True, min_length=12),
         )
     )
     checks.append(("ENCRYPTION_KEY", *check_env_var("ENCRYPTION_KEY", required=False)))
@@ -113,7 +117,10 @@ def validate_all() -> list[tuple[str, bool, str]]:
     checks.append(("ENVIRONMENT", *check_env_var("ENVIRONMENT", required=True)))
     checks.append(("LOG_LEVEL", *check_env_var("LOG_LEVEL", required=True)))
     checks.append(
-        ("MAX_MONTHLY_BUDGET", *check_env_var("MAX_MONTHLY_BUDGET", required=False))
+        (
+            "MAX_MONTHLY_BUDGET_USD",
+            *check_env_var("MAX_MONTHLY_BUDGET_USD", required=False),
+        )
     )
 
     # Optional External Services
@@ -147,6 +154,12 @@ def print_results(checks: list[tuple[str, bool, str]]) -> None:
 
 def main() -> int:
     """Main entry point."""
+    if not ENV_PATH.exists():
+        console.print(f"[yellow]⚠️  .env file not found at: {ENV_PATH}[/yellow]")
+        console.print("[yellow]Copy .env.example to .env and fill it in[/yellow]")
+        return 1
+    load_dotenv(ENV_PATH)
+
     console.print("[bold]Environment Variables Validation[/bold]")
     console.print()
 
@@ -155,36 +168,29 @@ def main() -> int:
 
     # Summary
     valid_count = sum(1 for _, valid, _ in checks if valid)
-    required_checks = [c for c in checks if "required" in c[2].lower()]
-    required_valid = sum(1 for c in required_checks if c[1])
 
     console.print()
     console.print("[bold]Summary:[/bold]")
     console.print(f"  Total variables: {len(checks)}")
     console.print(f"  Valid: {valid_count}")
     console.print(f"  Invalid: {len(checks) - valid_count}")
-    console.print(f"  Required valid: {required_valid}/{len(required_checks)}")
 
     # Exit code
-    if all(c[1] for c in required_checks):
+    if valid_count == len(checks):
         console.print()
-        console.print("[green]✅ All required environment variables are valid[/green]")
+        console.print("[green]✅ All environment variables are valid[/green]")
         console.print("[green]You can start the application[/green]")
         return 0
     else:
         console.print()
-        console.print(
-            "[red]❌ Some required environment variables are missing or invalid[/red]"
-        )
+        console.print("[red]❌ Some environment variables are missing or invalid[/red]")
         console.print(
             "[yellow]Please fix the issues above before starting the application[/yellow]"
         )
         console.print()
         console.print("[dim]Helpful commands:[/dim]")
         console.print("[dim]- Generate JWT secret: openssl rand -hex 32[/dim]")
-        console.print(
-            '[dim]- Generate encryption key: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"[/dim]'
-        )
+        console.print("[dim]- Generate encryption key: openssl rand -base64 32[/dim]")
         return 1
 
 

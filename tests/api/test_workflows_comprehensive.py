@@ -1,469 +1,148 @@
-"""
-Comprehensive tests for workflow API endpoints.
+"""Workflow endpoints over HTTP, with real tokens and a real service."""
 
-Tests cover all workflow control endpoints including:
-- Starting workflows
-- Checking workflow status
-- Approving/rejecting workflows
-- Retrieving budget information
-- Authentication and authorization
-- Error handling and edge cases
-"""
+from __future__ import annotations
 
-import uuid
-from datetime import UTC, datetime
-from unittest.mock import MagicMock, patch
+import time
+from collections.abc import Iterator
+from uuid import uuid4
 
 import pytest
-from fastapi import HTTPException, status
+from fastapi.testclient import TestClient
+
+from src.api.workflow_service import WorkflowService, get_workflow_service
+from src.auth.jwt_handler import jwt_service
+from src.auth.rbac import Role
+from src.main import app
+from tests.mocks.scripted_agents import make_controller, make_settings
+
+REQUEST = {"user_request": "Build a REST API for notes"}
 
 
-try:
-    from jwt.exceptions import ExpiredSignatureError, InvalidTokenError
-except ImportError:
-    try:
-        from jwt import ExpiredSignatureError, InvalidTokenError
-    except ImportError:
-        # Fallback for PyJWT 2.8+
-        class ExpiredSignatureError(Exception):
-            pass
-
-        class InvalidTokenError(Exception):
-            pass
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    """Client whose workflows run on scripted agents and pause once."""
+    settings = make_settings(human_approval_tier_4=False, human_approval_final=True)
+    service = WorkflowService(settings, lambda _id: make_controller(settings)[0])
+    app.dependency_overrides[get_workflow_service] = lambda: service
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
 
 
-from src.api.schemas import (
-    AgentTier,
-    ApprovalRequest,
-    WorkflowStartRequest,
-    WorkflowStatus,
+def auth(role: Role) -> dict[str, str]:
+    token = jwt_service.create_access_token("user-1", [role.value])
+    return {"Authorization": f"Bearer {token}"}
+
+
+DEVELOPER = Role.DEVELOPER
+
+
+def wait_for(client: TestClient, workflow_id: str, status: str) -> dict[str, object]:
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        body = client.get(
+            f"/workflow/{workflow_id}/status", headers=auth(DEVELOPER)
+        ).json()
+        if body["status"] == status:
+            return dict(body)
+        time.sleep(0.02)
+    raise AssertionError(f"Workflow never became {status}: {body}")
+
+
+def start(client: TestClient) -> str:
+    response = client.post("/workflow/start", json=REQUEST, headers=auth(DEVELOPER))
+    assert response.status_code == 202
+    return str(response.json()["workflow_id"])
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/workflow/start"),
+        ("GET", f"/workflow/{uuid4()}/status"),
+        ("POST", f"/workflow/{uuid4()}/approve"),
+        ("GET", f"/workflow/{uuid4()}/budget"),
+    ],
 )
-from src.api.workflows import (
-    _WORKFLOWS,
-    _check_permission_dependency,
-    _WorkflowRecord,
-    approve_workflow,
-    get_current_user,
-    get_workflow_budget,
-    get_workflow_status,
-    start_workflow,
-)
-
-
-class TestGetCurrentUser:
-    """Tests for JWT token extraction and validation."""
-
-    @pytest.mark.asyncio
-    async def test_get_current_user_valid_token(self):
-        """Test extracting user from valid JWT token."""
-        valid_payload = {"sub": "user123", "roles": ["admin"]}
-
-        with patch("src.api.workflows.jwt_service.verify_token") as mock_verify:
-            mock_verify.return_value = valid_payload
-            result = await get_current_user("valid_token")
-
-            assert result == valid_payload
-            mock_verify.assert_called_once_with("valid_token")
-
-    @pytest.mark.asyncio
-    async def test_get_current_user_expired_token(self):
-        """Test handling of expired JWT token."""
-        with patch("src.api.workflows.jwt_service.verify_token") as mock_verify:
-            mock_verify.side_effect = ExpiredSignatureError("Token expired")
-
-            with pytest.raises(HTTPException) as exc_info:
-                await get_current_user("expired_token")
-
-            assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
-            assert exc_info.value.detail == "Token expired"
-
-    @pytest.mark.asyncio
-    async def test_get_current_user_invalid_token(self):
-        """Test handling of invalid JWT token."""
-        with patch("src.api.workflows.jwt_service.verify_token") as mock_verify:
-            mock_verify.side_effect = InvalidTokenError("Invalid token")
-
-            with pytest.raises(HTTPException) as exc_info:
-                await get_current_user("invalid_token")
-
-            assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
-            assert exc_info.value.detail == "Invalid token"
-
-
-class TestCheckPermissionDependency:
-    """Tests for permission checking."""
-
-    @pytest.mark.asyncio
-    async def test_check_permission_granted(self):
-        """Test permission check when user has required permission."""
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with patch("src.api.workflows.check_permission") as mock_check:
-            mock_check.return_value = True
-            result = await _check_permission_dependency("workflow:start", user)
-
-            assert result == user
-            mock_check.assert_called_once_with(["admin"], "workflow:start")
-
-    @pytest.mark.asyncio
-    async def test_check_permission_denied(self):
-        """Test permission check when user lacks required permission."""
-        user = {"sub": "user123", "roles": ["viewer"]}
-
-        with patch("src.api.workflows.check_permission") as mock_check:
-            mock_check.return_value = False
-
-            with pytest.raises(HTTPException) as exc_info:
-                await _check_permission_dependency("workflow:start", user)
-
-            assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
-            assert "Missing permission" in exc_info.value.detail
-
-    @pytest.mark.asyncio
-    async def test_check_permission_no_roles(self):
-        """Test permission check when user has no roles."""
-        user = {"sub": "user123"}
-
-        with patch("src.api.workflows.check_permission") as mock_check:
-            mock_check.return_value = False
-
-            with pytest.raises(HTTPException) as exc_info:
-                await _check_permission_dependency("workflow:start", user)
-
-            assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
-
-
-class TestStartWorkflow:
-    """Tests for workflow start endpoint."""
-
-    @pytest.mark.asyncio
-    async def test_start_workflow_success(self):
-        """Test successful workflow start."""
-        _WORKFLOWS.clear()
-
-        request = WorkflowStartRequest(
-            user_request="Create a new feature for the system", priority=5
-        )
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-        ):
-            response = await start_workflow(request, user)
-
-        assert response.status == WorkflowStatus.PENDING
-        assert response.current_phase == "initialization"
-        assert response.current_agent == "orchestration_controller"
-        assert response.current_tier == AgentTier.TIER_0
-        assert response.progress == 0.0
-        assert response.budget_used_tokens == 0
-        assert response.budget_used_cost == 0.0
-        assert response.workflow_id in _WORKFLOWS
-
-    @pytest.mark.asyncio
-    async def test_start_workflow_with_different_priority(self):
-        """Test workflow start with different priority levels."""
-        _WORKFLOWS.clear()
-
-        for priority in [1, 5, 10]:
-            request = WorkflowStartRequest(
-                user_request="Create a new feature for the system", priority=priority
-            )
-            user = {"sub": "user123", "roles": ["admin"]}
-
-            with (
-                patch("src.api.workflows.bind_workflow_context"),
-                patch("src.api.workflows.bind_agent_context"),
-            ):
-                response = await start_workflow(request, user)
-
-            assert response.status == WorkflowStatus.PENDING
-
-    @pytest.mark.asyncio
-    async def test_start_workflow_unexpected_error(self):
-        """Test workflow start with unexpected error."""
-        request = WorkflowStartRequest(
-            user_request="Create a new feature for the system", priority=5
-        )
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-            patch("src.api.workflows.datetime") as mock_datetime,
-        ):
-            mock_datetime.now.side_effect = RuntimeError("Unexpected error")
-
-            with pytest.raises(HTTPException) as exc_info:
-                await start_workflow(request, user)
-
-            assert exc_info.value.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
-
-
-class TestGetWorkflowStatus:
-    """Tests for workflow status endpoint."""
-
-    @pytest.mark.asyncio
-    async def test_get_workflow_status_success(self):
-        """Test successful workflow status retrieval."""
-        _WORKFLOWS.clear()
-        workflow_id = uuid.uuid4()
-
-        # Create a mock workflow record
-        mock_status = MagicMock()
-        mock_status.status = WorkflowStatus.IN_PROGRESS
-        mock_status.progress = 50.0
-
-        _WORKFLOWS[workflow_id] = _WorkflowRecord(status=mock_status)
-
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-        ):
-            response = await get_workflow_status(workflow_id, user)
-
-        assert response == mock_status
-
-    @pytest.mark.asyncio
-    async def test_get_workflow_status_not_found(self):
-        """Test workflow status retrieval for non-existent workflow."""
-        _WORKFLOWS.clear()
-        workflow_id = uuid.uuid4()
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-            pytest.raises(HTTPException) as exc_info,
-        ):
-            await get_workflow_status(workflow_id, user)
-
-        assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
-        assert exc_info.value.detail == "Workflow not found"
-
-
-class TestApproveWorkflow:
-    """Tests for workflow approval endpoint."""
-
-    @pytest.mark.asyncio
-    async def test_approve_workflow_success(self):
-        """Test successful workflow approval."""
-        _WORKFLOWS.clear()
-        workflow_id = uuid.uuid4()
-
-        # Create a mock workflow record
-        mock_status = MagicMock()
-        mock_status.status = WorkflowStatus.PENDING
-        mock_status.model_copy = MagicMock(
-            return_value=MagicMock(
-                status=WorkflowStatus.IN_PROGRESS,
-                current_phase="development",
-                updated_at=datetime.now(tz=UTC),
-                completed_at=None,
-            )
-        )
-
-        _WORKFLOWS[workflow_id] = _WorkflowRecord(status=mock_status)
-
-        request = ApprovalRequest(decision="approve", reason=None)
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-        ):
-            response = await approve_workflow(workflow_id, request, user)
-
-        assert response.workflow_id == workflow_id
-        assert response.decision == "approve"
-
-    @pytest.mark.asyncio
-    async def test_reject_workflow_without_reason(self):
-        """Test workflow rejection without reason."""
-        workflow_id = uuid.uuid4()
-        request = ApprovalRequest(decision="reject", reason=None)
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-            pytest.raises(HTTPException) as exc_info,
-        ):
-            await approve_workflow(workflow_id, request, user)
-
-        assert exc_info.value.status_code == status.HTTP_400_BAD_REQUEST
-        assert "Reason is required" in exc_info.value.detail
-
-    @pytest.mark.asyncio
-    async def test_reject_workflow_with_reason(self):
-        """Test successful workflow rejection with reason."""
-        _WORKFLOWS.clear()
-        workflow_id = uuid.uuid4()
-
-        # Create a mock workflow record
-        mock_status = MagicMock()
-        mock_status.status = WorkflowStatus.PENDING
-        mock_status.model_copy = MagicMock(
-            return_value=MagicMock(
-                status=WorkflowStatus.REJECTED,
-                current_phase="failed",
-                updated_at=datetime.now(tz=UTC),
-                completed_at=datetime.now(tz=UTC),
-            )
-        )
-
-        _WORKFLOWS[workflow_id] = _WorkflowRecord(status=mock_status)
-
-        request = ApprovalRequest(decision="reject", reason="Invalid requirements")
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-        ):
-            response = await approve_workflow(workflow_id, request, user)
-
-        assert response.workflow_id == workflow_id
-        assert response.decision == "reject"
-        assert response.reason == "Invalid requirements"
-
-    @pytest.mark.asyncio
-    async def test_approve_workflow_not_found(self):
-        """Test approval of non-existent workflow."""
-        _WORKFLOWS.clear()
-        workflow_id = uuid.uuid4()
-        request = ApprovalRequest(decision="approve", reason=None)
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-            pytest.raises(HTTPException) as exc_info,
-        ):
-            await approve_workflow(workflow_id, request, user)
-
-        assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
-
-
-class TestGetWorkflowBudget:
-    """Tests for workflow budget endpoint."""
-
-    @pytest.mark.asyncio
-    async def test_get_workflow_budget_success(self):
-        """Test successful budget retrieval."""
-        _WORKFLOWS.clear()
-        workflow_id = uuid.uuid4()
-
-        # Create a mock workflow record
-        mock_status = MagicMock()
-        mock_status.budget_used_tokens = 1000
-        mock_status.budget_used_cost = 10.0
-        mock_status.budget_remaining_tokens = 9000
-        mock_status.budget_remaining_cost = 90.0
-
-        _WORKFLOWS[workflow_id] = _WorkflowRecord(status=mock_status)
-
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-        ):
-            response = await get_workflow_budget(workflow_id, user)
-
-        assert response.workflow_id == workflow_id
-        assert response.used_tokens == 1000
-        assert response.used_cost_usd == 10.0
-        assert response.remaining_tokens == 9000
-        assert response.remaining_cost_usd == 90.0
-
-    @pytest.mark.asyncio
-    async def test_get_workflow_budget_not_found(self):
-        """Test budget retrieval for non-existent workflow."""
-        _WORKFLOWS.clear()
-        workflow_id = uuid.uuid4()
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-            pytest.raises(HTTPException) as exc_info,
-        ):
-            await get_workflow_budget(workflow_id, user)
-
-        assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
-
-
-class TestWorkflowIntegration:
-    """Integration tests for workflow endpoints."""
-
-    @pytest.mark.asyncio
-    async def test_workflow_lifecycle(self):
-        """Test complete workflow lifecycle."""
-        _WORKFLOWS.clear()
-
-        # Start workflow
-        start_request = WorkflowStartRequest(
-            user_request="Create a new feature for the system", priority=5
-        )
-        user = {"sub": "user123", "roles": ["admin"]}
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-        ):
-            start_response = await start_workflow(start_request, user)
-
-        workflow_id = start_response.workflow_id
-
-        # Get status
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-        ):
-            status_response = await get_workflow_status(workflow_id, user)
-
-        assert status_response.status == WorkflowStatus.PENDING
-
-        # Approve workflow
-        approve_request = ApprovalRequest(decision="approve", reason=None)
-
-        with (
-            patch("src.api.workflows.bind_workflow_context"),
-            patch("src.api.workflows.bind_agent_context"),
-        ):
-            approve_response = await approve_workflow(
-                workflow_id, approve_request, user
-            )
-
-        assert approve_response.decision == "approve"
-
-    @pytest.mark.asyncio
-    async def test_multiple_workflows(self):
-        """Test handling multiple workflows."""
-        _WORKFLOWS.clear()
-
-        user = {"sub": "user123", "roles": ["admin"]}
-        workflow_ids = []
-
-        # Create multiple workflows
-        for i in range(3):
-            request = WorkflowStartRequest(
-                user_request=f"Create feature number {i} for the system", priority=5
-            )
-
-            with (
-                patch("src.api.workflows.bind_workflow_context"),
-                patch("src.api.workflows.bind_agent_context"),
-            ):
-                response = await start_workflow(request, user)
-
-            workflow_ids.append(response.workflow_id)
-
-        # Verify all workflows exist
-        assert len(_WORKFLOWS) == 3
-        for wid in workflow_ids:
-            assert wid in _WORKFLOWS
+@pytest.mark.parametrize("token", ["", "Bearer not-a-token", "refresh"])
+def test_every_route_needs_a_valid_access_token(
+    client: TestClient, method: str, path: str, token: str
+) -> None:
+    if token == "refresh":
+        token = f"Bearer {jwt_service.create_refresh_token('user-1')}"
+    headers = {"Authorization": token} if token else {}
+
+    response = client.request(method, path, headers=headers, json=REQUEST)
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_viewer_can_read_but_not_start_or_approve(client: TestClient) -> None:
+    workflow_id = start(client)
+    viewer = auth(Role.VIEWER)
+
+    status = client.get(f"/workflow/{workflow_id}/status", headers=viewer)
+    started = client.post("/workflow/start", json=REQUEST, headers=viewer)
+    approved = client.post(
+        f"/workflow/{workflow_id}/approve",
+        json={"decision": "approve"},
+        headers=viewer,
+    )
+
+    assert (status.status_code, started.status_code, approved.status_code) == (
+        200,
+        403,
+        403,
+    )
+
+
+def test_workflow_runs_pauses_and_completes_after_approval(client: TestClient) -> None:
+    workflow_id = start(client)
+    wait_for(client, workflow_id, "approval_needed")
+
+    response = client.post(
+        f"/workflow/{workflow_id}/approve",
+        json={"decision": "approve"},
+        headers=auth(DEVELOPER),
+    )
+
+    assert response.status_code == 200
+    assert wait_for(client, workflow_id, "completed")["progress"] == 100
+
+    budget = client.get(
+        f"/workflow/{workflow_id}/budget", headers=auth(DEVELOPER)
+    ).json()
+    assert budget["used_tokens"] == 140
+    assert budget["used_tokens"] + budget["remaining_tokens"] == budget["total_tokens"]
+
+
+def test_rejection_needs_a_reason_and_is_final(client: TestClient) -> None:
+    workflow_id = start(client)
+    wait_for(client, workflow_id, "approval_needed")
+    url = f"/workflow/{workflow_id}/approve"
+    headers = auth(DEVELOPER)
+
+    no_reason = client.post(url, json={"decision": "reject"}, headers=headers)
+    rejected = client.post(
+        url, json={"decision": "reject", "reason": "Wrong scope"}, headers=headers
+    )
+    repeated = client.post(url, json={"decision": "approve"}, headers=headers)
+
+    assert no_reason.status_code == 400
+    assert rejected.json()["status"] == "rejected"
+    assert repeated.status_code == 409
+
+
+def test_unknown_workflow_is_404(client: TestClient) -> None:
+    headers = auth(DEVELOPER)
+    for suffix in ("status", "budget"):
+        path = f"/workflow/{uuid4()}/{suffix}"
+        assert client.get(path, headers=headers).status_code == 404
+
+
+def test_invalid_input_is_422(client: TestClient) -> None:
+    headers = auth(DEVELOPER)
+    empty = client.post("/workflow/start", json={"user_request": ""}, headers=headers)
+    bad_id = client.get("/workflow/not-a-uuid/status", headers=headers)
+    assert (empty.status_code, bad_id.status_code) == (422, 422)
