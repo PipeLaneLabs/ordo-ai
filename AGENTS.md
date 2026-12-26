@@ -36,6 +36,14 @@ poetry run mypy                                    # Strict types
 5. **Test through the real seam.** HTTP tests use real tokens; graph tests compile the real graph.
 6. Commit, push or publish only when the owner asks. Do not commit generated reports.
 
+## Owner's decisions
+
+- **Goal:** a showcase project. Prefer a working path that people can see, and honest documents, over more features.
+- **Branches:** pull requests go to `dev` and are squash-merged. Nothing goes to `main` until the [current epic](docs/plan/roadmap.md#current-epic-from-request-to-pull-request) is finished and the owner asks, because `main` publishes a full release.
+- **Merging, deleting and bypassing a rule** each need the owner's yes, every time.
+- **Do not trust green tests alone.** On 2026-12-25 all 772 tests passed while every `/workflow` route returned 500 and the graph could not compile, because mocks replaced the broken parts. Run the real route, graph, demo or page.
+- **This repository is public.** Keep keys, personal details and local paths out of it.
+
 ## Standards
 
 - [Engineering](docs/standards/engineering-standards.md)
