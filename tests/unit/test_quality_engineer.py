@@ -270,6 +270,33 @@ async def test_run_pytest_reports_the_real_outcome(
 
 
 @pytest.mark.asyncio
+async def test_run_pytest_ignores_an_installed_src_package(quality_engineer, tmp_path):
+    """`poetry install` makes this project's own ``src`` importable by the tools.
+
+    Python prefers it to a generated ``src`` without ``__init__.py``.
+    """
+    installed = tmp_path / "installed"
+    (installed / "src").mkdir(parents=True)
+    (installed / "src" / "__init__.py").touch()
+    root = tmp_path / "workspace"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "calc.py").write_text("def two():\n    return 2\n")
+    (root / "tests").mkdir()
+    (root / "tests" / "test_calc.py").write_text(
+        "from src.calc import two\n\ndef test_two():\n    assert two() == 2\n"
+    )
+    (root / "pyproject.toml").write_text(
+        f"[tool.pytest.ini_options]\npythonpath = ['.', '{installed.as_posix()}']\n"
+    )
+    quality_engineer.workspace = Workspace.create(root)
+
+    result = await quality_engineer._run_pytest()
+
+    assert result["return_code"] == 0, result["stdout"]
+    assert quality_engineer._extract_coverage(result) == 100.0
+
+
+@pytest.mark.asyncio
 async def test_build_prompt_includes_requirements(quality_engineer):
     """Test prompt includes REQUIREMENTS.md content."""
     state = {"current_phase": "development"}

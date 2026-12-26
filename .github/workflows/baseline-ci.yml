@@ -72,7 +72,8 @@ jobs:
           cache: 'poetry'
 
       - name: Install dependencies
-        run: poetry install --no-root --with dev
+        # The project itself too, as in the README: it must not hide generated code
+        run: poetry install --with dev
 
       # The minimum coverage is in pyproject.toml
       - name: Unit tests with coverage

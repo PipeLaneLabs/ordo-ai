@@ -371,6 +371,10 @@ Begin test generation now.
             Dictionary with return_code, stdout, stderr
         """
         self._last_pytest_run_at = time.monotonic()
+        # Without this file, an installed package named "src", such as this project
+        # after `poetry install`, is imported instead of the generated code.
+        if (self.workspace.root / "src").is_dir():
+            self.workspace.resolve("src/__init__.py").touch()
         return await self.workspace.run(
             [
                 *(sys.executable, "-m", "pytest", "tests/", "-v"),
