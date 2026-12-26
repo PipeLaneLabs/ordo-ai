@@ -7,7 +7,8 @@ import pytest
 from dotenv import dotenv_values
 
 from scripts import validate_env
-from src.config import Settings
+from scripts.create_env import create_env
+from src.config import Settings, is_example_secret
 
 ROOT = Path(__file__).parents[2]
 SECRETS = {
@@ -94,3 +95,23 @@ def test_compose_reads_the_same_file_and_keeps_its_own_hosts() -> None:
         assert "POSTGRES_HOST: postgres\n" in service
         assert "REDIS_HOST: redis\n" in service
         assert "MINIO_ENDPOINT: minio:9000\n" in service
+
+
+def test_created_env_has_its_own_secrets_and_is_never_replaced(tmp_path: Path) -> None:
+    (tmp_path / ".env.example").write_text((ROOT / ".env.example").read_text("utf-8"))
+
+    assert create_env(tmp_path)
+    created = (tmp_path / ".env").read_text("utf-8")
+    assert not create_env(tmp_path)
+
+    assert (tmp_path / ".env").read_text("utf-8") == created
+    values, example = dotenv_values(tmp_path / ".env"), dotenv_values(
+        ROOT / ".env.example"
+    )
+    assert {name for name in values if values[name] != example[name]} == {
+        "JWT_SECRET_KEY",
+        "CHAINLIT_AUTH_SECRET",
+        "CHAINLIT_PASSWORD",
+    }
+    for name in ("JWT_SECRET_KEY", "CHAINLIT_AUTH_SECRET", "CHAINLIT_PASSWORD"):
+        assert not is_example_secret(values[name] or "")

@@ -60,10 +60,20 @@ flowchart LR
 | The order of stages is data | Adding a stage is one entry in [`PIPELINE`](src/orchestration/nodes.py), not new routing code |
 | Provider fallback | If OpenRouter fails after its retries, Google Gemini takes over, if you set its key |
 
+## Run it in the browser
+
+[Create a codespace](https://codespaces.new/PipeLaneLabs/ordo-ai?ref=develop) to run the chat interface on GitHub, with nothing installed on your computer. It works from a phone too.
+
+1. GitHub asks for `OPENROUTER_API_KEY` and `CHAINLIT_PASSWORD`. They are saved as your own [Codespaces secrets](https://github.com/settings/codespaces), which nobody else can use.
+2. When the terminal says that the app is available, open port 8080 from the **Ports** tab. Keep that port private.
+3. Sign in as `admin` with your password. If you did not set one, it is in the `.env` file of the codespace.
+
+Codespaces uses the free hours of your own GitHub account, so stop the codespace when you finish. The model provider charges for real runs.
+
 ## Run it with a real model
 
 ```bash
-cp .env.example .env          # Then fill in your OpenRouter key, password and secrets
+poetry run python scripts/create_env.py   # Then put your OpenRouter key in .env
 poetry run uvicorn src.main:app --port 8000
 poetry run chainlit run src/chainlit_app/app.py --port 8080
 ```
