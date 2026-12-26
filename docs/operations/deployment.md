@@ -49,6 +49,7 @@ Compose reads `.env`, the same file as local runs. Create it from `.env.example`
 | Security Gate | Pull requests | Dependency review, secret scan |
 | CodeQL | Pull requests, `dev`, `main`, every Monday | Looks for security and quality problems in the code |
 | Benchmarks | Every night, pull requests to `main` | Compares speed with earlier results |
+| Demo Page | Push to `dev` that changes `src` or `docs/demo` | Records an offline demo run and publishes it on [GitHub Pages](https://pipelanelabs.github.io/ordo-ai/) |
 | Weekly Security Audit | Every Monday | `pip-audit`, a scan of the API image, dependency list, secrets in the whole history |
 | Semantic Release | Push to `dev`, `main` | Tags a version and creates a GitHub release |
 | Publish to GHCR | A published release | Pushes the API image |
