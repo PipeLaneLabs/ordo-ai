@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ordo AI: a recorded run</title>
+<meta name="description" content="Watch 14 AI agents plan, write, check and document a small Python function, and see Ruff reject code that the model approved.">
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f3f6f9; --panel: #ffffff; --ink: #16232f; --soft: #52636f; --line: #d3dde4;
+  --pass: #0b7a6b; --reject: #c22f3d; --person: #6a4bc4; --reject-bg: #fbe9eb; --pass-bg: #e2f3f0;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #10181f; --panel: #18232c; --ink: #e4ecf1; --soft: #9db0bc; --line: #2d3d49;
+    --pass: #4fc3b0; --reject: #ff8b94; --person: #b49cff; --reject-bg: #3d1f25; --pass-bg: #15362f;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.55 system-ui, "Segoe UI", sans-serif; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 2.5rem 1.25rem 3rem; }
+h1 { font-size: clamp(1.7rem, 4.5vw, 2.6rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 .75rem; max-width: 22ch; text-wrap: balance; }
+h2 { font-size: 1.2rem; margin: 0; }
+p { margin: 0 0 .75rem; max-width: 68ch; }
+a { color: inherit; text-underline-offset: 3px; }
+.soft { color: var(--soft); }
+.notice { border-left: 3px solid var(--person); padding-left: .9rem; }
+
+.rail { display: grid; grid-template-columns: 3fr 4fr 3fr 2fr 2fr; gap: .75rem; list-style: none; margin: 1.75rem 0 1.25rem; padding: 0; }
+.rail b { display: block; font-size: .85rem; margin-top: .45rem; }
+.bars { display: flex; gap: 4px; }
+.bars i { flex: 1; height: 12px; border-radius: 3px; background: var(--line); }
+.bars .passed { background: var(--pass); }
+.bars .rejected { background: var(--reject); }
+.bars .now { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.25rem; }
+button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .9rem; min-height: 44px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--soft); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, pre:focus-visible, a:focus-visible { outline: 3px solid var(--person); outline-offset: 2px; }
+#play { background: var(--ink); color: var(--page); border-color: var(--ink); min-width: 7rem; }
+
+.stage { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+#steps { list-style: none; margin: 0; padding: 0; }
+#steps button { width: 100%; text-align: left; border: 0; border-left: 3px solid transparent; border-radius: 0; background: none; display: flex; gap: .6rem; padding: .4rem .75rem; min-height: 40px; }
+#steps button[aria-current] { background: var(--panel); border-left-color: var(--ink); font-weight: 600; }
+#steps .ahead { color: var(--soft); }
+.mark { width: 1.2em; flex: none; text-align: center; font-weight: 700; }
+.passed .mark { color: var(--pass); } .rejected .mark, .returned .mark { color: var(--reject); } .approval .mark { color: var(--person); }
+#detail { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem; min-height: 30rem; }
+#verdict { font-weight: 600; margin: .15rem 0 .75rem; }
+#verdict.passed { color: var(--pass); } #verdict.rejected, #verdict.returned { color: var(--reject); } #verdict.approval { color: var(--person); }
+.file { margin: 1.1rem 0 .35rem; font-size: .9rem; font-weight: 600; }
+.file code { font-weight: 400; }
+code, pre { font-family: var(--mono); font-size: .84rem; font-variant-ligatures: none; }
+pre { margin: 0; padding: .8rem; overflow: auto; max-height: 24rem; background: var(--page); border-radius: 6px; line-height: 1.5; }
+pre span { display: block; min-height: 1.5em; }
+.del { background: var(--reject-bg); color: var(--reject); }
+.add { background: var(--pass-bg); color: var(--pass); }
+#result { margin-top: 1.5rem; border-top: 1px solid var(--line); padding-top: 1.25rem; }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 1.25rem; }
+@media (max-width: 800px) {
+  .wrap { padding-top: 1.5rem; }
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  #detail { order: -1; min-height: 0; }
+  .rail { gap: .5rem; } .rail b { font-size: .72rem; }
+  .controls button { flex: 1 1 auto; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>The model approved this code. Ruff did not.</h1>
+    <p>Ordo AI passes a request through 14 AI agents that plan, write, check and document code. Real tools decide what passes, and a person approves the last steps.</p>
+    <p class="notice"><strong>This is a recording.</strong> <span id="about">The model's replies are scripted, including the mistake. The pipeline, Black, Ruff, mypy and pytest really ran.</span></p>
+  </header>
+
+  <main id="app" hidden>
+    <p>Request: <strong id="request"></strong></p>
+    <ol class="rail" id="rail" aria-hidden="true"></ol>
+    <div class="controls">
+      <button id="play" type="button">Play</button>
+      <button id="back" type="button">Previous</button>
+      <button id="next" type="button">Next</button>
+      <button id="jump" type="button">Go to the rejection</button>
+    </div>
+    <div class="stage">
+      <ol id="steps" aria-label="Steps of the run"></ol>
+      <section id="detail" aria-labelledby="name">
+        <h2 id="name"></h2>
+        <p id="verdict"></p>
+        <p id="what"></p>
+        <div id="output"></div>
+        <div id="result" hidden></div>
+      </section>
+    </div>
+  </main>
+  <p id="problem" role="status">Loading the recording…</p>
+  <noscript><p>The replay needs JavaScript. The <a href="https://github.com/PipeLaneLabs/ordo-ai">README</a> shows the same run as text.</p></noscript>
+
+  <footer>
+    <p><a href="https://github.com/PipeLaneLabs/ordo-ai">Read the code on GitHub</a>, or run the same demo yourself without an API key: <code>poetry run python -m src.demo</code></p>
+    <p class="soft">The project is an alpha. The <a href="https://github.com/PipeLaneLabs/ordo-ai/blob/dev/docs/plan/roadmap.md">roadmap</a> lists its known gaps.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+// Stage name in src/orchestration/nodes.py -> label and what the stage does.
+const STAGES = {
+  tier_1_requirements: ["Requirements", "Turns the request into numbered requirements."],
+  tier_1_validator: ["Requirements check", "Looks for gaps in the requirements before anything is designed."],
+  tier_1_architect: ["Architecture", "Decides the structure of the solution."],
+  tier_2_planner: ["Task plan", "Splits the design into tasks."],
+  tier_2_dependencies: ["Dependencies", "Chooses packages and checks their licences."],
+  tier_2_infrastructure: ["Infrastructure", "Describes what the code needs to run on."],
+  tier_2_observability: ["Observability", "Plans logs and metrics."],
+  tier_3_engineer: ["Software engineer", "Writes the code."],
+  tier_3_static_analysis: ["Static analysis", "Runs Black, Ruff and mypy on the code. A failed tool overrules the model's opinion."],
+  tier_3_quality: ["Tests", "Writes tests, then runs pytest and measures coverage."],
+  tier_4_security: ["Security review", "Reviews the code for security problems."],
+  tier_4_product: ["Product check", "Compares the result with the requirements."],
+  tier_5_docs: ["Documentation", "Writes the documentation."],
+  tier_5_deployment: ["Deployment files", "Writes the deployment instructions."],
+};
+const TIERS = ["Define", "Plan", "Build", "Validate", "Deliver"];
+const MARK = { passed: "✓", rejected: "✕", returned: "↩", approval: "‖" };
+const $ = (id) => document.getElementById(id);
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const names = Object.keys(STAGES);
+let run, at = 0, timer = null;
+
+function title(step) {
+  if (step.status === "returned") return "Sent back to be fixed";
+  if (step.status === "approval") return "A person approves";
+  return (STAGES[step.stage] || [step.stage])[0];
+}
+
+function lines(text) { return text.replace(/\r/g, "").replace(/\n+$/, "").split("\n"); }
+
+// Line difference by longest common subsequence. The files are small.
+function difference(before, after) {
+  const a = lines(before), b = lines(after);
+  const n = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      n[i][j] = a[i] === b[j] ? n[i + 1][j + 1] + 1 : Math.max(n[i + 1][j], n[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { out.push(["", "  " + a[i]]); i++; j++; }
+    else if (j >= b.length || (i < a.length && n[i + 1][j] >= n[i][j + 1])) out.push(["del", "- " + a[i++]]);
+    else out.push(["add", "+ " + b[j++]]);
+  }
+  return out;
+}
+
+function block(label, path, rows) {
+  const heading = el("p", "file", label + " ");
+  if (path) heading.append(el("code", "", path));
+  const pre = el("pre");
+  pre.tabIndex = 0;
+  pre.setAttribute("aria-label", label + " " + path);
+  rows.forEach(([kind, text]) => pre.append(el("span", kind, text)));
+  $("output").append(heading, pre);
+}
+
+function earlier(path) {
+  for (let i = at - 1; i >= 0; i--) if (path in run.steps[i].files) return run.steps[i].files[path];
+}
+
+function drawRail() {
+  const state = {};
+  run.steps.slice(0, at + 1).forEach((step) => {
+    if (step.status === "passed" || step.status === "rejected") state[step.stage] = step.status;
+    if (step.status === "returned") {
+      const target = names.indexOf(step.message.replace("sent back to ", ""));
+      if (target >= 0) names.slice(target).forEach((name) => delete state[name]);
+    }
+  });
+  document.querySelectorAll(".bars i").forEach((bar) => {
+    bar.className = state[bar.dataset.stage] || "";
+    bar.classList.toggle("now", bar.dataset.stage === run.steps[at].stage);
+  });
+}
+
+function show(index) {
+  at = Math.max(0, Math.min(index, run.steps.length - 1));
+  const step = run.steps[at], last = at === run.steps.length - 1;
+  document.querySelectorAll("#steps button").forEach((button, i) => {
+    button.classList.toggle("ahead", i > at);
+    if (i === at) button.setAttribute("aria-current", "step"); else button.removeAttribute("aria-current");
+  });
+  drawRail();
+  $("name").textContent = title(step);
+  $("verdict").className = step.status;
+  $("verdict").textContent = { passed: "Passed", rejected: "Rejected", returned: "Rework", approval: "Paused for approval" }[step.status];
+  $("what").textContent =
+    step.status === "returned" ? "The deviation handler finds the cause and returns the work to the agent that must fix it. A third rejection would go to a person." :
+    step.status === "approval" ? "The pipeline stops here until a person approves. In this recording, the demo approved automatically." :
+    (STAGES[step.stage] || ["", ""])[1];
+  $("output").replaceChildren();
+  if (step.status === "rejected") block("What the tool reported", "", lines(step.message).map((t) => ["", t]));
+  Object.entries(step.files).forEach(([path, text]) => {
+    if (!text.trim()) return;
+    const old = earlier(path);
+    if (old) block("Changed", path, difference(old, text));
+    else block("Wrote", path, lines(text).map((t) => ["", t]));
+  });
+  $("result").hidden = !last;
+  $("back").disabled = at === 0;
+  $("next").disabled = last;
+  if (last) stop();
+}
+
+function stop() { clearInterval(timer); timer = null; $("play").textContent = at === run.steps.length - 1 ? "Play again" : "Play"; }
+function play() {
+  if (at === run.steps.length - 1) show(0);
+  $("play").textContent = "Pause";
+  timer = setInterval(() => show(at + 1), 2200);
+}
+function go(index) { stop(); show(index); stop(); }
+
+function start(data) {
+  run = data;
+  $("request").textContent = run.request;
+  $("about").append(` GitHub recorded it on ${new Date(run.recorded_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`);
+  TIERS.forEach((tier, i) => {
+    const item = el("li"), bars = el("div", "bars");
+    names.filter((name) => name.startsWith(`tier_${i + 1}_`)).forEach((name) => { const bar = el("i"); bar.dataset.stage = name; bars.append(bar); });
+    item.append(bars, el("b", "", tier));
+    $("rail").append(item);
+  });
+  run.steps.forEach((step, i) => {
+    const item = el("li"), button = el("button", step.status);
+    button.type = "button";
+    const mark = el("span", "mark", MARK[step.status]);
+    mark.setAttribute("aria-hidden", "true");
+    button.append(mark, el("span", "", title(step)));
+    if (step.status === "rejected") button.append(el("span", "soft", "rejected"));
+    button.onclick = () => go(i);
+    item.append(button);
+    $("steps").append(item);
+  });
+  $("result").textContent = `Run ${run.outcome}: ${run.coverage_percent}% test coverage, ${run.rejections} rejection, about ${run.estimated_tokens.toLocaleString("en")} tokens (estimated).`;
+  $("play").onclick = () => (timer ? stop() : play());
+  $("back").onclick = () => go(at - 1);
+  $("next").onclick = () => go(at + 1);
+  const rejection = run.steps.findIndex((step) => step.status === "rejected");
+  $("jump").hidden = rejection < 0;
+  $("jump").onclick = () => go(rejection);
+  $("problem").hidden = true;
+  $("app").hidden = false;
+  show(0);
+}
+
+fetch("run.json")
+  .then((response) => { if (!response.ok) throw new Error(response.status); return response.json(); })
+  .then(start)
+  .catch(() => { $("app").hidden = true; $("problem").hidden = false; $("problem").textContent = "The recording could not be loaded. Reload the page, or see the same run as text in the README on GitHub."; });
+</script>
+</body>
+</html>
