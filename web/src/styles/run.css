@@ -173,7 +173,8 @@
   line-height: 1.1;
 }
 .done ul {
-  flex: 1;
+  /* Too little room beside the title: a line of its own */
+  flex: 1 1 min(100%, 420px);
   display: flex;
   flex-wrap: wrap;
   gap: 4px 24px;
