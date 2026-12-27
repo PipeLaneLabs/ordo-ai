@@ -7,6 +7,8 @@ Provides template method pattern for agent execution with:
 - File I/O helpers
 """
 
+import re
+import sys
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 from pathlib import Path
@@ -57,7 +59,21 @@ PROJECT_RULES = """
 # The model ran out of room before it finished.
 _CUT_OFF = "length"
 
+# Enough for a small project; a longer listing says what it leaves out.
+_MAX_LISTED_FILES = 50
+
+# One whole reply inside a Markdown fence. Greedy: a document may hold fences itself.
+_FENCED_REPLY = re.compile(r"^```[^\n]*\n(.*)\n```", re.DOTALL | re.MULTILINE)
+
 logger = structlog.get_logger()
+
+
+def unfence(reply: str) -> str:
+    """Return the document in a reply, without a fence around the whole of it."""
+    text = reply.strip()
+    # A reply that starts with its heading is the document; its fences are its own.
+    match = None if text.startswith("#") else _FENCED_REPLY.search(text)
+    return match[1].strip() if match else text
 
 
 class BaseAgent(ABC):
@@ -340,6 +356,34 @@ class BaseAgent(ABC):
         """
         # Rough estimate: $1 per 1M tokens average
         return (self.token_budget / 1_000_000) * 1.0
+
+    async def _format_python(self) -> None:
+        """Fix the layout and import order of the generated code without a model."""
+        for command in (
+            ["ruff", "check", "--select", "I", "--fix", "."],
+            ["black", "."],
+        ):
+            await self.workspace.run([sys.executable, "-m", *command])
+
+    async def _reread(self, files: dict[str, str]) -> dict[str, str]:
+        """Return the files as they are on disk now."""
+        return {
+            path: await self._read_if_exists(path) or text
+            for path, text in files.items()
+        }
+
+    async def _python_files(self, folder: str) -> str:
+        """Return the generated Python files under a folder as labelled code blocks."""
+        root = self.workspace.root
+        paths = sorted((root / folder).rglob("*.py"))
+        blocks = [
+            f"#### {name}\n```python\n{text}\n```"
+            for path in paths[:_MAX_LISTED_FILES]
+            if (text := await self._read_if_exists(name := str(path.relative_to(root))))
+        ]
+        if len(paths) > _MAX_LISTED_FILES:
+            blocks.append(f"{len(paths) - _MAX_LISTED_FILES} more files are not shown.")
+        return "\n\n".join(blocks) or "None"
 
     async def _read_if_exists(self, filename: str) -> str | None:
         """Read file content if it exists.

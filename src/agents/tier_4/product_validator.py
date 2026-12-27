@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.agents.tier_4.verdict import read_verdict
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
@@ -27,7 +27,6 @@ class ProductValidatorAgent(BaseAgent):
 
     Primary Output: ACCEPTANCE_REPORT.md
 
-    LLM Model: DeepSeek-R1 (reasoning for acceptance validation)
     Token Budget: 6,000 per invocation
     """
 
@@ -65,6 +64,8 @@ class ProductValidatorAgent(BaseAgent):
 
         test_files = self._collect_test_files()
         test_summary = self._summarize_test_files(test_files)
+        source = await self._python_files("src")
+        tests = await self._python_files("tests")
 
         # Read previous acceptance report if exists (for re-validation)
         previous_report = await self._read_if_exists("ACCEPTANCE_REPORT.md")
@@ -111,6 +112,12 @@ implementation meets the user's original intent and all acceptance criteria.
 
 ### Test Files Summary
 {test_summary}
+
+### Source Code
+{source}
+
+### Test Code
+{tests}
 
 ## Validation Checklist
 
@@ -279,7 +286,7 @@ Generate an ACCEPTANCE_REPORT.md with the following structure:
 
 ## Critical Rules
 
-1. **Be Objective:** Base decisions on evidence, not assumptions
+1. **Be Objective:** Base decisions on the code above, not on what the documents say
 2. **Trace to Requirements:** Every FR and AC must be traceable to code
 3. **User-Centric:** Always consider if this solves the user's problem
 4. **Be Specific:** Provide exact file/function references
@@ -321,17 +328,7 @@ Generate the complete ACCEPTANCE_REPORT.md now.
         Returns:
             Dictionary with report_path and validation_status
         """
-        content = response.content.strip()
-
-        # Extract markdown content (remove code fence if present)
-        if "```markdown" in content:
-            match = re.search(r"```markdown\n(.*?)\n```", content, re.DOTALL)
-            if match:
-                content = match.group(1)
-        elif "```" in content:
-            # Remove any code fences
-            content = re.sub(r"```[a-z]*\n", "", content)
-            content = content.replace("```", "")
+        content = unfence(response.content)
 
         # Write acceptance report
         await self._write_file("ACCEPTANCE_REPORT.md", content)
@@ -478,25 +475,5 @@ Generate the complete ACCEPTANCE_REPORT.md now.
         return "Unknown"
 
     def _get_temperature(self) -> float:
-        """Get LLM temperature for product validation.
-
-        Product Validator uses medium temperature (0.5) for:
-        - Balanced analysis of requirements vs implementation
-        - Consistent validation decisions
-        - Reasonable interpretation of user intent
-
-        Returns:
-            Temperature value: 0.5 (medium for balanced analysis)
-        """
-        return 0.5
-
-    def _estimate_cost(self) -> float:
-        """Estimate cost for Product Validator execution.
-
-        Uses DeepSeek-R1 (FREE via OpenRouter) with 6,000 token budget.
-        Actual cost: $0 (free model)
-
-        Returns:
-            Estimated cost in USD: 0.0
-        """
-        return 0.0
+        """Use a low temperature: the same work should get the same verdict."""
+        return 0.1

@@ -47,7 +47,7 @@ class QualityEngineerAgent(BaseAgent):
 
     Attributes:
         name: Agent name ("QualityEngineerAgent")
-        llm_client: LLM provider client (DeepSeek-V3.2 recommended)
+        llm_client: LLM provider client
         budget_guard: Budget tracking and enforcement
         settings: Application settings
         token_budget: 12,000 tokens
@@ -279,8 +279,8 @@ Begin test generation now.
         test_files: dict[str, str] = {}
 
         # 1. Save Test Files
-        pattern = r"```(?:(\w+):)?([^\n]+)\n(.*?)```"
-        matches = re.finditer(pattern, content, re.DOTALL)
+        pattern = r"^```(?:(\w+):)?([^\n]+)\n(.*?)^```\s*$"
+        matches = re.finditer(pattern, content, re.DOTALL | re.MULTILINE)
 
         for match in matches:
             filename = match.group(2).strip()
@@ -291,6 +291,8 @@ Begin test generation now.
                 await self._write_file(filename, code_content)
                 test_files[filename] = code_content
 
+        await self._format_python()
+        test_files = await self._reread(test_files)
         files_created = list(test_files)
 
         # 2. Run Pytest with Coverage

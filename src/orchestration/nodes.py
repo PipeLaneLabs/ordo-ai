@@ -105,7 +105,7 @@ PIPELINE: tuple[Stage, ...] = (
     Stage(
         "tier_4_security",
         "validation",
-        _status_gate("security_status", "Security validation"),
+        _status_gate("security_status", "Security validation", "security_findings"),
     ),
     Stage(
         "tier_4_product",

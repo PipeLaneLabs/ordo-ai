@@ -11,7 +11,7 @@ Validates requirements for:
 import re
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.exceptions import AgentRejectionError
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
@@ -23,7 +23,6 @@ _SAYS_NONE = re.compile(r"[*_]*(none|n/?a)\b(?! of)", re.IGNORECASE)
 class StrategyValidatorAgent(BaseAgent):
     """Tier 1 agent for requirements validation and feasibility assessment.
 
-    Uses DeepSeek-R1 for deep reasoning about requirement conflicts and risks.
     Generates VALIDATION_REPORT.md and blocks progression if critical issues found.
 
     Attributes:
@@ -281,13 +280,7 @@ or if the architect or engineer can settle it with an ordinary choice. List it u
             AgentRejectionError: If validation fails with blocking issues
         """
         # Extract content
-        content = response.content.strip()
-
-        # Remove markdown code blocks if present
-        if content.startswith("```markdown"):
-            content = content.split("```markdown")[1].split("```")[0].strip()
-        elif content.startswith("```"):
-            content = content.split("```")[1].split("```")[0].strip()
+        content = unfence(response.content)
 
         decision_match = re.search(
             r"\*\*Decision:\*\*\s*(APPROVED|REJECTED)",

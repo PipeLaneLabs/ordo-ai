@@ -11,7 +11,7 @@ Manages project dependencies with:
 import re
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
@@ -24,7 +24,6 @@ _GPL_DENIED = re.compile(
 class DependencyResolverAgent(BaseAgent):
     """Tier 2 agent for dependency resolution and security scanning.
 
-    Uses Gemini-2.5-Flash for fast dependency analysis.
     Generates DEPENDENCIES.md and requirements.txt.
 
     Attributes:
@@ -417,13 +416,7 @@ safety==3.3.0
             Parsed dependencies with validation
         """
         # Extract content
-        content = response.content.strip()
-
-        # Remove markdown code blocks if present
-        if content.startswith("```markdown"):
-            content = content.split("```markdown")[1].split("```")[0].strip()
-        elif content.startswith("```"):
-            content = content.split("```")[1].split("```")[0].strip()
+        content = unfence(response.content)
 
         # Validate that essential sections exist
         required_sections = [

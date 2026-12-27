@@ -10,6 +10,12 @@
 - A reply that the model did not finish is asked for once more, with more room, and then rejected. Before, half a report counted as a whole one.
 - The app formats generated code itself. Before, the engineer was told a line limit that Black does not accept, and a run could end over one long line.
 - Generated test files with the same name in different folders run together. Before, pytest refused to load them.
+- The product check and the documentation agent read the code. Before, they saw only file names, and approved or described things that the code did not do.
+- The security stage runs Bandit, which blocks on a finding of medium severity or higher whatever the model says.
+- Generated projects get only the services they need. Before, the prompts asked for this app's own stack, so a five-line function came with PostgreSQL, Redis, MinIO and Grafana.
+- Rejected work goes to an agent that can change it. Before, it could go back to the agent that only checks.
+- A document that holds a code block is saved whole when the model puts a fence around it. Before, it was cut at the first block.
+- Generated tests are formatted too, so the generated CI workflow does not fail on them.
 - The licence check no longer rejects a document that says "no GPL", or passes a GPL package because "none found" stands elsewhere.
 - Libraries get no logging, metrics or tracing, and the dependency document no longer claims a security scan that nobody ran.
 - Google works as the main provider, through `PRIMARY_LLM_PROVIDER=google`, and its cost counts towards the budget. Before, it used a model that Google no longer offers, and every call counted as free. Choose the model with `GOOGLE_MODEL`.

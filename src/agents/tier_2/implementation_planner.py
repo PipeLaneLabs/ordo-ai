@@ -10,7 +10,7 @@ Breaks down architecture into file-level tasks with:
 
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
@@ -18,7 +18,6 @@ from src.orchestration.state import WorkflowState
 class ImplementationPlannerAgent(BaseAgent):
     """Tier 2 agent for implementation planning and task breakdown.
 
-    Uses DeepSeek-R1 for task planning and dependency analysis.
     Generates TASKS.md with structured task breakdown.
 
     Attributes:
@@ -62,6 +61,9 @@ class ImplementationPlannerAgent(BaseAgent):
 ## Your Task
 As an Implementation Planner, break down this architecture into a detailed,
 executable implementation plan.
+
+Plan only the files that this product needs: one module and one test file for a single
+function. The examples below show the format, not the content.
 
 ### Planning Framework
 
@@ -172,11 +174,13 @@ version = "1.0.0"
 description = "Project description"
 
 [tool.black]
-line-length = 100
+line-length = 88
 target-version = ['py312']
 
 [tool.ruff]
-line-length = 100
+line-length = 88
+
+[tool.ruff.lint]
 select = ["E", "W", "F", "I", "C", "B", "UP"]
 
 [tool.mypy]
@@ -225,7 +229,7 @@ htmlcov/
 - Use `snake_case` for variables, functions, modules
 - Use `PascalCase` for class names
 - Use `UPPER_SNAKE_CASE` for constants
-- Maximum line length: 100 characters
+- Maximum line length: 88 characters
 - Maximum function length: 50 lines
 - Maximum cyclomatic complexity: 10
 
@@ -337,13 +341,7 @@ TASK-001 → TASK-002 → TASK-XXX → TASK-YYY
             Parsed tasks with validation
         """
         # Extract content
-        content = response.content.strip()
-
-        # Remove markdown code blocks if present
-        if content.startswith("```markdown"):
-            content = content.split("```markdown")[1].split("```")[0].strip()
-        elif content.startswith("```"):
-            content = content.split("```")[1].split("```")[0].strip()
+        content = unfence(response.content)
 
         # Validate that essential sections exist
         required_sections = [

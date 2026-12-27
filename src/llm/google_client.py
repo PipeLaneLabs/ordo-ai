@@ -38,6 +38,9 @@ class GoogleClient(BaseLLMClient):
         "gemini-3.6-flash": (1.50, 7.50),
         "gemini-3.8-flash": (1.50, 7.50),
     }
+    # Google asks to leave the temperature out for every later model.
+    # https://aistudio.google.com/docs/whats-new-gemini-3.6
+    WITH_TEMPERATURE: ClassVar[tuple[str, ...]] = ("gemini-2.", "gemini-3.1-", "gemma-")
     # For any other model, so that the budget limit never counts it as free.
     UNKNOWN_PRICE: ClassVar[tuple[float, float]] = (4.00, 20.00)
 
@@ -92,8 +95,9 @@ class GoogleClient(BaseLLMClient):
                 "model": model,
                 "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": max_tokens,
-                "temperature": temperature,
             }
+            if model.startswith(self.WITH_TEMPERATURE):
+                payload["temperature"] = temperature
             if stop:
                 payload["stop"] = stop
             try:

@@ -29,7 +29,6 @@ class CommitAgent(BaseAgent):
 
     Primary Output: Git commit with conventional commit message
 
-    LLM Model: Gemini-2.5-Flash (commit message generation)
     Token Budget: 2,000 per invocation
     Temperature: 0.2 (consistent commit messages)
     """

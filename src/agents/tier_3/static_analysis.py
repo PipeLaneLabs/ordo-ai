@@ -37,7 +37,7 @@ class StaticAnalysisAgent(BaseAgent):
 
     Attributes:
         name: Agent name ("StaticAnalysisAgent")
-        llm_client: LLM provider client (Gemini-2.5-Flash recommended)
+        llm_client: LLM provider client
         budget_guard: Budget tracking and enforcement
         settings: Application settings
         token_budget: 2,000 tokens
@@ -80,16 +80,9 @@ class StaticAnalysisAgent(BaseAgent):
 
         Later stages read the code from the state, so it gets the formatted files.
         """
-        for command in (
-            ["ruff", "check", "--select", "I", "--fix", "src/"],
-            ["black", "src/"],
-        ):
-            await self.workspace.run([sys.executable, "-m", *command])
+        await self._format_python()
         updated = state.copy()
-        updated["code_files"] = {
-            path: await self._read_if_exists(path) or code
-            for path, code in (state.get("code_files") or {}).items()
-        }
+        updated["code_files"] = await self._reread(state.get("code_files") or {})
         return updated
 
     async def _run_analysis_tools(self) -> dict[str, CommandResult]:

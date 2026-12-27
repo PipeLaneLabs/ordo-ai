@@ -10,7 +10,7 @@ Translates user requests into structured requirements with:
 
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
@@ -18,7 +18,6 @@ from src.orchestration.state import WorkflowState
 class RequirementsStrategyAgent(BaseAgent):
     """Tier 1 agent for requirements analysis and strategy definition.
 
-    Uses DeepSeek-R1 for deep reasoning about user requirements.
     Generates REQUIREMENTS.md with structured requirements.
 
     Attributes:
@@ -210,13 +209,7 @@ Generate a REQUIREMENTS.md document with the following structure:
             Parsed requirements with validation
         """
         # Extract content
-        content = response.content.strip()
-
-        # Remove markdown code blocks if present
-        if content.startswith("```markdown"):
-            content = content.split("```markdown")[1].split("```")[0].strip()
-        elif content.startswith("```"):
-            content = content.split("```")[1].split("```")[0].strip()
+        content = unfence(response.content)
 
         # Validate that essential sections exist
         required_sections = [

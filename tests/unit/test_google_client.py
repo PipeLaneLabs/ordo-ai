@@ -112,3 +112,14 @@ async def test_unusable_replies_are_errors(
 
     with pytest.raises(LLMProviderError):
         await client.generate("Hi")
+
+
+@pytest.mark.asyncio
+async def test_newer_models_get_no_temperature(
+    client: GoogleClient, google: Google
+) -> None:
+    seen = google(REPLY)
+
+    await client.generate("Hi", model="gemini-3.8-flash")
+
+    assert "temperature" not in json.loads(seen[0].content)

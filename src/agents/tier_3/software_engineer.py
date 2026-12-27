@@ -37,7 +37,7 @@ class SoftwareEngineerAgent(BaseAgent):
 
     Attributes:
         name: Agent name ("SoftwareEngineerAgent")
-        llm_client: LLM provider client (DeepSeek-V3.2 recommended)
+        llm_client: LLM provider client
         budget_guard: Budget tracking and enforcement
         settings: Application settings
         token_budget: 16,000 tokens (highest allocation)
@@ -66,6 +66,10 @@ class SoftwareEngineerAgent(BaseAgent):
             Formatted prompt string for LLM
         """
         # Read project context files
+        requirements = (
+            await self._read_if_exists("REQUIREMENTS.md")
+            or "REQUIREMENTS.md not found."
+        )
         tasks = await self._read_if_exists("TASKS.md") or "TASKS.md not found."
         architecture = (
             await self._read_if_exists("ARCHITECTURE.md")
@@ -98,6 +102,12 @@ class SoftwareEngineerAgent(BaseAgent):
 Your mission is to implement production-quality code that passes all quality gates.
 
 ## Project Context
+
+### User Request
+{state.get("user_request", "Not available")}
+
+### REQUIREMENTS.md
+{requirements}
 
 ### TASKS.md
 {tasks}
@@ -261,8 +271,8 @@ Begin implementation now.
 
         # Regex to find code blocks with filenames
         # Matches ```language:filename OR ```filename
-        pattern = r"```(?:(\w+):)?([^\n]+)\n(.*?)```"
-        matches = re.finditer(pattern, content, re.DOTALL)
+        pattern = r"^```(?:(\w+):)?([^\n]+)\n(.*?)^```\s*$"
+        matches = re.finditer(pattern, content, re.DOTALL | re.MULTILINE)
 
         for match in matches:
             filename = match.group(2).strip()
@@ -376,16 +386,3 @@ Begin implementation now.
             Temperature value: 0.2 (low for precision)
         """
         return 0.2
-
-    def _estimate_cost(self) -> float:
-        """Estimate cost for Software Engineer execution.
-
-        Uses DeepSeek-V3.2 (PAID model) with highest token budget.
-        Rough estimate: $1 per 1M tokens.
-
-        Returns:
-            Estimated cost in USD
-        """
-        # Software Engineer has 16,000 token budget (highest allocation)
-        # DeepSeek-V3.2: ~$1 per 1M tokens
-        return (self.token_budget / 1_000_000) * 1.0

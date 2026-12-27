@@ -37,8 +37,8 @@ def product_agent(mock_llm_client, mock_budget_guard, mock_settings):
 async def test_initialization(product_agent):
     assert product_agent.name == "ProductValidator"
     assert product_agent.token_budget == 6000
-    assert product_agent._get_temperature() == 0.5
-    assert product_agent._estimate_cost() == 0.0
+    assert product_agent._get_temperature() == 0.1
+    assert product_agent._estimate_cost() > 0
 
 
 @pytest.mark.asyncio

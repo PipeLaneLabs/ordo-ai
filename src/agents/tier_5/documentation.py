@@ -28,7 +28,6 @@ class DocumentationAgent(BaseAgent):
     - docs/API_REFERENCE.md
     - docs/TROUBLESHOOTING.md
 
-    LLM Model: DeepSeek-R1 (documentation reasoning)
     Token Budget: 8,000 per invocation
     Temperature: 0.3 (balanced creativity for documentation)
     """
@@ -63,6 +62,7 @@ class DocumentationAgent(BaseAgent):
 
         # Collect code structure information
         code_structure = self._analyze_code_structure()
+        source = await self._python_files("src")
 
         prompt = f"""# Documentation Generation Task
 
@@ -88,55 +88,22 @@ You are a technical writer creating comprehensive documentation for a software p
 ### Code Structure
 {code_structure}
 
+### Source Code
+{source}
+
 ## Your Task
 
-Generate three documentation files with the following specifications:
+Write the documentation that this project needs. The source code above is the truth:
+where another document disagrees with it, follow the code.
 
-### 1. README.md
-Create a project README with:
-- Project title and brief description
-- Key features list
-- Technology stack overview
-- Quick start guide (installation, setup, running)
-- Project structure overview
-- Development workflow
-- Testing instructions
-- Deployment overview
-- Contributing guidelines
-- License information
+### 1. README.md (always)
+What it does, how to install it, a usage example that works, and how to run the tests.
 
-**Target Audience:** Developers new to the project
-**Tone:** Professional, clear, concise
-**Length:** 200-400 lines
+### 2. docs/API_REFERENCE.md (only for an HTTP API, or a library with several functions)
+Each endpoint or public function: parameters, result, errors and an example.
 
-### 2. docs/API_REFERENCE.md
-Create API documentation with:
-- API overview and base URL
-- Authentication methods
-- Endpoint documentation (method, path, parameters, responses)
-- Request/response examples
-- Error codes and handling
-- Rate limiting information
-- Versioning strategy
-
-**Target Audience:** API consumers and integrators
-**Tone:** Technical, precise, example-driven
-**Length:** 150-300 lines
-
-### 3. docs/TROUBLESHOOTING.md
-Create troubleshooting guide with:
-- Common issues and solutions
-- Environment setup problems
-- Database connection issues
-- Authentication/authorization errors
-- Performance optimization tips
-- Debugging techniques
-- FAQ section
-- Support contact information
-
-**Target Audience:** Developers and operators
-**Tone:** Helpful, solution-oriented
-**Length:** 100-200 lines
+### 3. docs/TROUBLESHOOTING.md (only for something that people deploy and operate)
+Problems that can really happen with this code, and their solutions.
 
 ## Output Format
 
@@ -154,24 +121,17 @@ Use XML-like tags to separate the files:
 [Complete troubleshooting guide content in markdown format]
 </FILE>
 
+Leave out a file that the project does not need.
+
 ## Guidelines
 
-1. **Be Accurate:** Base documentation on actual project artifacts
-2. **Be Complete:** Cover all major features and components
-3. **Be Clear:** Use simple language and provide examples
-4. **Be Consistent:** Maintain consistent formatting and terminology
-5. **Be Practical:** Include real-world usage examples
-6. **Be Current:** Reflect the actual state of the codebase
+1. **Be accurate:** describe only what the code does. Claim no speed, coverage or
+   security that the documents above did not measure
+2. **Be short:** a small project needs a short README
+3. **Be plain:** simple language, with examples that run as they are
+4. **Invent nothing:** no licence, support address or repository URL that is not above
 
-## Important Notes
-
-- Extract actual endpoint paths from ARCHITECTURE.md or code
-- Use real technology stack from DEPENDENCIES.md
-- Reference actual file paths from project structure
-- Include realistic examples based on project context
-- Ensure all code examples are syntactically correct
-
-Generate the three documentation files now.
+Generate the documentation now.
 """
 
         return prompt

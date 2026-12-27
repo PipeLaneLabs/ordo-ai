@@ -10,7 +10,7 @@ Designs system architecture including:
 
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
@@ -18,7 +18,6 @@ from src.orchestration.state import WorkflowState
 class SolutionArchitectAgent(BaseAgent):
     """Tier 1 agent for system architecture and design.
 
-    Uses DeepSeek-R1 for architectural reasoning and design decisions.
     Generates ARCHITECTURE.md with technology stack, ADRs, and standards.
 
     Attributes:
@@ -61,6 +60,10 @@ class SolutionArchitectAgent(BaseAgent):
 ## Your Task
 
 As a Solution Architect, design a comprehensive system architecture for this project.
+
+Choose the simplest design that meets the requirements. A library or a function has no
+backend, database, cloud or message queue: leave those sections out. The products named
+below are examples, not defaults.
 
 ### Architecture Design Framework
 
@@ -431,13 +434,7 @@ project/
             Architecture details and metadata
         """
         # Extract content
-        content = response.content.strip()
-
-        # Remove markdown code blocks if present
-        if content.startswith("```markdown"):
-            content = content.split("```markdown")[1].split("```")[0].strip()
-        elif content.startswith("```"):
-            content = content.split("```")[1].split("```")[0].strip()
+        content = unfence(response.content)
 
         # Write ARCHITECTURE.md file
         await self._write_file("ARCHITECTURE.md", content)

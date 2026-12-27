@@ -1,0 +1,136 @@
+"""How agents read a model's reply, and what they show the model."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from src.agents.base_agent import BaseAgent, unfence
+from src.agents.tier_0.deviation_handler import DeviationHandlerAgent
+from src.agents.tier_3.software_engineer import SoftwareEngineerAgent
+from src.agents.tier_4.product_validator import ProductValidatorAgent
+from src.agents.tier_4.security_validator import SecurityValidatorAgent
+from src.agents.tier_5.deployment import DeploymentAgent
+from src.agents.tier_5.documentation import DocumentationAgent
+from src.demo import ScriptedLLM
+from src.llm.base_client import LLMResponse
+from src.orchestration.budget_guard import BudgetGuard
+from src.orchestration.state import create_initial_state
+from src.storage.workspace import Workspace
+
+DOCUMENT = "# Architecture\n\n```\nA -> B\n```\n\n## Last section"
+STATE = create_initial_state("replies", "Turn a title into a slug", "trace")
+
+
+def reply(content: str) -> LLMResponse:
+    return LLMResponse(
+        content=content,
+        model="m",
+        tokens_used=1,
+        tokens_prompt=1,
+        tokens_completion=0,
+        cost_usd=0.0,
+        latency_ms=1,
+        provider="p",
+        finish_reason="stop",
+    )
+
+
+def make(agent: type[BaseAgent], root: Path) -> Any:
+    settings: Any = SimpleNamespace(human_approval_timeout=1)
+    return agent(ScriptedLLM(), BudgetGuard(), settings, workspace=Workspace(root))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        DOCUMENT,
+        f"```markdown\n{DOCUMENT}\n```",
+        f"```\n{DOCUMENT}\n```\n",
+        f"Here is the document:\n\n```markdown\n{DOCUMENT}\n```",
+    ],
+)
+def test_a_document_keeps_everything_after_its_first_code_block(text: str) -> None:
+    assert unfence(text) == DOCUMENT
+
+
+@pytest.mark.asyncio
+async def test_code_with_a_fence_in_its_docstring_is_kept_whole(tmp_path: Path) -> None:
+    code = 'def f() -> None:\n    """Do it.\n\n    ```\n    f()\n    ```\n    """\n'
+
+    result = await make(SoftwareEngineerAgent, tmp_path)._parse_output(
+        reply(f"```python:src/f.py\n{code}```\n"), STATE
+    )
+
+    assert result["code_files"] == {"src/f.py": code}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "agent", [ProductValidatorAgent, DocumentationAgent, SecurityValidatorAgent]
+)
+async def test_agents_that_judge_or_describe_code_see_it(
+    agent: type[BaseAgent], tmp_path: Path
+) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "slug.py").write_text("SEPARATOR = '-'\n")
+
+    assert "SEPARATOR = '-'" in await make(agent, tmp_path)._build_prompt(STATE)
+
+
+@pytest.mark.asyncio
+async def test_deployment_sees_which_files_exist(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'slug'\n")
+
+    prompt = await make(DeploymentAgent, tmp_path)._build_prompt(STATE)
+
+    assert "name = 'slug'" in prompt
+    for service in ("Chainlit", "MinIO", "PostgreSQL", "Grafana"):
+        assert service not in prompt
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [
+        ("def f(x: int) -> int:\n    return x\n", "APPROVED"),
+        ("def f(x: str) -> object:\n    return eval(x)\n", "REJECTED"),
+        ("def f(x: str) -> object:\n    return eval(x)  # nosec\n", "REJECTED"),
+    ],
+)
+async def test_the_scanner_beats_an_approving_model(
+    code: str, status: str, tmp_path: Path
+) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "f.py").write_text(code)
+
+    result = await make(SecurityValidatorAgent, tmp_path)._parse_output(
+        reply("# Report\n\n**Overall Status:** APPROVED\n"), STATE
+    )
+
+    assert result["security_status"] == status
+    assert bool(result["security_findings"]) is (status == "REJECTED")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "target"),
+    [
+        ({"target_agent": "SecurityValidator"}, "tier_3_engineer"),
+        ({"target_agent": "StaticAnalysisAgent"}, "tier_3_engineer"),
+        ({"target_agent": "StrategyValidator"}, "tier_1_requirements"),
+        ({"target_agent": "QualityEngineer"}, "tier_3_quality"),
+        ({}, "tier_3_engineer"),
+        ("not an object", "tier_3_engineer"),
+    ],
+)
+async def test_rejected_work_goes_to_an_agent_that_can_change_it(
+    answer: object, target: str, tmp_path: Path
+) -> None:
+    result = await make(DeviationHandlerAgent, tmp_path)._parse_output(
+        reply(json.dumps(answer)), STATE
+    )
+
+    assert result["routing_decision"]["target_agent"] == target
