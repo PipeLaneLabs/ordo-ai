@@ -14,6 +14,24 @@ RESULTS = Path(__file__).parent / "results.json"
 PAGE = Path(__file__).parents[1] / "docs" / "results.md"
 
 
+_METHOD = """\
+## How it was measured
+
+- Each task is a fixed request, in [tasks.py](../benchmarks/tasks.py). The agents got \
+nothing else.
+- A run **worked** if it passed all 14 stages, and its code then passed our own \
+[checks](../benchmarks/judges/). The agents never see these checks.
+- **Rejections** are the times that a check sent work back.
+- A script approved the two steps where a person decides, without a look at the work.
+- A run stopped if it cost more than ${run_limit:.2f}.
+- Every run counts, and none was repeated because it failed.
+- These are few runs on small tasks. They show what to expect, not an exact rate.
+
+To repeat it, which costs money: `python -m benchmarks.run --limit-usd 4`. The raw \
+numbers are in [results.json](../benchmarks/results.json).
+"""
+
+
 class Result(TypedDict):
     """What one run did. ``correct`` comes from the checks, not from the agents."""
 
@@ -101,23 +119,7 @@ def render(results: Results) -> str:
         "",
         *(f"- {finding}" for finding in results["findings"]),
         "",
-        "## How it was measured",
-        "",
-        "- Each task is a fixed request, in [tasks.py](../benchmarks/tasks.py). The "
-        "agents got nothing else.",
-        "- A run **worked** if it passed all 14 stages, and its code then passed our own "
-        "[checks](../benchmarks/judges/). The agents never see these checks.",
-        "- **Rejections** are the times that a check sent work back.",
-        "- A script approved the two steps where a person decides, without a look at "
-        "the work.",
-        f"- A run stopped if it cost more than ${results['run_limit_usd']:.2f}.",
-        "- Every run counts, and none was repeated because it failed.",
-        "- These are few runs on small tasks. They show what to expect, not an exact "
-        "rate.",
-        "",
-        "To repeat it, which costs money: `python -m benchmarks.run --limit-usd 4`. The "
-        "raw numbers are in [results.json](../benchmarks/results.json).",
-        "",
+        _METHOD.format(run_limit=results["run_limit_usd"]),
     ]
     return "\n".join(lines)
 

@@ -14,7 +14,7 @@ JUDGES = Path(__file__).parent / "judges"
 
 @dataclass(frozen=True)
 class Task:
-    """Something to build; ``judges/<name>.py`` decides whether it is right."""
+    """Something to build; ``judges/check_<name>.py`` decides whether it is right."""
 
     name: str
     title: str
@@ -23,7 +23,7 @@ class Task:
     @property
     def judge(self) -> Path:
         """Return the file with this task's checks."""
-        return JUDGES / f"{self.name}.py"
+        return JUDGES / f"check_{self.name}.py"
 
 
 @dataclass(frozen=True)
