@@ -129,7 +129,9 @@ def validate_all() -> list[tuple[str, bool, str]]:
     )
 
     # Optional External Services
-    checks.append(("PULL_REQUEST_TOKEN", *check_env_var("PULL_REQUEST_TOKEN", required=False)))
+    checks.append(
+        ("PULL_REQUEST_TOKEN", *check_env_var("PULL_REQUEST_TOKEN", required=False))
+    )
     checks.append(("SENTRY_DSN", *check_env_var("SENTRY_DSN", required=False)))
     checks.append(
         ("LANGCHAIN_API_KEY", *check_env_var("LANGCHAIN_API_KEY", required=False))
