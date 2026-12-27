@@ -180,3 +180,57 @@ async def test_two_test_files_may_have_the_same_name(tmp_path: Path) -> None:
 
     assert set(state["test_files"]) == {"tests/test_slug.py", "tests/unit/test_slug.py"}
     assert state["current_phase"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_failing_tests_are_explained_to_the_agent_that_fixes_them(
+    tmp_path: Path,
+) -> None:
+    quality = "You are the Quality Engineer Agent"
+    wrong = (
+        "from src.slug import slugify\n\n\n"
+        "def test_slugify() -> None:\n"
+        '    assert slugify("A b") == "a_b"\n'
+    )
+    model = Model(
+        {
+            quality: [(f"```python:tests/test_slug.py\n{wrong}```\n", "stop")],
+            "# ROOT CAUSE ANALYSIS": [
+                (ROUTE.replace("RequirementsStrategy", "SoftwareEngineer"), "stop"),
+                (ROUTE.replace("RequirementsStrategy", "QualityEngineer"), "stop"),
+            ],
+        }
+    )
+
+    state = await run(model, tmp_path)
+
+    causes = model.sent_to("# ROOT CAUSE ANALYSIS")
+    assert "assert 'a-b' == 'a_b'" in causes[1]
+    assert "assert 'a-b' == 'a_b'" in model.sent_to(quality)[1]
+    assert state["current_phase"] == "completed"
+    assert state["stage_rejections"] == {
+        "tier_3_static_analysis": 1,
+        "tier_3_quality": 1,
+    }
+
+
+@pytest.mark.asyncio
+async def test_modules_that_import_each_other_pass_the_type_check(
+    tmp_path: Path,
+) -> None:
+    # The model of the first splitter run wrote no src/__init__.py.
+    reply = (
+        '```python:src/slug.py\n"""Slugs."""\n\n\ndef slugify(title: str) -> str:\n'
+        '    """Return the slug."""\n    words = title.lower().replace("!", "")\n'
+        '    if not words:\n        raise ValueError("title has no letters or digits")\n'
+        '    return "-".join(words.replace(",", "").split())\n```\n\n'
+        '```python:src/shout.py\n"""Loud slugs."""\n\nfrom src.slug import slugify\n\n\n'
+        'def shout(title: str) -> str:\n    """Return a loud slug."""\n'
+        "    return slugify(title).upper()\n```\n"
+    )
+    model = Model({"You are the Software Engineer Agent": [(reply, "stop")]})
+
+    state = await run(model, tmp_path)
+
+    assert "tier_3_static_analysis" in state["quality_gates_passed"]
+    assert "tier_3_static_analysis" not in state["stage_rejections"]

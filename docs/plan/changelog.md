@@ -16,6 +16,9 @@
 - Rejected work goes to an agent that can change it. Before, it could go back to the agent that only checks.
 - A document that holds a code block is saved whole when the model puts a fence around it. Before, it was cut at the first block.
 - Generated tests are formatted too, so the generated CI workflow does not fail on them.
+- When generated tests fail, the agents see which ones and why. Before, they were only told that the tests did not pass.
+- A run stops after three rejections of one stage. Before, any three stopped it, even unrelated ones.
+- mypy accepts generated code with several modules that import each other.
 - The licence check no longer rejects a document that says "no GPL", or passes a GPL package because "none found" stands elsewhere.
 - Libraries get no logging, metrics or tracing, and the dependency document no longer claims a security scan that nobody ran.
 - Google works as the main provider, through `PRIMARY_LLM_PROVIDER=google`, and its cost counts towards the budget. Before, it used a model that Google no longer offers, and every call counted as free. Choose the model with `GOOGLE_MODEL`.

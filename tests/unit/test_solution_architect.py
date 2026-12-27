@@ -107,6 +107,7 @@ def sample_workflow_state() -> WorkflowState:
         "current_task": "architecture",
         "current_agent": "SolutionArchitectAgent",
         "rejection_count": 0,
+        "stage_rejections": {},
         "state_version": 1,
         "requirements": "# Requirements\n\nTest requirements content",
         "architecture": "",

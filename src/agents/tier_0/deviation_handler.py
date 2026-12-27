@@ -124,7 +124,8 @@ Analyze the rejection and determine:
    - ImplementationPlanner: Task breakdown issues
    - DependencyResolver: Missing/conflicting dependencies
    - SoftwareEngineer: Code implementation bugs
-   - QualityEngineer: The tests themselves are wrong, or do not cover enough
+   - QualityEngineer: The tests are missing, do not cover enough, or expect a wrong
+     result. Work out the right result yourself before you blame the code
    Linting, type and security problems are for the SoftwareEngineer: the agents that
    found them only check.
 3. **Circular Routing Check:** Is this the same agent being re-invoked repeatedly?
@@ -186,7 +187,12 @@ Respond with JSON:
             analysis["escalate_to_human"] = True
 
         # Check max iterations
-        if state["rejection_count"] >= self.max_routing_iterations:
+        # Counted for each stage, so that a large project is not stopped by three
+        # unrelated faults. The controller limits the steps of the whole run.
+        rejections = (state.get("stage_rejections") or {}).get(
+            state["current_task"], state["rejection_count"]
+        )
+        if rejections >= self.max_routing_iterations:
             analysis["escalate_to_human"] = True
             analysis["reasoning"] = (
                 f"Max iterations ({self.max_routing_iterations}) reached"

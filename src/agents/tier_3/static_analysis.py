@@ -100,7 +100,11 @@ class StaticAnalysisAgent(BaseAgent):
         tools = {
             "black": ["black", "--check", "src/"],
             "ruff": ["ruff", "check", "src/"],
-            "mypy": ["mypy", "src/", "--ignore-missing-imports"],
+            # Without the flag, mypy finds src/a.py twice when src/b.py imports src.a.
+            "mypy": [
+                *("mypy", "src/"),
+                *("--ignore-missing-imports", "--explicit-package-bases"),
+            ],
             "radon": ["radon", "cc", "src/", "-a", "-nb"],
         }
         results = await asyncio.gather(
@@ -326,7 +330,7 @@ Also provide JSON summary:
     def _failed_tools(tool_results: dict[str, dict[str, Any]]) -> list[str]:
         """Describe each blocking tool that failed (radon is advisory)."""
         return [
-            f"{tool}: {(run['stdout'] or run['stderr']).strip()[:500]}"
+            f"{tool}: {(run['stdout'] or run['stderr']).strip()[:1500]}"
             for tool in ("black", "ruff", "mypy")
             if (run := tool_results.get(tool)) and run["return_code"] != 0
         ]

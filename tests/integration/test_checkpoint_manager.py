@@ -48,6 +48,7 @@ def sample_workflow_state() -> WorkflowState:
         "current_task": "checkpoint_test",
         "current_agent": "CheckpointManager",
         "rejection_count": 0,
+        "stage_rejections": {},
         "state_version": 1,
         "requirements": "",
         "architecture": "",

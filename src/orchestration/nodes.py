@@ -100,7 +100,9 @@ PIPELINE: tuple[Stage, ...] = (
         _status_gate("status", "Static analysis", "critical_issues"),
     ),
     Stage(
-        "tier_3_quality", "development", _status_gate("status", "Tests and coverage")
+        "tier_3_quality",
+        "development",
+        _status_gate("status", "Tests and coverage", "problems"),
     ),
     Stage(
         "tier_4_security",
@@ -151,6 +153,11 @@ def make_stage_node(stage: Stage, agent: Agent) -> Node:
                 reason="quality_gate",
             ).inc()
             log.warning("stage_rejected", issues=issues)
+            rejections = state.get("stage_rejections") or {}
+            updated["stage_rejections"] = {
+                **rejections,
+                stage.node: rejections.get(stage.node, 0) + 1,
+            }
             return increment_rejection_count(updated)
 
         updated["quality_gates_passed"] = [
