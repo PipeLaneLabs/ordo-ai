@@ -1,10 +1,22 @@
 export type Status =
-  | "pending" | "in_progress" | "approval_needed" | "completed" | "failed" | "rejected" | "cancelled";
+  "pending" | "in_progress" | "approval_needed" | "completed" | "failed" | "rejected" | "cancelled";
 
 export type EventKind =
-  | "passed" | "rejected" | "returned" | "gave_up" | "approval_needed" | "approved" | "sent_back" | "stopped" | "failed";
+  | "passed"
+  | "rejected"
+  | "returned"
+  | "gave_up"
+  | "approval_needed"
+  | "approved"
+  | "sent_back"
+  | "stopped"
+  | "failed";
 
-export interface Check { name: string; passed: boolean; detail: string }
+export interface Check {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
 
 export interface RunEvent {
   number: number;
@@ -39,9 +51,15 @@ export interface Run extends RunBase {
   events: RunEvent[];
 }
 
-export interface RunSummary extends RunBase { passed_stages: string[]; rejections: number }
+export interface RunSummary extends RunBase {
+  passed_stages: string[];
+  rejections: number;
+}
 
-export interface Revision { event: number; text: string }
+export interface Revision {
+  event: number;
+  text: string;
+}
 export type Files = Record<string, Revision[]>;
 
 export interface Options {
@@ -52,7 +70,12 @@ export interface Options {
   demo_request: string;
 }
 
-export interface StartRequest { user_request: string; demo?: boolean; model?: string; code_model?: string }
+export interface StartRequest {
+  user_request: string;
+  demo?: boolean;
+  model?: string;
+  code_model?: string;
+}
 export type Target = "code" | "documents";
 
 /** Where runs come from: the server, or one recording. */

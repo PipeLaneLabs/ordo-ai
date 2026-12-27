@@ -1,6 +1,9 @@
 import type { Files, Run, RunEvent, Source } from "./types";
 
-export interface Recording { run: Run; files: Files }
+export interface Recording {
+  run: Run;
+  files: Files;
+}
 
 const SPEED = 5;
 const wait = (event: RunEvent) => Math.min(9000, Math.max(900, (event.seconds * 1000) / SPEED));
@@ -8,17 +11,29 @@ const wait = (event: RunEvent) => Math.min(9000, Math.max(900, (event.seconds * 
 /** Plays recorded runs as if they were happening now, about five times as fast. */
 export function replay(recordings: Recording[], now: () => number = Date.now): Source {
   const players = recordings.map((recording) => player(recording, now));
-  const of = (id: string) => players[recordings.findIndex((r) => r.run.workflow_id === id)] ?? players[0]!;
-  const refuse = async () => { throw new Error("This is a recording, so nothing can change. Run Ordo yourself to do this."); };
+  const of = (id: string) =>
+    players[recordings.findIndex((r) => r.run.workflow_id === id)] ?? players[0]!;
+  const refuse = async () => {
+    throw new Error("This is a recording, so nothing can change. Run Ordo yourself to do this.");
+  };
   const first = recordings[0]!.run;
   return {
     recorded: true,
-    options: async () => ({ provider: "google", model: first.model, code_model: first.code_model, models: [], demo_request: first.user_request }),
-    list: async () => recordings.map(({ run }) => ({
-      ...run,
-      passed_stages: [...new Set(run.events.filter((e) => e.kind === "passed").map((e) => e.stage))],
-      rejections: run.events.filter((e) => e.kind === "rejected").length,
-    })),
+    options: async () => ({
+      provider: "google",
+      model: first.model,
+      code_model: first.code_model,
+      models: [],
+      demo_request: first.user_request,
+    }),
+    list: async () =>
+      recordings.map(({ run }) => ({
+        ...run,
+        passed_stages: [
+          ...new Set(run.events.filter((e) => e.kind === "passed").map((e) => e.stage)),
+        ],
+        rejections: run.events.filter((e) => e.kind === "rejected").length,
+      })),
     start: async ({ user_request }) => {
       const { run } = recordings.find((r) => r.run.user_request === user_request) ?? recordings[0]!;
       of(run.workflow_id).start();
@@ -60,10 +75,14 @@ function player({ run, files }: Recording, now: () => number) {
     const next = plan[shown];
     const gate = waiting();
     const last = events.at(-1);
-    const running = gate || !next ? null
-      : last?.kind === "rejected" ? "tier_0_deviation"
-      : last?.kind === "returned" || last?.kind === "sent_back" ? last.target
-      : next.stage;
+    const running =
+      gate || !next
+        ? null
+        : last?.kind === "rejected"
+          ? "tier_0_deviation"
+          : last?.kind === "returned" || last?.kind === "sent_back"
+            ? last.target
+            : next.stage;
     return {
       ...run,
       status: gate ? "approval_needed" : next ? "in_progress" : run.status,
@@ -82,7 +101,9 @@ function player({ run, files }: Recording, now: () => number) {
       shown = 0;
       approved = new Set();
     },
-    skip: () => { started = null; },
+    skip: () => {
+      started = null;
+    },
     approve: () => {
       const gate = waiting();
       if (gate) approved.add(gate.number);

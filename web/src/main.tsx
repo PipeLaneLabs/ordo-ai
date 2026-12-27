@@ -11,5 +11,7 @@ const recording = document.getElementById("recording")?.textContent;
 const source = recording ? replay(JSON.parse(recording) as Recording[]) : server;
 
 createRoot(document.getElementById("root")!).render(
-  <MotionConfig reducedMotion="user"><App source={source} /></MotionConfig>,
+  <MotionConfig reducedMotion="user">
+    <App source={source} />
+  </MotionConfig>,
 );

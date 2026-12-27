@@ -12,7 +12,10 @@ export function App({ source }: { source: Source }) {
   const [run, setRun] = useState(runInAddress);
   useEffect(() => whenSignedOut(() => setSignedIn(false)), []);
   useEffect(() => {
-    const follow = () => { setRun(runInAddress()); window.scrollTo(0, 0); };
+    const follow = () => {
+      setRun(runInAddress());
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
@@ -22,5 +25,9 @@ export function App({ source }: { source: Source }) {
     if (!source.recorded) window.location.hash = id ? `/run/${id}` : "/";
   };
   if (!signedIn) return <Login onDone={() => setSignedIn(true)} />;
-  return run ? <RunPage key={run} source={source} id={run} back={() => go(null)} /> : <Home source={source} open={go} />;
+  return run ? (
+    <RunPage key={run} source={source} id={run} back={() => go(null)} />
+  ) : (
+    <Home source={source} open={go} />
+  );
 }

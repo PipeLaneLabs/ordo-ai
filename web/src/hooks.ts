@@ -9,12 +9,17 @@ export function usePoll<T>(load: () => Promise<T>, every: number | null) {
     const mine = ++turn.current;
     try {
       const next = await load();
-      if (mine === turn.current) { setData(next); setError(null); }
+      if (mine === turn.current) {
+        setData(next);
+        setError(null);
+      }
     } catch (e) {
       if (mine === turn.current) setError(e instanceof Error ? e.message : String(e));
     }
   }, [load]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
   useEffect(() => {
     if (every === null) return;
     const timer = setInterval(() => void refresh(), every);
@@ -31,9 +36,15 @@ export function useAction() {
     if (busy) return false;
     setBusy(true);
     setError(null);
-    try { await action(); return true; }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
-    finally { setBusy(false); }
+    try {
+      await action();
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
   };
   return { busy, error, act };
 }

@@ -30,9 +30,11 @@ export function Silk() {
             const p = x / width;
             const open = (1 - Math.min(1, Math.max(0, p))) ** 1.5;
             const lane = (b - 2) * height * 0.2 * open;
-            const wave = Math.sin(p * 5.5 + t * 0.22 + b * 1.25) * height * (0.05 + 0.13 * open)
-              + Math.sin(p * 2.6 - t * 0.15 + b * 2.1 + k * 1.6) * height * 0.09 * (0.25 + open);
-            const twist = Math.sin(p * 4.2 + t * 0.18 + b * 0.9) * k * height * (0.03 + 0.24 * open);
+            const wave =
+              Math.sin(p * 5.5 + t * 0.22 + b * 1.25) * height * (0.05 + 0.13 * open) +
+              Math.sin(p * 2.6 - t * 0.15 + b * 2.1 + k * 1.6) * height * 0.09 * (0.25 + open);
+            const twist =
+              Math.sin(p * 4.2 + t * 0.18 + b * 0.9) * k * height * (0.03 + 0.24 * open);
             pen.lineTo(x, height * 0.5 + lane + wave + twist);
           }
           pen.stroke();
@@ -51,7 +53,10 @@ export function Silk() {
       draw(still ? 4000 : performance.now());
     });
     resize.observe(element);
-    return () => { cancelAnimationFrame(frame); resize.disconnect(); };
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+    };
   }, []);
   return <canvas ref={canvas} className="silk" aria-hidden="true" />;
 }

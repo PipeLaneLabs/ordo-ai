@@ -19,14 +19,36 @@ export function Login({ onDone }: { onDone: () => void }) {
       <form onSubmit={submit} className="login-card">
         <Logo />
         <h1>Welcome back</h1>
-        <label htmlFor="name">Name
-          <input id="name" autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} required />
+        <label htmlFor="name">
+          Name
+          <input
+            id="name"
+            autoComplete="username"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
         </label>
-        <label htmlFor="password">Password
-          <input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
+        <label htmlFor="password">
+          Password
+          <input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            autoFocus
+          />
         </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>Sign in <ArrowRight /></button>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="primary" disabled={busy}>
+          Sign in <ArrowRight />
+        </button>
         <p className="hint">The password is CHAINLIT_PASSWORD in the .env file.</p>
       </form>
     </main>
