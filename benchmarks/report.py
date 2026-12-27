@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from pathlib import Path
 from statistics import median
@@ -10,7 +11,8 @@ from typing import TypedDict
 
 from benchmarks.tasks import SETUPS, TASKS
 
-RESULTS = Path(__file__).parent / "results.json"
+# One file for each measured version
+RESULTS = Path(__file__).parent / "results"
 PAGE = Path(__file__).parents[1] / "docs" / "results.md"
 
 
@@ -28,7 +30,7 @@ nothing else.
 - These are few runs on small tasks. They show what to expect, not an exact rate.
 
 To repeat it, which costs money: `python -m benchmarks.run --limit-usd 4`. The raw \
-numbers are in [results.json](../benchmarks/results.json).
+numbers of every measurement are in [results](../benchmarks/results/).
 """
 
 
@@ -57,6 +59,8 @@ class Results(TypedDict):
     limit_usd: float
     run_limit_usd: float
     spent_usd: float
+    # What changed in the app since the measurement before it
+    changes: list[str]
     # What a person found in the logs of the runs that did not work
     findings: list[str]
     runs: list[Result]
@@ -67,8 +71,20 @@ def worked(run: Result) -> bool:
     return run["finished"] and run["correct"]
 
 
-def render(results: Results) -> str:
-    """Return the page for these results."""
+def load() -> list[Results]:
+    """Return all measurements, the newest first."""
+    found = [json.loads(path.read_text("utf-8")) for path in RESULTS.glob("*.json")]
+    # A later release has the higher number: "alpha.9" comes before "alpha.10".
+    return sorted(
+        found,
+        key=lambda r: (r["date"], [int(n) for n in re.findall(r"\d+", r["version"])]),
+        reverse=True,
+    )
+
+
+def render(measured: list[Results]) -> str:
+    """Return the page: the newest results in full, and the earlier ones in short."""
+    results, *earlier = measured
     runs = results["runs"]
     lines = [
         "# Results",
@@ -77,6 +93,7 @@ def render(results: Results) -> str:
         f"{results['date']} with version `{results['version']}`: {len(runs)} runs, for "
         f"${results['spent_usd']:.2f} in total.",
         "",
+        *_history(results, earlier),
         "## By models",
         "",
         "| Models | Worked | Finished, but wrong | Typical cost | Typical time |",
@@ -124,6 +141,31 @@ def render(results: Results) -> str:
     return "\n".join(lines)
 
 
+def _history(results: Results, earlier: list[Results]) -> list[str]:
+    if not earlier:
+        return []
+    names = [setup.name for setup in SETUPS]
+    return [
+        "## Over time",
+        "",
+        "| Version | Worked | " + " | ".join(names) + " | Total cost |",
+        "|---|---|" + "---|" * len(names) + "---|",
+        *(
+            f"| `{r['version']}` | {_share(r['runs'])} | "
+            + " | ".join(_share(_only(r["runs"], setup=name)) for name in names)
+            + f" | ${r['spent_usd']:.2f} |"
+            for r in (results, *earlier)
+        ),
+        "",
+        "What changed in the app since the measurement before:",
+        "",
+        *(f"- {change}" for change in results["changes"]),
+        "",
+        "These changes answer what went wrong on the same tasks. Expect less on others.",
+        "",
+    ]
+
+
 def _only(runs: Iterable[Result], *, setup: str, task: str = "") -> list[Result]:
     return [r for r in runs if r["setup"] == setup and task in ("", r["task"])]
 
@@ -167,4 +209,4 @@ def _time(seconds: float) -> str:
 
 
 if __name__ == "__main__":
-    PAGE.write_text(render(json.loads(RESULTS.read_text("utf-8"))), "utf-8")
+    PAGE.write_text(render(load()), "utf-8")

@@ -56,4 +56,4 @@ Typical means the median. The cost is Google's list price for the tokens used.
 - Every run counts, and none was repeated because it failed.
 - These are few runs on small tasks. They show what to expect, not an exact rate.
 
-To repeat it, which costs money: `python -m benchmarks.run --limit-usd 4`. The raw numbers are in [results.json](../benchmarks/results.json).
+To repeat it, which costs money: `python -m benchmarks.run --limit-usd 4`. The raw numbers of every measurement are in [results](../benchmarks/results/).

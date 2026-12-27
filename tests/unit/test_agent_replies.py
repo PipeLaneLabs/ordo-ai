@@ -1,6 +1,7 @@
 """How agents read a model's reply, and what they show the model."""
 
 import json
+from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -234,3 +235,52 @@ async def test_smaller_points_of_the_review_reach_the_engineer(tmp_path: Path) -
 
     assert "- Read amounts as text\n" in prompt
     assert "Nothing else" not in prompt
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_example_names_the_real_value(tmp_path: Path) -> None:
+    """Without it, the agent can only guess again."""
+    readme = "```python\nshares = [4, 3, 3]\nassert shares == [4, 4, 2]\n```"
+    result = await make(DocumentationAgent, tmp_path)._parse_output(
+        reply(f'<FILE name="README.md">\n{readme}\n</FILE>'), STATE
+    )
+    [problem] = result["example_problems"]
+    assert "shares == [4, 4, 2] is wrong. The left side is [4, 3, 3]" in problem
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "code", ["assert [1] == [1]", "assert True", 'assert 1 == 1, "one"']
+)
+async def test_a_right_example_passes(code: str, tmp_path: Path) -> None:
+    result = await make(DocumentationAgent, tmp_path)._parse_output(
+        reply(f'<FILE name="README.md">\n```python\n{code}\n```\n</FILE>'), STATE
+    )
+    assert result["example_problems"] == []
+
+
+@pytest.mark.asyncio
+async def test_an_example_that_is_not_python_fails(tmp_path: Path) -> None:
+    result = await make(DocumentationAgent, tmp_path)._parse_output(
+        reply('<FILE name="README.md">\n```python\nx = = 1\n```\n</FILE>'), STATE
+    )
+    assert "SyntaxError" in result["example_problems"][0]
+
+
+@pytest.mark.asyncio
+async def test_agents_know_which_libraries_they_can_import(tmp_path: Path) -> None:
+    prompts: list[str] = []
+
+    class Listening(ScriptedLLM):
+        async def generate(self, prompt: str, *args: Any, **kwargs: Any) -> LLMResponse:
+            prompts.append(prompt)
+            return reply("```python:src/f.py\nX = 1\n```\n")
+
+    agent = make(SoftwareEngineerAgent, tmp_path)
+    agent.llm_client = Listening()
+    await agent.execute(STATE)
+    named = prompts[0].split("only these packages: ")[1].split(". Nothing")[0]
+    assert "pytest" in named.split(", ")
+    assert "hypothesis" not in named
+    for name in named.split(", "):
+        import_module(name)

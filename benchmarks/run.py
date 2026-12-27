@@ -167,6 +167,7 @@ async def benchmark(
             limit_usd=limit_usd,
             run_limit_usd=RUN_LIMIT_USD,
             spent_usd=0.0,
+            changes=[],
             findings=[],
             runs=[],
         )
@@ -233,7 +234,12 @@ def main() -> None:
     parser.add_argument("--limit-usd", type=float, required=True)
     parser.add_argument("--repeat", type=int, default=2, help="Runs of each pair")
     parser.add_argument("--parallel", type=int, default=3)
-    parser.add_argument("--results", type=Path, default=RESULTS)
+    parser.add_argument(
+        "--results",
+        type=Path,
+        default=RESULTS / f"{_version()}.json",
+        help="Goes on with this file if it exists",
+    )
     parser.add_argument(
         "--folder", type=Path, default=Path("generated_artifacts/benchmark")
     )
