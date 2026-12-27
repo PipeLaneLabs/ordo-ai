@@ -69,5 +69,6 @@ export const server: Source = {
   sendBack: (id, comments, target) => act(`${pathOf(id)}/send-back`, { comments, target }),
   goOn: (id) => act(`${pathOf(id)}/continue`),
   stop: (id) => act(`${pathOf(id)}/stop`),
+  propose: (id, folder) => act(`${pathOf(id)}/pull-request`, { folder }),
   download: async (id) => (await send(`${pathOf(id)}/download`)).blob(),
 };

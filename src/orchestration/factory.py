@@ -53,9 +53,10 @@ _AGENTS: dict[str, type[BaseAgent]] = {
     DEVIATION_NODE: DeviationHandlerAgent,
 }
 
-# The agents that write or judge code, which may use a model of their own.
+# The agents that write code or judge work, which may use a model of their own.
 _CODE_AGENTS = frozenset(
     {
+        "tier_1_validator",
         "tier_3_engineer",
         "tier_3_quality",
         "tier_4_product",

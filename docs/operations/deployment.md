@@ -48,6 +48,15 @@ The API keeps its runs in the file `RUNS_DATABASE` (default `generated_artifacts
 
 After a restart, runs that waited for approval still wait. A run that was at work is shown as interrupted until somebody continues or stops it. Only one server can use the file: a second one does not start. The chat UI does not save its runs.
 
+## Pull requests
+
+The button on a finished run needs two settings:
+
+- `PULL_REQUEST_REPOSITORY`: `owner/name` of a repository that has at least one commit.
+- `PULL_REQUEST_TOKEN`: a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for that repository only, with read and write access to **Contents** and **Pull requests**. Add **Workflows** if you send files into the top folder.
+
+Workflows of that repository run the generated code outside the sandbox. Choose one without secrets ([ADR-0007](../architecture/adr/0007-pull-requests-by-the-app.md)).
+
 ## GitHub Codespaces
 
 `.devcontainer/devcontainer.json` installs the project, creates `.env` with new secrets builds the web app and starts it on port 8000. Codespaces secrets take precedence over `.env`. The other services are not started, because workflows do not need them.

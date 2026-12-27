@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
+from src.agents.tier_1.strategy_validator import should_fix
 from src.exceptions import FileGenerationError
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
@@ -83,6 +84,8 @@ class SoftwareEngineerAgent(BaseAgent):
             await self._read_if_exists("REQUIREMENTS.md")
             or "REQUIREMENTS.md not found."
         )
+        review = await self._read_if_exists("VALIDATION_REPORT.md") or ""
+        notes = "\n".join(f"- {note}" for note in should_fix(review)) or "None."
         tasks = await self._read_if_exists("TASKS.md") or "TASKS.md not found."
         architecture = (
             await self._read_if_exists("ARCHITECTURE.md")
@@ -121,6 +124,9 @@ Your mission is to implement production-quality code that passes all quality gat
 
 ### REQUIREMENTS.md
 {requirements}
+
+### Points from the Review of the Requirements (follow them too)
+{notes}
 
 ### TASKS.md
 {tasks}

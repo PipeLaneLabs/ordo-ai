@@ -91,6 +91,14 @@ class RunLog:
         )
         self._last_time = now
 
+    def current_files(self) -> dict[str, str]:
+        """Return the newest version of every file that still exists."""
+        return {
+            path: revisions[-1].text
+            for path, revisions in self.files.items()
+            if (self._workspace.root / path).is_file()
+        }
+
     def _add_paid(
         self,
         state: WorkflowState,

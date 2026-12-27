@@ -11,12 +11,14 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from src.api.controllers import default_models, demo_controller, with_models
+from src.api.github import GitHub, GitHubError
 from src.api.schemas import (
     ApprovalRequest,
     ApprovalResponse,
     BudgetSummaryResponse,
     FileRevision,
     ModelChoice,
+    PullRequestRequest,
     RunOptions,
     RunResponse,
     RunSummary,
@@ -89,6 +91,9 @@ async def get_options() -> RunOptions:
             for name, (price_in, price_out) in prices.items()
         ],
         demo_request=DEMO_REQUEST,
+        repository=(
+            settings.pull_request_repository if settings.pull_request_token else None
+        ),
     )
 
 
@@ -190,6 +195,38 @@ async def continue_workflow(
         return service.continue_run(workflow_id)
     except NotAwaitingApprovalError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+
+
+def get_github() -> GitHub:
+    """Return the repository for finished code; tests override this dependency."""
+    if not settings.pull_request_repository or not settings.pull_request_token:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Set PULL_REQUEST_REPOSITORY and PULL_REQUEST_TOKEN first",
+        )
+    return GitHub(settings.pull_request_repository, settings.pull_request_token)
+
+
+@router.post("/{workflow_id}/pull-request")
+async def open_pull_request(
+    workflow_id: UUID,
+    request: PullRequestRequest,
+    service: Service,
+    user: Annotated[dict[str, Any], Depends(require("workflow:approve"))],
+    github: Annotated[GitHub, Depends(get_github)],
+) -> dict[str, str]:
+    """Open a pull request with the finished code, and return its address."""
+    _get_or_404(service, workflow_id)
+    try:
+        url = await service.propose(workflow_id, github, request.folder)
+    except NotAwaitingApprovalError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+    except GitHubError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    logger.info(
+        "pull_request_opened", workflow_id=str(workflow_id), user_id=user.get("sub")
+    )
+    return {"url": url}
 
 
 @router.post(

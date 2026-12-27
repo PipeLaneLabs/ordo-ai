@@ -88,6 +88,8 @@ Under your request you can pick one Gemini model for planning and another for co
 
 Runs and their logs survive a restart of the server. A run that was at work waits until you press **Continue**.
 
+When a run is finished, one button opens a GitHub pull request with the code. [Set the repository and a token](docs/operations/deployment.md#pull-requests) first.
+
 The older chat interface still works: `poetry run chainlit run src/chainlit_app/app.py --port 8080`. It is a separate process with its own workflows, which it does not save.
 
 **Letting other people use it:** in the chat interface, set `PLAYGROUND_MODE=true`. Each person then enters their own OpenRouter key, which pays for their workflows, and your keys are never used in the chat. Everyone shares one login, so share it only with people you trust.

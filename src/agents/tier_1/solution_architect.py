@@ -57,6 +57,8 @@ class SolutionArchitectAgent(BaseAgent):
 ## Validation Report
 {validation_report}
 
+Settle every point under "Should-Fix" in your design, and say how.
+
 ## Your Task
 
 As a Solution Architect, design a comprehensive system architecture for this project.

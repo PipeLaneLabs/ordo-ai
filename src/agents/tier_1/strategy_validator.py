@@ -19,6 +19,44 @@ from src.orchestration.state import WorkflowState
 # An entry that says there is no blocking issue, such as "None." or "**N/A**".
 _SAYS_NONE = re.compile(r"[*_]*(none|n/?a)\b(?! of)", re.IGNORECASE)
 
+_MUST_FIX = "### Must-Fix (Blocking Issues)"
+
+
+def should_fix(report: str) -> list[str]:
+    """Return the points that the next agents settle, without another review."""
+    return _points(report, "### Should-Fix")
+
+
+def _points(report: str, heading: str) -> list[str]:
+    """Return the list under a heading, without entries that say there is nothing."""
+    issues = []
+    for line in report.partition(heading)[2].split("\n"):
+        if line.startswith(("## ", "### ")):
+            break
+        item = re.match(r"\s*(?:\d+\.|[-*])\s*(.+)", line)
+        if item and not _SAYS_NONE.match(item[1]):
+            issues.append(item[1].strip())
+    return issues
+
+
+def _earlier_review(report: str | None) -> str:
+    """Remind the reviewer of what it asked for, so that it does not start over."""
+    issues = _points(report or "", _MUST_FIX)
+    if not issues:
+        return ""
+    points = "\n".join(f"- {issue}" for issue in issues)
+    return f"""
+## You Reviewed an Earlier Version
+
+You rejected it for these points, and the requirements were changed since:
+
+{points}
+
+First judge whether each point is settled. Then look for a contradiction that the change
+itself caused. Anything else that you did not object to the first time belongs under
+"Should-Fix".
+"""
+
 
 class StrategyValidatorAgent(BaseAgent):
     """Tier 1 agent for requirements validation and feasibility assessment.
@@ -49,6 +87,7 @@ class StrategyValidatorAgent(BaseAgent):
         if not requirements:
             requirements = await self._read_if_exists("REQUIREMENTS.md") or ""
 
+        earlier = _earlier_review(await self._read_if_exists("VALIDATION_REPORT.md"))
         prompt = f"""# Requirements Validation Task
 
 ## Requirements to Validate
@@ -239,24 +278,20 @@ Generate a VALIDATION_REPORT.md with:
 
 ## Validation Rules
 
-1. **REJECT if:**
-   - Any Critical severity issues found: the product cannot be built as described
-   - Conflicting requirements detected
-   - Technical infeasibility identified
-   - Critical security gaps exist
-   - Missing essential requirements
+1. **REJECT only if** one of these is true:
+   - Two requirements contradict each other, so that no code can satisfy both. Name both,
+     and give an input for which they disagree. Work the example out first: a wrong
+     objection costs as much as a wrong requirement
+   - Something that the user asked for is missing, or the document changes it
+   - It cannot be built in Python, or it needs something that the agents cannot have
+   - It would expose people's data or let an attacker in
+2. **APPROVE** everything else. If you can write the correction in one sentence, the
+   engineer can make it too: put that sentence under "Should-Fix" and approve. The
+   architect and the engineer read that list and follow it. This covers data types,
+   formats, names, empty input, error messages and the choice of an algorithm
 
-2. **APPROVE if:**
-   - No blocking issues
-   - All requirements clear and feasible
-   - Risks identified and acceptable
-   - Security requirements adequate
-   - Ready for architectural design
-
-An open detail is not a blocking issue if the requirements state an assumption for it,
-or if the architect or engineer can settle it with an ordinary choice. List it under
-"Should-Fix" and approve. If nothing blocks, write "None" under "Must-Fix".
-
+If nothing blocks, write "None" under "Must-Fix".
+{earlier}
 ## Respond with the complete VALIDATION_REPORT.md content
 """
 
@@ -304,28 +339,7 @@ or if the architect or engineer can settle it with an ordinary choice. List it u
             int(blocking_count_match.group(1)) if blocking_count_match else 0
         )
 
-        # Extract blocking issues
-        blocking_issues: list[str] = []
-        if "### Must-Fix (Blocking Issues)" in content:
-            must_fix_lines = content.split("### Must-Fix (Blocking Issues)", 1)[
-                1
-            ].split("\n")
-            for line in must_fix_lines:
-                if line.startswith("## ") or line.startswith("### "):
-                    break
-                stripped = line.strip()
-                if not stripped:
-                    continue
-                is_item = (
-                    stripped.startswith("-")
-                    or stripped.startswith("*")
-                    or bool(re.match(r"^\d+\.", stripped))
-                )
-                if not is_item:
-                    continue
-                text = re.sub(r"^(?:\d+\.|[-*])\s*", "", stripped).strip()
-                if text and not _SAYS_NONE.match(text):
-                    blocking_issues.append(text)
+        blocking_issues = _points(content, _MUST_FIX)
 
         # Write VALIDATION_REPORT.md
         await self._write_file("VALIDATION_REPORT.md", content)

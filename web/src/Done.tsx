@@ -1,9 +1,22 @@
 import { plural } from "./format";
+import { Propose } from "./Propose";
 import { STAGES } from "./stages";
-import type { Files, Run } from "./types";
+import type { Files, Run, Source } from "./types";
 
 /** What a finished run achieved, from the results of its tools. */
-export function Done({ run, files, readme }: { run: Run; files: Files; readme: () => void }) {
+export function Done({
+  run,
+  files,
+  source,
+  readme,
+  refresh,
+}: {
+  run: Run;
+  files: Files;
+  source: Source;
+  readme: () => void;
+  refresh: () => void;
+}) {
   const checks = new Map(run.events.flatMap((e) => e.checks.map((c) => [c.name, c] as const)));
   const passed = [...checks.values()].filter((c) => c.passed).length;
   const fixes = run.events.filter((e) => e.kind === "rejected").length;
@@ -32,6 +45,7 @@ export function Done({ run, files, readme }: { run: Run; files: Files; readme: (
           Read the guide
         </button>
       )}
+      {!source.recorded && <Propose run={run} files={files} source={source} done={refresh} />}
     </section>
   );
 }

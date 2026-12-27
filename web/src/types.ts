@@ -19,6 +19,7 @@ export type EventKind =
   | "stopped"
   | "interrupted"
   | "continued"
+  | "proposed"
   | "failed";
 
 export interface Check {
@@ -86,6 +87,8 @@ export interface Run extends RunBase {
   code_model: string;
   running_stage: string | null;
   failure: string | null;
+  /** Missing in a recording from before the app could open one. */
+  pull_request?: string | null;
   events: RunEvent[];
 }
 
@@ -106,6 +109,8 @@ export interface Options {
   code_model: string;
   models: { id: string; price_in: number; price_out: number }[];
   demo_request: string;
+  /** Where finished code can go; missing if it is not set up. */
+  repository?: string | null;
 }
 
 export interface StartRequest {
@@ -133,5 +138,7 @@ export interface Source {
   /** Continue a run that the server's stop interrupted. */
   goOn(id: string): Promise<void>;
   stop(id: string): Promise<void>;
+  /** Open a pull request with the finished code. */
+  propose(id: string, folder: string): Promise<void>;
   download(id: string): Promise<Blob>;
 }

@@ -88,6 +88,8 @@ REQUIREMENTS.md document.
      for an exact search, and set the input size up to which it must be exact. Larger input
      must still get a good answer within a second
    - If it does not ask for that, do not promise it
+   - Money is never a float, not in the input either: use text such as "10.50" or whole
+     cents
    - Where people type text or names: what happens to accents and other alphabets. Never
      let "Café" turn into "Caf"
 

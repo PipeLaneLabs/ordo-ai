@@ -51,6 +51,7 @@ export function replay(recordings: Recording[], now: () => number = Date.now): S
     sendBack: refuse,
     goOn: refuse,
     stop: refuse,
+    propose: refuse,
     download: refuse,
   };
 }
