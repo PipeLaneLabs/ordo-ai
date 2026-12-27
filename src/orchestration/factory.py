@@ -23,12 +23,13 @@ from src.agents.tier_5.documentation import DocumentationAgent
 from src.config import Settings
 from src.llm.base_client import BaseLLMClient
 from src.llm.factory import create_llm_client
+from src.observability.trace import Trace
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.controller import OrchestrationController
 from src.orchestration.nodes import DEVIATION_NODE
 from src.storage.workspace import Workspace
 
-_STAGE_AGENTS: dict[str, type[BaseAgent]] = {
+_AGENTS: dict[str, type[BaseAgent]] = {
     "tier_1_requirements": RequirementsStrategyAgent,
     "tier_1_validator": StrategyValidatorAgent,
     "tier_1_architect": SolutionArchitectAgent,
@@ -43,11 +44,18 @@ _STAGE_AGENTS: dict[str, type[BaseAgent]] = {
     "tier_4_product": ProductValidatorAgent,
     "tier_5_docs": DocumentationAgent,
     "tier_5_deployment": DeploymentAgent,
+    DEVIATION_NODE: DeviationHandlerAgent,
 }
 
-# The stages that write code, tests or examples, which may use a model of their own.
-_CODE_STAGES = frozenset(
-    {"tier_3_engineer", "tier_3_quality", "tier_4_product", "tier_5_docs"}
+# The agents that write or judge code, which may use a model of their own.
+_CODE_AGENTS = frozenset(
+    {
+        "tier_3_engineer",
+        "tier_3_quality",
+        "tier_4_product",
+        "tier_5_docs",
+        DEVIATION_NODE,
+    }
 )
 
 
@@ -71,22 +79,22 @@ def build_controller(
         code_llm_client: Client for the agents that write or judge code (default:
             ``llm_client``, or the configured code model).
     """
-    workspace = Workspace.create(Path(settings.workspace_dir) / workflow_id)
+    root = Path(settings.workspace_dir) / workflow_id
+    workspace = Workspace.create(root)
+    trace = Trace(lambda text: settings.hide_secrets(workspace.hide_root(text)))
     code_llm = (
         code_llm_client or llm_client or create_llm_client(settings, for_code=True)
     )
     llm = llm_client or create_llm_client(settings)
     guard = budget_guard or BudgetGuard()
-    agents: dict[str, BaseAgent] = {
-        node: agent(
-            code_llm if node in _CODE_STAGES else llm,
+    agents: dict[str, BaseAgent] = {}
+    for node, agent in _AGENTS.items():
+        recorder = trace.for_stage(node)
+        agents[node] = agent(
+            code_llm if node in _CODE_AGENTS else llm,
             guard,
             settings,
-            workspace=workspace,
+            workspace=Workspace(root, recorder),
+            trace=recorder,
         )
-        for node, agent in _STAGE_AGENTS.items()
-    }
-    agents[DEVIATION_NODE] = DeviationHandlerAgent(
-        code_llm, guard, settings, workspace=workspace
-    )
-    return OrchestrationController(settings, agents)
+    return OrchestrationController(settings, agents, trace=trace)

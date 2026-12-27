@@ -14,6 +14,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from src.config import Settings
 from src.exceptions import BudgetExhaustedError, InfiniteLoopDetectedError
+from src.observability.trace import Trace
 from src.orchestration.nodes import (
     DEVIATION_NODE,
     PIPELINE,
@@ -36,6 +37,7 @@ class OrchestrationController:
     Attributes:
         graph: The compiled LangGraph graph.
         max_iterations: Stages one ``stream`` or ``resume`` call may run.
+        trace: Every model call and tool run of the agents.
     """
 
     def __init__(
@@ -44,6 +46,7 @@ class OrchestrationController:
         agents: Mapping[str, Agent],
         checkpointer: BaseCheckpointSaver[Any] | None = None,
         max_iterations: int = 50,
+        trace: Trace | None = None,
     ) -> None:
         """Build the graph.
 
@@ -53,6 +56,7 @@ class OrchestrationController:
             checkpointer: Stores paused workflows (default: in memory, so a paused
                 workflow does not survive a restart).
             max_iterations: Stage limit that stops a workflow going in circles.
+            trace: Where the agents record their model calls and tool runs.
 
         Raises:
             ValueError: If a node has no agent.
@@ -63,6 +67,7 @@ class OrchestrationController:
             raise ValueError(f"No agent for: {', '.join(missing)}")
         self.settings = settings
         self.max_iterations = max_iterations
+        self.trace = trace or Trace()
         self.graph = self._build_graph(agents, checkpointer or InMemorySaver())
 
     async def stream(

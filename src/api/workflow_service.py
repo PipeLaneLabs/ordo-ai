@@ -30,6 +30,7 @@ from src.exceptions import (
     WorkflowError,
 )
 from src.observability.metrics import workflows_completed_total, workflows_started_total
+from src.observability.trace import LogEntry, LogText
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.controller import OrchestrationController
 from src.orchestration.factory import build_controller
@@ -239,6 +240,23 @@ class WorkflowService:
             WorkflowNotFoundError: If the ID is unknown.
         """
         return self._record(workflow_id).log.files
+
+    def logs(self, workflow_id: UUID) -> list[LogEntry]:
+        """Return every model call and tool run, also the ones that still run.
+
+        Raises:
+            WorkflowNotFoundError: If the ID is unknown.
+        """
+        return self._record(workflow_id).controller.trace.entries
+
+    def log_text(self, workflow_id: UUID, number: int) -> LogText:
+        """Return what one model call or tool run was given, and what came back.
+
+        Raises:
+            WorkflowNotFoundError: If the ID is unknown.
+            LookupError: If the run has no such log entry.
+        """
+        return self._record(workflow_id).controller.trace.text(number)
 
     def _waiting(self, workflow_id: UUID) -> _Record:
         record = self._record(workflow_id)

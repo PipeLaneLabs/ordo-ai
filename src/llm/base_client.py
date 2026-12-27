@@ -43,7 +43,10 @@ class BaseLLMClient(ABC):
         timeout_seconds: Request timeout in seconds (default: 300 = 5 minutes)
         retry_delay: Initial retry delay in seconds (default: 1)
         backoff_factor: Exponential backoff multiplier (default: 2)
+        default_model: The model that answers when a call names none
     """
+
+    default_model: str = "unknown"
 
     def __init__(
         self,

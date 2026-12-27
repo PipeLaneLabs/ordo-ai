@@ -36,6 +36,8 @@ poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_se
 | `GET /workflow/options` | The models on offer, with list prices | 200 |
 | `GET /workflow/{id}` | The status, and every step with its reasons and tool results | 200 |
 | `GET /workflow/{id}/files` | Every version of every file | 200 |
+| `GET /workflow/{id}/logs` | Every model call and tool run, also those that still run | 200 |
+| `GET /workflow/{id}/logs/{number}` | The full prompt and answer, or what the tool printed | 200 |
 | `GET /workflow/{id}/download` | The newest files as a ZIP | 200 |
 | `POST /workflow/{id}/send-back` | Return the work to an agent with comments | 200 |
 | `POST /workflow/{id}/stop` | Stop it, so that it spends no more | 200 |

@@ -26,6 +26,7 @@ _HEADERS = {
 
 class _WebFiles(StaticFiles):
     async def get_response(self, path: str, scope: Scope) -> Response:
+        """Return a file with the security and cache headers."""
         response = await super().get_response(path, scope)
         response.headers.update(_HEADERS)
         # Vite puts a hash in the names of assets, but index.html keeps its name.

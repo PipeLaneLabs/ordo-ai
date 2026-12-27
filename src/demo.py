@@ -152,6 +152,8 @@ _SCRIPT: dict[str, list[str]] = {
 class ScriptedLLM(BaseLLMClient):
     """Reply to each agent's prompt from the script, free of charge."""
 
+    default_model = "scripted"
+
     def __init__(self) -> None:
         super().__init__()
         self._calls: dict[str, int] = {}

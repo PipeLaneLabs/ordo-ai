@@ -21,6 +21,7 @@ class FallbackClient(BaseLLMClient):
         super().__init__()
         self.primary = primary
         self.fallback = fallback
+        self.default_model = primary.default_model
 
     async def generate(
         self,

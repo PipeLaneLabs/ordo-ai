@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 from pathlib import Path, PureWindowsPath
 from typing import TypedDict
 
 import structlog
 
 from src.exceptions import FileGenerationError
+from src.observability.trace import LogKind, StageTrace, Trace
 from src.storage.project_files import GITIGNORE, pyproject
 
 logger = structlog.get_logger()
@@ -62,8 +64,15 @@ class Workspace:
             on each use, so it follows the current directory.
     """
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, trace: StageTrace | None = None) -> None:
+        """Use a directory that exists; ``create`` also makes and configures it.
+
+        Args:
+            root: Directory that holds the workflow's files.
+            trace: Records the tool runs for people to read (default: kept nowhere).
+        """
         self.root = root
+        self._trace = trace or Trace().for_stage("")
 
     @classmethod
     def create(cls, root: Path) -> Workspace:
@@ -140,6 +149,20 @@ class Workspace:
                 a checking tool imports.
         """
         command = " ".join(args)
+        with self._trace.record(
+            LogKind.TOOL, command.replace(sys.executable, "python")
+        ) as step:
+            result = await self._execute(command, args, timeout_seconds, import_src)
+            step.finish(
+                "\n".join(filter(None, (result["stdout"], result["stderr"]))),
+                failed=result["return_code"] != 0,
+                exit_code=result["return_code"],
+            )
+        return result
+
+    async def _execute(
+        self, command: str, args: list[str], timeout_seconds: float, import_src: bool
+    ) -> CommandResult:
         env = {k: os.environ[k] for k in _SAFE_ENV_VARS if k in os.environ}
         env["PYTHONIOENCODING"] = "utf-8"
         if import_src:
@@ -161,10 +184,13 @@ class Workspace:
                 process.communicate(), timeout=timeout_seconds
             )
         except TimeoutError:
-            process.kill()
-            await process.wait()
             logger.warning("tool_timed_out", command=command, seconds=timeout_seconds)
             return _failed(command, f"Timed out after {timeout_seconds} seconds")
+        finally:
+            # Also when the workflow is stopped: the tool must not run on without it.
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
 
         return {
             "command": command,

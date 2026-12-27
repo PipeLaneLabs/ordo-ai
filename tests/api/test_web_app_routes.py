@@ -17,6 +17,7 @@ from src.api import workflows
 from src.api.login import get_login_limit
 from src.api.web import web_app
 from src.api.workflow_service import WorkflowService, get_workflow_service
+from src.auth.jwt_handler import jwt_service
 from src.auth.password import LoginLimit
 from src.config import settings as app_settings
 from src.demo import ScriptedLLM
@@ -110,6 +111,8 @@ def test_nobody_signs_in_without_a_password_of_their_own(
         ("GET", "/workflow/options"),
         ("GET", "/workflow/{id}"),
         ("GET", "/workflow/{id}/files"),
+        ("GET", "/workflow/{id}/logs"),
+        ("GET", "/workflow/{id}/logs/0"),
         ("GET", "/workflow/{id}/download"),
         ("POST", "/workflow/{id}/send-back"),
         ("POST", "/workflow/{id}/stop"),
@@ -126,6 +129,69 @@ def test_routes_need_a_token_and_a_known_run(
         assert client.request(method, path, json=body).status_code == 404
     del client.headers["Authorization"]
     assert client.request(method, path, json=body).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("role", "path"),
+    [
+        ("nobody", "/workflow/{id}/logs"),
+        ("nobody", "/workflow/{id}/logs/0"),
+        ("nobody", "/workflow/{id}/files"),
+        ("nobody", "/workflow/{id}/download"),
+        ("viewer", "/workflow/{id}/send-back"),
+        ("viewer", "/workflow/{id}/stop"),
+    ],
+)
+def test_a_role_without_the_permission_is_refused(
+    make_client: Callable[..., TestClient], role: str, path: str
+) -> None:
+    client = make_client()
+    token = jwt_service.create_access_token("user-1", [role])
+    path = path.replace("{id}", "00000000-0000-0000-0000-000000000000")
+    method = "POST" if role == "viewer" else "GET"
+
+    response = client.request(
+        method,
+        path,
+        json={"comments": "Change it"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_the_logs_show_every_model_call_and_tool_run(
+    make_client: Callable[..., TestClient],
+) -> None:
+    settings = make_settings()
+    client = make_client(
+        lambda run_id: build_controller(settings, run_id, llm_client=ScriptedLLM())
+    )
+    run_id = start(client)
+    run = wait(client, run_id, "approval_needed")
+
+    logs = client.get(f"/workflow/{run_id}/logs").json()
+
+    models = [entry for entry in logs if entry["kind"] == "model"]
+    tools = [entry for entry in logs if entry["kind"] == "tool"]
+    # Every token that was charged belongs to a call in the log.
+    charged = sum(entry["tokens_in"] + entry["tokens_out"] for entry in models)
+    assert charged == run["budget_used_tokens"]
+    assert {entry["title"] for entry in models} == {"scripted"}
+    assert all(entry["state"] != "running" for entry in logs)
+    # The script makes a mistake first, which mypy finds.
+    runs = [entry for entry in tools if entry["title"].startswith("python -m mypy")]
+    assert [entry["exit_code"] for entry in runs] == [1, 0]
+    assert [entry["state"] for entry in runs] == ["failed", "done"]
+    mypy = runs[-1]
+
+    first = client.get(f"/workflow/{run_id}/logs/{models[0]['number']}").json()
+    assert REQUEST["user_request"] in first["given"]
+    assert first["result"].strip()
+    output = client.get(f"/workflow/{run_id}/logs/{mypy['number']}").json()["result"]
+    assert "Success: no issues found" in output
+    for number in (len(logs), -1):
+        assert client.get(f"/workflow/{run_id}/logs/{number}").status_code == 404
 
 
 def test_a_run_shows_its_steps_and_what_runs_now(

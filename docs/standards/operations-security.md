@@ -36,6 +36,7 @@ Services listen on loopback by default. Exposing one to a network needs TLS and 
 
 - Log through structlog, with event names such as `stage_rejected` and the `workflow_id`.
 - Log at `error` only when someone must act.
+- Every model call and tool run goes through `BaseAgent._call_llm` or `Workspace.run`, which record it for the log window.
 - A metric that nothing records is misleading. Remove it, or record it.
 
 ## 7. Approvals

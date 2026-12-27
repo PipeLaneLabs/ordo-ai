@@ -37,6 +37,7 @@ from src.demo import USER_REQUEST as DEMO_REQUEST
 from src.demo import ScriptedLLM
 from src.llm.factory import create_llm_client
 from src.llm.google_client import GoogleClient
+from src.observability.trace import LogEntry, LogText
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.controller import OrchestrationController
 from src.orchestration.factory import build_controller
@@ -115,6 +116,28 @@ async def get_workflow_files(
     """Return every version of every file that the workflow wrote."""
     _get_or_404(service, workflow_id)
     return service.files(workflow_id)
+
+
+@router.get("/{workflow_id}/logs", dependencies=[Depends(require("workflow:view"))])
+async def get_workflow_logs(workflow_id: UUID, service: Service) -> list[LogEntry]:
+    """List every model call and tool run of the workflow, the oldest first."""
+    _get_or_404(service, workflow_id)
+    return service.logs(workflow_id)
+
+
+@router.get(
+    "/{workflow_id}/logs/{number}",
+    dependencies=[Depends(require("workflow:view"))],
+)
+async def get_workflow_log_text(
+    workflow_id: UUID, number: int, service: Service
+) -> LogText:
+    """Return the full texts of one model call or tool run."""
+    _get_or_404(service, workflow_id)
+    try:
+        return service.log_text(workflow_id, number)
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Log entry not found") from e
 
 
 @router.get(

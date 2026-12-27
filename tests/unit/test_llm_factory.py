@@ -56,8 +56,8 @@ def test_a_chosen_model_is_for_the_primary_provider_only() -> None:
         make_settings(fallback_llm_provider="openrouter"), model="gemini-chosen"
     )
     assert isinstance(client, FallbackClient)
-    assert client.primary.default_model == "gemini-chosen"  # type: ignore[attr-defined]
-    assert "gemini" not in client.fallback.default_model  # type: ignore[attr-defined]
+    assert client.primary.default_model == client.default_model == "gemini-chosen"
+    assert "gemini" not in client.fallback.default_model
 
 
 def make_client() -> tuple[FallbackClient, AsyncMock, AsyncMock]:
