@@ -1,6 +1,6 @@
 # ADR-0002: Workflow state stays in memory for now
 
-**Status:** accepted, 2026-12-25; to be replaced by roadmap item D-02
+**Status:** replaced by [ADR-0006](0006-saved-runs-in-sqlite.md), 2026-12-27
 
 ## Context
 

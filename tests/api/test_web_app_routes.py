@@ -13,7 +13,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api import workflows
+from src import main
+from src.api import controllers
 from src.api.login import get_login_limit
 from src.api.web import web_app
 from src.api.workflow_service import WorkflowService, get_workflow_service
@@ -318,7 +319,7 @@ def test_a_failed_run_says_why_without_leaking_the_error(
 def test_the_demo_run_never_asks_a_model(
     make_client: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(workflows, "create_llm_client", None)
+    monkeypatch.setattr(controllers, "create_llm_client", None)
     client = make_client()
 
     run = wait(client, start(client, demo=True), "approval_needed", "failed")
@@ -348,3 +349,40 @@ def test_the_web_app_loads_nothing_from_elsewhere(tmp_path: Path) -> None:
     assert response.text == "<h1>Ordo</h1>"
     assert "default-src 'self'" in response.headers["Content-Security-Policy"]
     assert response.headers["Cache-Control"] == "no-cache"
+
+
+def test_a_demo_run_survives_a_restart_of_the_app(
+    make_client: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real agents and tools, and the app's own start and stop."""
+
+    def restart() -> TestClient:
+        service = WorkflowService(app_settings, controllers.demo_controller)
+        monkeypatch.setattr(main, "get_workflow_service", lambda: service)
+        client = make_client()
+        app.dependency_overrides[get_workflow_service] = lambda: service
+        return client
+
+    client = restart()
+    run_id = start(client, demo=True)
+    before = wait(client, run_id, "approval_needed")
+    files = client.get(f"/workflow/{run_id}/files").json()
+    steps = client.get(f"/workflow/{run_id}/logs").json()
+    prompt = client.get(f"/workflow/{run_id}/logs/0").json()
+    client.__exit__(None, None, None)
+
+    client = restart()
+    assert client.get(f"/workflow/{run_id}").json() == before
+    assert client.get(f"/workflow/{run_id}/files").json() == files
+    assert client.get(f"/workflow/{run_id}/logs").json() == steps
+    assert client.get(f"/workflow/{run_id}/logs/0").json() == prompt
+    assert client.post(f"/workflow/{run_id}/continue").status_code == 409
+
+    for _ in range(2):
+        response = client.post(
+            f"/workflow/{run_id}/approve", json={"decision": "approve"}
+        )
+        assert response.status_code == 200
+        done = wait(client, run_id, "approval_needed", "completed", "failed")
+    assert done["status"] == "completed"
+    assert client.get("/workflow").json()[0]["passed_stages"][-1] == "tier_5_deployment"

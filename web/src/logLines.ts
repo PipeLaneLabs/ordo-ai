@@ -36,7 +36,7 @@ export function toLines(run: Run, entries: LogEntry[]): Line[] {
     stage: event.stage,
     kind: "decision",
     title: DECISIONS[event.kind] ?? eventTitle(event),
-    bad: ["rejected", "gave_up", "failed"].includes(event.kind),
+    bad: ["rejected", "gave_up", "failed", "interrupted"].includes(event.kind),
     event,
   }));
   return [...steps, ...decisions].toSorted((a, b) => a.at - b.at);

@@ -49,6 +49,11 @@ class Settings(BaseSettings):
         description="Directory that holds one workspace per workflow",
     )
 
+    runs_database: str = Field(
+        default="generated_artifacts/runs.db",
+        description="File in which the API saves its runs, for one server at a time",
+    )
+
     sandbox: Literal["required", "off"] = Field(
         default="required",
         description="Run generated code in a sandbox, or not at all. Needs Linux. "

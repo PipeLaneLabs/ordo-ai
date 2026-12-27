@@ -237,6 +237,7 @@
 [data-kind="rejected"],
 [data-kind="returned"],
 [data-kind="gave_up"],
+[data-kind="interrupted"],
 [data-kind="failed"] {
   --hue: var(--bad);
 }
@@ -244,6 +245,7 @@
   --hue: var(--build);
 }
 [data-kind="approved"],
+[data-kind="continued"],
 [data-kind="sent_back"],
 [data-kind="stopped"] {
   --hue: var(--ink);

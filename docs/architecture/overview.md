@@ -48,10 +48,10 @@ The API and the chat UI are separate processes. Each has its own `WorkflowServic
 
 ## State
 
-Workflow state is held in memory ([ADR-0002](adr/0002-in-memory-workflow-state.md)). A restart loses running workflows, and the API must run with one worker. Code for PostgreSQL, Redis and MinIO is in `src/storage/`, but workflows do not depend on it yet.
+The API saves its runs in one SQLite file ([ADR-0006](adr/0006-saved-runs-in-sqlite.md)). After a restart, a run that waited for approval still waits, and one that was at work can be continued. The API must run with one worker. The chat UI keeps its runs in memory. Code for PostgreSQL, Redis and MinIO is in `src/storage/`, but workflows do not depend on it yet.
 
 ## Trust boundaries
 
 - **Requests** need a JWT with the right permission. The chat UI has one user with a password, accepts pages only from its own address, and does not start without both. It has no roles or login limits, so keep it on the local machine. The web app has the same user: `POST /auth/login` gives it a token for 12 hours, and five wrong passwords lock an address for a minute. Its page may load nothing from another site, because it shows text that a model wrote.
 - **Model output** is untrusted. It reaches the disk and the tools only through `Workspace`, which refuses paths outside the workflow's directory and hides the service's secrets.
-- **Generated tests** still run as the service's own user. That is the largest open risk (D-01).
+- **Generated code** runs in a sandbox without a network and with access to its own project only ([ADR-0005](adr/0005-sandbox-for-generated-code.md)). It can still fill the disk (D-01).

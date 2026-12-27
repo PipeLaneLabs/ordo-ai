@@ -6,6 +6,8 @@ import {
   type LucideIcon,
   MessageSquareReply,
   Wrench,
+  Play,
+  PowerOff,
   X,
 } from "lucide-react";
 import { stageOf } from "./stages";
@@ -20,6 +22,8 @@ export const EVENT_ICONS: Record<EventKind, LucideIcon> = {
   approved: Check,
   sent_back: MessageSquareReply,
   stopped: CircleStop,
+  interrupted: PowerOff,
+  continued: Play,
   failed: CircleAlert,
 };
 
@@ -45,6 +49,10 @@ export function eventTitle(event: RunEvent): string {
       return `You sent it back to ${stageOf(event.target ?? "").name}`;
     case "stopped":
       return "You stopped the run";
+    case "interrupted":
+      return "The server stopped";
+    case "continued":
+      return `You continued with ${name.toLowerCase()}`;
     case "failed":
       return "The run failed";
   }

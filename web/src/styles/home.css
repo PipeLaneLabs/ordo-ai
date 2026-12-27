@@ -294,7 +294,8 @@
 .pill[data-status="completed"]::before {
   background: var(--deliver);
 }
-.pill[data-status="failed"]::before {
+.pill[data-status="failed"]::before,
+.pill[data-status="interrupted"]::before {
   background: var(--bad);
 }
 @keyframes blink {

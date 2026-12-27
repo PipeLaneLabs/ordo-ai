@@ -8,21 +8,21 @@ Someone describes a feature, watches the agents build it, reviews the changes an
 
 1. **New web app** in React and TypeScript, in place of Chainlit: live pipeline, code viewer, side-by-side changes, and approval or sending back with comments. **Built** in `web/`. Chainlit stays until the owner decides to remove it.
 2. **Sandbox** for generated code. **Built** ([ADR-0005](../architecture/adr/0005-sandbox-for-generated-code.md)).
-3. **Saved workflows** in PostgreSQL that survive a restart (D-02, D-03).
+3. **Saved workflows** that survive a restart. **Built** with SQLite instead of PostgreSQL ([ADR-0006](../architecture/adr/0006-saved-runs-in-sqlite.md)).
 4. **A GitHub pull request** with the finished code (D-05).
 5. **Published results** for a fixed set of tasks on several real models: success rate, cost and time.
 
 ## Next
 
-1. Make workflows survive a restart (D-02, D-03).
-2. Open a GitHub pull request with the finished code (D-05).
+1. Open a GitHub pull request with the finished code (D-05).
+2. Publish results on several models.
 
 ## Debt register
 
 | ID | Gap | Why it matters |
 |---|---|---|
 | D-01 | The sandbox does not limit the total disk space, or changes to the permissions of files that belong to the service's user | A hostile reply could fill the disk or disturb the service, but not read its files or connect |
-| D-02 | No durable checkpoints. `CheckpointManager` lacks `aget_tuple` and `aput_writes` and hides errors; `rollback_state` awaits a generator | A restart loses workflows; only one worker is possible |
+| D-02 | `CheckpointManager` and `checkpoint_repository.py` for PostgreSQL do not work, and nothing uses them since ADR-0006 | Dead code; remove it when the owner agrees |
 | D-03 | The schema is defined in `scripts/init_db.sql`, `migrations/` and the repository's SQL, and they disagree | The database layer cannot work as written |
 | D-04 | `DeviationHandler._check_circular_routing` compares an agent name with a node name, so it never matches | Only the rejection limit stops a loop |
 | D-05 | The commit agent exists but is not in the graph | It needs its own approval design first |
@@ -31,4 +31,5 @@ Someone describes a feature, watches the agents build it, reviews the changes an
 | D-08 | `ENABLE_*` feature flags and `TOTAL_BUDGET_TOKENS` are read by nothing | Setting them has no effect |
 | D-09 | `infrastructure_setup.py`, `observability.py`, `budget_guard.py` and `deviation_handler.py` are over 450 lines | Mostly prompt text; move it to files |
 | D-10 | `tests/unit/test_chainlit_app_extended.py` checks only values it creates itself | It adds to the count, not to confidence |
+| D-13 | Nothing deletes old runs, their files or their logs | The disk fills slowly |
 | D-12 | `langgraph.json` points to a missing `agent.py` | LangGraph Studio cannot start |

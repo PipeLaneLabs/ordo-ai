@@ -40,6 +40,7 @@ poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_se
 | `GET /workflow/{id}/logs/{number}` | The full prompt and answer, or what the tool printed | 200 |
 | `GET /workflow/{id}/download` | The newest files as a ZIP | 200 |
 | `POST /workflow/{id}/send-back` | Return the work to an agent with comments | 200 |
+| `POST /workflow/{id}/continue` | Go on with an interrupted workflow | 200 |
 | `POST /workflow/{id}/stop` | Stop it, so that it spends no more | 200 |
 
 **Start** takes `{"user_request": "Create a function that ..."}` and returns the status object. Add `model` and `code_model` to choose models, or `"demo": true` for the scripted example, which is free and ignores your request.
@@ -64,7 +65,7 @@ poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_se
 }
 ```
 
-`status` is one of `pending`, `in_progress`, `approval_needed`, `completed`, `failed`, `rejected` or `cancelled`.
+`status` is one of `pending`, `in_progress`, `approval_needed`, `completed`, `failed`, `rejected`, `cancelled` or `interrupted`. An interrupted workflow was at work when the server stopped. **Continue** starts that stage again.
 
 **Approve** takes `{"decision": "approve"}` or `{"decision": "reject", "reason": "..."}`. A rejection needs a reason and ends the workflow.
 
@@ -79,8 +80,8 @@ Errors have the form `{"detail": "..."}`.
 | 400 | A rejection without a reason |
 | 401 | The token is missing, expired or invalid |
 | 403 | The role lacks the permission |
-| 404 | No such workflow, or the server restarted since it began |
-| 409 | The workflow is not waiting for approval |
+| 404 | No such workflow |
+| 409 | The workflow is not waiting for this decision, or its files are gone |
 | 422 | The request body or ID is not valid |
 
 ## Service endpoints

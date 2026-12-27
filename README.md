@@ -86,13 +86,15 @@ Open `http://localhost:8000` and sign in with `CHAINLIT_USERNAME` and `CHAINLIT_
 
 Under your request you can pick one Gemini model for planning and another for code. The list shows their prices. `GOOGLE_MODEL` and `GOOGLE_CODE_MODEL` set the defaults. To use OpenRouter instead, set `PRIMARY_LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
 
-The older chat interface still works: `poetry run chainlit run src/chainlit_app/app.py --port 8080`. It is a separate process with its own workflows.
+Runs and their logs survive a restart of the server. A run that was at work waits until you press **Continue**.
+
+The older chat interface still works: `poetry run chainlit run src/chainlit_app/app.py --port 8080`. It is a separate process with its own workflows, which it does not save.
 
 **Letting other people use it:** in the chat interface, set `PLAYGROUND_MODE=true`. Each person then enters their own OpenRouter key, which pays for their workflows, and your keys are never used in the chat. Everyone shares one login, so share it only with people you trust.
 
 A real run costs money at your model provider. Generated code runs in a sandbox, without a network and with access to its own project folder only. That needs Linux: on Windows and macOS, use Docker or a codespace.
 
-`docker-compose.yml` also defines PostgreSQL, Redis, MinIO, Prometheus and Grafana. Workflows do not use PostgreSQL or MinIO yet ([ADR-0002](docs/architecture/adr/0002-in-memory-workflow-state.md)).
+`docker-compose.yml` also defines PostgreSQL, Redis, MinIO, Prometheus and Grafana. Workflows do not use PostgreSQL or MinIO: runs are saved in one SQLite file ([ADR-0006](docs/architecture/adr/0006-saved-runs-in-sqlite.md)).
 
 ## Quality
 

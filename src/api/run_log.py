@@ -25,6 +25,16 @@ class RunLog:
         self._tokens = 0
         self._cost = 0.0
 
+    def restore(
+        self, events: list[RunEvent], running: str | None, *, tokens: int, cost: float
+    ) -> None:
+        """Continue the log of a run that was saved with these totals."""
+        self.events = events
+        self.running = running
+        self._tokens, self._cost = tokens, cost
+        if events:
+            self._last_time = events[-1].at
+
     def add_stage(self, state: WorkflowState) -> None:
         """Record that a stage ended, and work out which one runs now."""
         node = state["current_task"]
@@ -61,10 +71,11 @@ class RunLog:
         kind: EventKind,
         stage: str,
         issues: list[str] | None = None,
+        at: datetime | None = None,
         **details: Any,
     ) -> None:
         """Record one event, with the files that changed since the last one."""
-        now = datetime.now(UTC)
+        now = at or datetime.now(UTC)
         number = len(self.events)
         self.events.append(
             RunEvent(

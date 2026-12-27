@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -12,6 +11,8 @@ from uuid import UUID, uuid4
 
 import structlog
 
+from src.api.controllers import ControllerFactory, rebuild, shared_budget_guard
+from src.api.run_archive import RunArchive, RunRecord, spent_since
 from src.api.run_log import RunLog
 from src.api.schemas import (
     AgentTier,
@@ -30,18 +31,22 @@ from src.exceptions import (
     WorkflowError,
 )
 from src.observability.metrics import workflows_completed_total, workflows_started_total
-from src.observability.trace import LogEntry, LogText
-from src.orchestration.budget_guard import BudgetGuard
+from src.observability.trace import LogEntry, LogState, LogText
 from src.orchestration.controller import OrchestrationController
 from src.orchestration.factory import build_controller
-from src.orchestration.nodes import PIPELINE
+from src.orchestration.nodes import DEVIATION_NODE, PIPELINE
 from src.orchestration.state import WorkflowState
+from src.storage.run_store import RunStore
 from src.storage.workspace import Workspace
 
 logger = structlog.get_logger()
 
-ControllerFactory = Callable[[str], OrchestrationController]
+# Makes the factory for a run from before a restart: demo or not, and its two models.
+Rebuild = Callable[..., ControllerFactory]
+# What began the present stretch of work is behind these two in the log.
+_RESTARTS = frozenset({EventKind.INTERRUPTED, EventKind.CONTINUED})
 
+_WORKING = frozenset({WorkflowStatus.PENDING, WorkflowStatus.IN_PROGRESS})
 _PHASE_STATUS = {
     "completed": WorkflowStatus.COMPLETED,
     "paused": WorkflowStatus.APPROVAL_NEEDED,
@@ -54,35 +59,54 @@ class WorkflowNotFoundError(WorkflowError):
 
 
 class NotAwaitingApprovalError(WorkflowError):
-    """Raised when a decision arrives for a workflow that is not paused."""
-
-
-@dataclass
-class _Record:
-    status: WorkflowStatusResponse
-    controller: OrchestrationController
-    request: str
-    log: RunLog
-    demo: bool = False
-    models: tuple[str, str] = ("", "")
-    failure: str | None = None
-    passed: list[str] = field(default_factory=list)
-    task: asyncio.Task[None] | None = field(default=None)
+    """Raised when a decision arrives for a workflow that does not wait for it."""
 
 
 class WorkflowService:
     """Start, inspect and approve workflows.
 
-    Records and paused workflows live in this process's memory: they are lost on a
-    restart and are not shared between server workers.
+    Runs live in this process's memory, so there can be one server worker. After
+    ``open`` they are also saved, and survive a restart.
     """
 
     def __init__(
-        self, app_settings: Settings, controller_factory: ControllerFactory
+        self,
+        app_settings: Settings,
+        controller_factory: ControllerFactory,
+        rebuild: Rebuild | None = None,
     ) -> None:
+        """Create a service without any runs.
+
+        Args:
+            app_settings: Budget limits and the directory of the workspaces.
+            controller_factory: Builds the controller of a new run.
+            rebuild: Returns the factory for a run from before a restart (default:
+                always ``controller_factory``).
+        """
         self._settings = app_settings
         self._build = controller_factory
-        self._records: dict[UUID, _Record] = {}
+        self._rebuild = rebuild or (lambda **_: controller_factory)
+        self._records: dict[UUID, RunRecord] = {}
+        self._archive: RunArchive | None = None
+
+    def open(self, store: RunStore) -> None:
+        """Bring back the saved runs, and save every run from now on.
+
+        A run that was at work when the server stopped does not go on by itself: it
+        costs money, and it may be what stopped the server.
+        """
+        self._archive = RunArchive(store, Path(self._settings.workspace_dir))
+        for record in self._archive.load():
+            self._records[record.status.workflow_id] = record
+            if record.status.status in _WORKING:
+                self._archive.read_texts(record)
+                self._interrupt(record, at=record.status.updated_at)
+
+    def spent_this_month(self) -> float:
+        """Return what the runs that this server knows cost this month, in USD."""
+        now = datetime.now(UTC)
+        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        return spent_since(list(self._records.values()), start)
 
     def start(
         self,
@@ -99,14 +123,15 @@ class WorkflowService:
             controller_factory: Builds this workflow only, for example with the
                 user's own key and models.
             demo: The replies are scripted, so the run costs nothing.
-            models: The model for most agents, and for those that write code. Only
-                shown to people: the factory decides what runs.
+            models: The model for most agents, and for those that write code. The
+                factory decides what runs; these are shown, and used after a restart.
         """
         workflow_id = uuid4()
         controller = (controller_factory or self._build)(str(workflow_id))
         now = datetime.now(UTC)
-        record = _Record(
+        record = RunRecord(
             controller=controller,
+            trace=controller.trace,
             request=user_request,
             log=RunLog(
                 Workspace(Path(self._settings.workspace_dir) / str(workflow_id)), now
@@ -130,6 +155,8 @@ class WorkflowService:
             ),
         )
         self._records[workflow_id] = record
+        self._watch_steps(record)
+        self._save(record)
         workflows_started_total.inc()
         self._follow(record, controller.stream(user_request, str(workflow_id)))
         return record.status
@@ -152,11 +179,12 @@ class WorkflowService:
         """
         record = self._waiting(workflow_id)
         if approve:
+            controller = self._controller(record)
             gate = record.log.events[-1].stage
             record.log.add(EventKind.APPROVED, gate)
             record.log.running = gate
             self._set(record, status=WorkflowStatus.IN_PROGRESS)
-            self._follow(record, record.controller.resume(str(workflow_id)))
+            self._follow(record, controller.resume(record.id))
         else:
             record.log.add(EventKind.STOPPED, record.log.events[-1].stage)
             self._finish(record, WorkflowStatus.REJECTED)
@@ -176,12 +204,49 @@ class WorkflowService:
         nodes = [stage.node for stage in PIPELINE]
         if nodes.index(target) >= nodes.index(gate):
             raise NotAwaitingApprovalError("That stage has not run yet")
+        controller = self._controller(record)
         record.log.add(EventKind.SENT_BACK, gate, [comments], target=target)
         record.log.running = target
         self._set(record, status=WorkflowStatus.IN_PROGRESS)
-        self._follow(
-            record, record.controller.send_back(str(workflow_id), target, comments)
+        self._follow(record, controller.send_back(record.id, target, comments))
+        return record.status
+
+    def continue_run(self, workflow_id: UUID) -> WorkflowStatusResponse:
+        """Go on with a run that the server's stop interrupted.
+
+        The stage that was at work starts again. If a person still had to approve it,
+        the run waits for that instead.
+
+        Raises:
+            WorkflowNotFoundError: If the ID is unknown.
+            NotAwaitingApprovalError: If the run was not interrupted.
+        """
+        record = self._record(workflow_id)
+        if record.status.status is not WorkflowStatus.INTERRUPTED:
+            raise NotAwaitingApprovalError(
+                f"Workflow is {record.status.status.value}, not interrupted"
+            )
+        controller = self._controller(record)
+        stage = record.log.running or PIPELINE[0].node
+        before = next(
+            (e for e in reversed(record.log.events) if e.kind not in _RESTARTS), None
         )
+        record.log.add(EventKind.CONTINUED, stage)
+        decided = before and before.kind in (EventKind.APPROVED, EventKind.SENT_BACK)
+        if controller.needs_approval(stage) and not decided:
+            record.log.running = None
+            record.log.add(EventKind.APPROVAL_NEEDED, stage)
+            self._set(record, status=WorkflowStatus.APPROVAL_NEEDED)
+            return record.status
+        self._set(record, status=WorkflowStatus.IN_PROGRESS)
+        if before and before.kind is EventKind.SENT_BACK:
+            comments = "\n".join(before.issues)
+            states = controller.send_back(record.id, stage, comments)
+        elif record.state:
+            states = controller.resume(record.id)
+        else:
+            states = controller.stream(record.request, record.id)
+        self._follow(record, states)
         return record.status
 
     def stop(self, workflow_id: UUID) -> WorkflowStatusResponse:
@@ -201,7 +266,7 @@ class WorkflowService:
         return record.status
 
     def list_runs(self) -> list[RunSummary]:
-        """Return every run that this process knows, the newest first."""
+        """Return every run that the server knows, the newest first."""
         return [
             RunSummary(
                 **record.status.model_dump(),
@@ -228,7 +293,9 @@ class WorkflowService:
             demo=record.demo,
             model=record.models[0],
             code_model=record.models[1],
-            running_stage=record.log.running,
+            running_stage=(
+                record.log.running if record.status.status in _WORKING else None
+            ),
             failure=record.failure,
             events=record.log.events,
         )
@@ -247,7 +314,7 @@ class WorkflowService:
         Raises:
             WorkflowNotFoundError: If the ID is unknown.
         """
-        return self._record(workflow_id).controller.trace.entries
+        return self._record(workflow_id).trace.entries
 
     def log_text(self, workflow_id: UUID, number: int) -> LogText:
         """Return what one model call or tool run was given, and what came back.
@@ -256,9 +323,9 @@ class WorkflowService:
             WorkflowNotFoundError: If the ID is unknown.
             LookupError: If the run has no such log entry.
         """
-        return self._record(workflow_id).controller.trace.text(number)
+        return self._record(workflow_id).trace.text(number)
 
-    def _waiting(self, workflow_id: UUID) -> _Record:
+    def _waiting(self, workflow_id: UUID) -> RunRecord:
         record = self._record(workflow_id)
         if record.status.status is not WorkflowStatus.APPROVAL_NEEDED:
             raise NotAwaitingApprovalError(
@@ -267,43 +334,92 @@ class WorkflowService:
         return record
 
     async def shutdown(self) -> None:
-        """Cancel running workflows and wait until they have stopped."""
+        """Interrupt running workflows, wait until they have stopped, and save them."""
         tasks = [r.task for r in self._records.values() if r.task and not r.task.done()]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        if self._archive:
+            self._archive.close()
+            self._archive = None
 
-    def _record(self, workflow_id: UUID) -> _Record:
+    def _record(self, workflow_id: UUID) -> RunRecord:
         try:
-            return self._records[workflow_id]
+            record = self._records[workflow_id]
         except KeyError:
             raise WorkflowNotFoundError(f"No workflow {workflow_id}") from None
+        if self._archive:
+            self._archive.read_texts(record)
+        return record
 
-    def _follow(self, record: _Record, states: AsyncIterator[WorkflowState]) -> None:
+    def _controller(self, record: RunRecord) -> OrchestrationController:
+        """Return the run's controller, and build it again after a restart."""
+        if record.controller is None:
+            if not (Path(self._settings.workspace_dir) / record.id).is_dir():
+                raise NotAwaitingApprovalError(
+                    "The working files of this run are gone, so it cannot go on"
+                )
+            factory = self._rebuild(demo=record.demo, models=record.models)
+            controller = factory(record.id)
+            texts = {
+                e.number: record.trace.text(e.number) for e in record.trace.entries
+            }
+            controller.trace.restore(record.trace.entries, texts)
+            record.controller, record.trace = controller, controller.trace
+            self._watch_steps(record)
+        return record.controller
+
+    def _watch_steps(self, record: RunRecord) -> None:
+        record.trace.on_step_end = lambda: self._save(record)
+
+    def _save(self, record: RunRecord) -> None:
+        if self._archive:
+            self._archive.save(record)
+
+    def _interrupt(self, record: RunRecord, at: datetime | None = None) -> None:
+        """Mark that the server stopped while the run was at work."""
+        for step in record.trace.entries:
+            if step.seconds is None:
+                step.state = LogState.FAILED
+                step.note = "The server stopped before it finished"
+        stage = record.log.running or PIPELINE[0].node
+        record.log.add(EventKind.INTERRUPTED, stage, at=at)
+        self._set(record, status=WorkflowStatus.INTERRUPTED)
+
+    def _follow(self, record: RunRecord, states: AsyncIterator[WorkflowState]) -> None:
         record.task = asyncio.create_task(self._consume(record, states))
 
     async def _consume(
-        self, record: _Record, states: AsyncIterator[WorkflowState]
+        self, record: RunRecord, states: AsyncIterator[WorkflowState]
     ) -> None:
-        workflow_id = str(record.status.workflow_id)
         try:
+            if record.restore and record.controller and record.state:
+                await record.controller.restore(record.state, record.node)
+            record.restore = False
             async for state in states:
                 self._apply(record, state)
         except asyncio.CancelledError:
             if record.status.completed_at is None:
-                self._finish(record, WorkflowStatus.CANCELLED)
+                if self._archive:
+                    self._interrupt(record)
+                else:
+                    self._finish(record, WorkflowStatus.CANCELLED)
             raise
         except Exception as e:
             # Task boundary: record the failure, or it would be lost with the task.
-            logger.exception("workflow_failed", workflow_id=workflow_id)
+            logger.exception("workflow_failed", workflow_id=record.id)
             record.failure = _explain(e)
             stage = record.log.running or record.status.current_agent
             record.log.running = None
             record.log.add(EventKind.FAILED, stage, [record.failure])
             self._finish(record, WorkflowStatus.FAILED)
 
-    def _apply(self, record: _Record, state: WorkflowState) -> None:
+    def _apply(self, record: RunRecord, state: WorkflowState) -> None:
         """Copy the graph's state into the API status."""
+        if state["current_phase"] != "paused":
+            repaired = record.log.running == DEVIATION_NODE
+            record.node = DEVIATION_NODE if repaired else state["current_task"]
+            record.state = state
         record.log.add_stage(state)
         record.passed = list(state["quality_gates_passed"])
         done = len(state["quality_gates_passed"])
@@ -325,15 +441,15 @@ class WorkflowService:
         if record.status.status in (WorkflowStatus.COMPLETED, WorkflowStatus.FAILED):
             self._finish(record, record.status.status)
 
-    def _finish(self, record: _Record, status: WorkflowStatus) -> None:
+    def _finish(self, record: RunRecord, status: WorkflowStatus) -> None:
         workflows_completed_total.labels(status=status.value).inc()
         self._set(record, status=status, completed_at=datetime.now(UTC))
 
-    @staticmethod
-    def _set(record: _Record, **changes: object) -> None:
+    def _set(self, record: RunRecord, **changes: object) -> None:
         record.status = record.status.model_copy(
             update={**changes, "updated_at": datetime.now(UTC)}
         )
+        self._save(record)
 
 
 def _explain(error: Exception) -> str:
@@ -352,12 +468,6 @@ def _explain(error: Exception) -> str:
 
 
 @lru_cache(maxsize=1)
-def shared_budget_guard() -> BudgetGuard:
-    """Return the guard that holds the monthly limit for the owner's keys."""
-    return BudgetGuard()
-
-
-@lru_cache(maxsize=1)
 def get_workflow_service() -> WorkflowService:
     """Return the process-wide service; tests override this dependency."""
     return WorkflowService(
@@ -365,4 +475,5 @@ def get_workflow_service() -> WorkflowService:
         lambda workflow_id: build_controller(
             settings, workflow_id, budget_guard=shared_budget_guard()
         ),
+        rebuild,
     )

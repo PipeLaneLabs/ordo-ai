@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from asyncio import CancelledError
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -66,6 +66,15 @@ class Trace:
         self.entries: list[LogEntry] = []
         self._texts: list[LogText] = []
         self._clean = clean
+        self.on_step_end: Callable[[], None] = lambda: None
+
+    def restore(
+        self, entries: list[LogEntry], texts: Mapping[int, LogText] | None = None
+    ) -> None:
+        """Continue a record that was saved. A step without texts gets empty ones."""
+        self.entries = entries
+        saved = texts or {}
+        self._texts = [saved.get(e.number, LogText(given="")) for e in entries]
 
     def text(self, number: int) -> LogText:
         """Return the texts of a step.
@@ -109,6 +118,7 @@ class Trace:
         finally:
             entry.seconds = round(time.monotonic() - started, 2)
             text.result = self._shorten(step.result)
+            self.on_step_end()
 
     def _shorten(self, text: str) -> str:
         cleaned = self._clean(text)
