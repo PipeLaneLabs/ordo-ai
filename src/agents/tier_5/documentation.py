@@ -175,9 +175,10 @@ Leave out a file that the project does not need.
    or optimal only if the code guarantees it, and state its limits
 2. **Be short:** a small project needs a short README
 3. **Runnable examples:** the app runs all ```python blocks of a file together, in order,
-   and rejects the document if one fails. Import by the package name, and show output in
-   a comment. Put signatures in the text, not in a block. Install with `pip install .`, test with `pip install -e ".[dev]"` and
-   `pytest`
+   and rejects the document if one fails. Import by the package name, and show
+   results with `assert`, which the app checks, not in a comment, which nothing checks.
+   Put signatures in the text, not in a block. Install with `pip install .`, test with
+   `pip install -e ".[dev]"` and `pytest`
 4. **Be plain:** simple language, with examples that run as they are
 5. **Invent nothing:** no licence, support address or repository URL that is not above
 
