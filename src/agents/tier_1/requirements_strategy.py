@@ -10,7 +10,7 @@ Translates user requests into structured requirements with:
 
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
@@ -18,7 +18,6 @@ from src.orchestration.state import WorkflowState
 class RequirementsStrategyAgent(BaseAgent):
     """Tier 1 agent for requirements analysis and strategy definition.
 
-    Uses DeepSeek-R1 for deep reasoning about user requirements.
     Generates REQUIREMENTS.md with structured requirements.
 
     Attributes:
@@ -26,6 +25,7 @@ class RequirementsStrategyAgent(BaseAgent):
     """
 
     default_token_budget: ClassVar[int] = 8000
+    output_document: ClassVar[str | None] = "REQUIREMENTS.md"
 
     async def _build_prompt(
         self,
@@ -77,12 +77,30 @@ REQUIREMENTS.md document.
    - Third-party dependencies
    - Platform/environment constraints
 
-4. **Acceptance Criteria**
+4. **Rules That Always Hold**
+   - What must be true for every valid input, such as "the parts add up to the total" or
+     "the output is sorted". Later agents test these on random inputs, so make each one
+     exact, and check that it is really true
+   - Where numbers are divided or rounded: the unit, and how the remainder is shared out
+     fairly, such as one cent each to the first people
+   - If the request asks for the best possible result, such as the fewest or the
+     shortest, require exactly that. A greedy method is rarely the best possible, so ask
+     for an exact search, and set the input size up to which it must be exact. Larger input
+     must still get a good answer within a second
+   - If it does not ask for that, do not promise it
+   - Where people type text or names: what happens to accents and other alphabets. Never
+     let "Café" turn into "Caf"
+
+5. **How People Use It**
+   - A request for a function or a library gets only that. Any other request gets a
+     command that a person can run on their own input, with an example
+
+6. **Acceptance Criteria**
    - Measurable, testable criteria for each requirement
    - Definition of Done
    - Success metrics
 
-5. **Security Requirements**
+7. **Security Requirements**
    - Authentication mechanisms
    - Authorization/access control
    - Data encryption (at rest, in transit)
@@ -187,7 +205,7 @@ Generate a REQUIREMENTS.md document with the following structure:
 3. **Be Complete:** Cover all aspects of the user request
 4. **Be Realistic:** Consider feasibility and constraints
 5. **Think Security:** Security is not optional
-6. **Use Standards:** Follow IEEE 830 best practices
+6. **Decide:** Leave no question open. Make the choice and list it under Assumptions
 
 ## Respond with the complete REQUIREMENTS.md content
 """
@@ -209,13 +227,7 @@ Generate a REQUIREMENTS.md document with the following structure:
             Parsed requirements with validation
         """
         # Extract content
-        content = response.content.strip()
-
-        # Remove markdown code blocks if present
-        if content.startswith("```markdown"):
-            content = content.split("```markdown")[1].split("```")[0].strip()
-        elif content.startswith("```"):
-            content = content.split("```")[1].split("```")[0].strip()
+        content = unfence(response.content)
 
         # Validate that essential sections exist
         required_sections = [

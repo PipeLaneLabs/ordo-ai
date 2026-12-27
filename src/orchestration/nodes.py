@@ -65,6 +65,10 @@ def _files_gate(result: dict[str, Any]) -> list[str]:
     return []
 
 
+def _examples_gate(result: dict[str, Any]) -> list[str]:
+    return [str(problem) for problem in result.get("example_problems") or []]
+
+
 @dataclass(frozen=True)
 class Stage:
     """One step of the workflow.
@@ -100,19 +104,21 @@ PIPELINE: tuple[Stage, ...] = (
         _status_gate("status", "Static analysis", "critical_issues"),
     ),
     Stage(
-        "tier_3_quality", "development", _status_gate("status", "Tests and coverage")
+        "tier_3_quality",
+        "development",
+        _status_gate("status", "Tests and coverage", "problems"),
     ),
     Stage(
         "tier_4_security",
         "validation",
-        _status_gate("security_status", "Security validation"),
+        _status_gate("security_status", "Security validation", "security_findings"),
     ),
     Stage(
         "tier_4_product",
         "validation",
-        _status_gate("acceptance_status", "Product validation"),
+        _status_gate("acceptance_status", "Product validation", "acceptance_problems"),
     ),
-    Stage("tier_5_docs", "delivery"),
+    Stage("tier_5_docs", "delivery", _examples_gate),
     Stage("tier_5_deployment", "delivery"),
 )
 
@@ -151,6 +157,11 @@ def make_stage_node(stage: Stage, agent: Agent) -> Node:
                 reason="quality_gate",
             ).inc()
             log.warning("stage_rejected", issues=issues)
+            rejections = state.get("stage_rejections") or {}
+            updated["stage_rejections"] = {
+                **rejections,
+                stage.node: rejections.get(stage.node, 0) + 1,
+            }
             return increment_rejection_count(updated)
 
         updated["quality_gates_passed"] = [
@@ -188,9 +199,15 @@ def make_deviation_node(agent: Agent) -> Node:
             return escalated
 
         decision: Any = updated["partial_artifacts"]["routing_decision"]
+        nodes = [stage.node for stage in PIPELINE]
+        rejected_by = state["current_task"]
+        if rejected_by in nodes and nodes.index(decision["target_agent"]) > nodes.index(
+            rejected_by
+        ):
+            # Going forward would skip the gate that rejected, so repeat that stage.
+            decision = {**decision, "target_agent": rejected_by}
         updated["routing_decision"] = {k: str(v) for k, v in decision.items()}
         # Everything from the target onward must pass again.
-        nodes = [stage.node for stage in PIPELINE]
         redo = nodes[nodes.index(decision["target_agent"]) :]
         updated["quality_gates_passed"] = [
             n for n in state["quality_gates_passed"] if n not in redo

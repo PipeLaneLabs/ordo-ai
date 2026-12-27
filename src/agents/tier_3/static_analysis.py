@@ -37,7 +37,7 @@ class StaticAnalysisAgent(BaseAgent):
 
     Attributes:
         name: Agent name ("StaticAnalysisAgent")
-        llm_client: LLM provider client (Gemini-2.5-Flash recommended)
+        llm_client: LLM provider client
         budget_guard: Budget tracking and enforcement
         settings: Application settings
         token_budget: 2,000 tokens
@@ -66,14 +66,24 @@ class StaticAnalysisAgent(BaseAgent):
         Returns:
             Updated workflow state with analysis results
         """
-        # 1. Run static analysis tools
+        # 1. Format the code, then run static analysis tools on it
+        updated_state = await self._format_code(state)
         tool_results = await self._run_analysis_tools()
 
         # 2. Proceed with standard execution (build prompt -> call LLM -> parse)
         # Note: tool_results are passed via state for LLM context
-        updated_state = state.copy()
         updated_state["tool_results"] = {k: dict(v) for k, v in tool_results.items()}
         return await super().execute(updated_state)
+
+    async def _format_code(self, state: WorkflowState) -> WorkflowState:
+        """Fix the layout and import order, which need no judgement and no model.
+
+        Later stages read the code from the state, so it gets the formatted files.
+        """
+        await self._format_python()
+        updated = state.copy()
+        updated["code_files"] = await self._reread(state.get("code_files") or {})
+        return updated
 
     async def _run_analysis_tools(self) -> dict[str, CommandResult]:
         """Run static analysis tools in parallel.
@@ -90,7 +100,11 @@ class StaticAnalysisAgent(BaseAgent):
         tools = {
             "black": ["black", "--check", "src/"],
             "ruff": ["ruff", "check", "src/"],
-            "mypy": ["mypy", "src/", "--ignore-missing-imports"],
+            # Without the flag, mypy finds src/a.py twice when src/b.py imports src.a.
+            "mypy": [
+                *("mypy", "src/"),
+                *("--ignore-missing-imports", "--explicit-package-bases"),
+            ],
             "radon": ["radon", "cc", "src/", "-a", "-nb"],
         }
         results = await asyncio.gather(
@@ -309,14 +323,25 @@ Also provide JSON summary:
             result["status"] = "REJECTED"
             result["critical_issues"] = failures
             result["critical_issues_count"] = len(failures)
+        elif state.get("tool_results") and result["status"] == "REJECTED":
+            # Nor can a model reject on taste what every tool accepts.
+            result["status"] = "APPROVED"
+            result["critical_issues"] = []
+            result["critical_issues_count"] = 0
 
         return result
 
     @staticmethod
     def _failed_tools(tool_results: dict[str, dict[str, Any]]) -> list[str]:
-        """Describe each blocking tool that failed (radon is advisory)."""
+        """Describe each tool that failed, and each function that is too complex."""
+        complexity = tool_results.get("radon", {}).get("stdout", "")
         return [
-            f"{tool}: {(run['stdout'] or run['stderr']).strip()[:500]}"
+            f"radon: {line.strip()}: split it, the limit is a complexity of 10"
+            for line in complexity.splitlines()
+            # Radon grades 11 and above as C or worse. A class line is an average.
+            if re.search(r"^\s+[FM] .* - [C-F]$", line)
+        ] + [
+            f"{tool}: {(run['stdout'] or run['stderr']).strip()[:1500]}"
             for tool in ("black", "ruff", "mypy")
             if (run := tool_results.get(tool)) and run["return_code"] != 0
         ]

@@ -38,8 +38,8 @@ def security_agent(mock_llm_client, mock_budget_guard, mock_settings):
 async def test_initialization(security_agent):
     assert security_agent.name == "SecurityValidator"
     assert security_agent.token_budget == 6000
-    assert security_agent._get_temperature() == 0.5
-    assert security_agent._estimate_cost() == 0.0
+    assert security_agent._get_temperature() == 0.1
+    assert security_agent._estimate_cost() > 0
 
 
 @pytest.mark.asyncio

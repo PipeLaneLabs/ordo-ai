@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import re
-import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +16,7 @@ from typing import Any, ClassVar
 import aiofiles
 
 from src.agents.base_agent import BaseAgent
+from src.agents.generated_tests import explain, run_tests
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 from src.storage.workspace import CommandResult
@@ -47,7 +47,7 @@ class QualityEngineerAgent(BaseAgent):
 
     Attributes:
         name: Agent name ("QualityEngineerAgent")
-        llm_client: LLM provider client (DeepSeek-V3.2 recommended)
+        llm_client: LLM provider client
         budget_guard: Budget tracking and enforcement
         settings: Application settings
         token_budget: 12,000 tokens
@@ -116,138 +116,36 @@ Rejection Count: {rejection_count}
 
 ## Testing Requirements
 
-### 1. Unit Tests (tests/unit/)
-- Test all public functions and methods
-- Test edge cases and boundary conditions
-- Test error handling and exceptions
-- Use `pytest.mark.asyncio` for async functions
-- Mock external dependencies (DB, LLM, Redis, MinIO)
-- Follow Arrange-Act-Assert pattern
-- Target: 70%+ code coverage
-
-### 2. Integration Tests (tests/integration/)
-- Test tier transitions and agent interactions
-- Test API endpoints with FastAPI TestClient
-- Test database operations with test database
-- Test checkpoint persistence and recovery
-- Mock LLM calls to avoid API costs
-
-### 3. End-to-End Tests (tests/e2e/)
-- Test critical user flows (happy path)
-- Test complete workflow execution
-- Use mocks for external services
-- Verify all primary files created
-
-### 4. Mocking Strategy (Phase Isolation)
-- If code depends on future phase artifacts, generate mocks immediately
-- Mock unavailable dependencies (e.g., MockAgent for Controller testing)
-- Do NOT defer testing - verify logic now with mocks
+- Test every public function: normal use, edge cases and errors. Reach 70% coverage or
+  more, counted in the test process itself
+- Take the expected values from the requirements, not from the code. Work each one out
+  step by step before you write it down: a wrong expected value rejects good code
+- Where several answers are correct, test the property that must hold, such as "the
+  payments settle every balance", and not one order or one list
+- For each rule that must always hold, write one test that checks it on at least 200
+  random inputs from `random.Random(0)`, sizes and awkward values included. This finds
+  the faults that hand-picked examples miss
+- If the result must be the best possible, such as the fewest or the shortest, compare it
+  with a simple brute-force answer on small random inputs
+- Import the product as its users do: `from package_name import ...`, never from `src`
+- Write integration tests only where parts work together, and mock only what is outside
+  the project
+- If a test above failed, decide first who is wrong. If the test is, correct that file
+  under the same name, even if another agent wrote it. If the code is, keep the test
 
 ## Coding Standards for Tests
 
-1. **Type Hints:** All test functions MUST have type hints
-2. **Docstrings:** Clear test descriptions
-3. **Fixtures:** Use pytest fixtures for reusable setup (conftest.py)
-4. **Assertions:** Use descriptive assertion messages
-5. **Coverage:** Aim for 70%+ coverage
-6. **Performance:** Mark slow tests with `@pytest.mark.slow`
-7. **Isolation:** Each test should be independent
-
-## Test File Structure
-
-```
-tests/
-├── conftest.py              # Shared fixtures
-├── unit/
-│   ├── test_config.py       # Unit tests for config
-│   ├── test_budget_guard.py # Unit tests for budget guard
-│   └── ...
-├── integration/
-│   ├── test_checkpoint_manager.py
-│   ├── test_llm_clients.py
-│   └── ...
-└── e2e/
-    └── test_full_workflow.py
-```
-
-## Example Test (Unit Test)
-
-```python
-import pytest
-from unittest.mock import AsyncMock, MagicMock
-from src.config import Settings
-
-@pytest.mark.asyncio
-async def test_budget_guard_reserve_budget() -> None:
-    \"\"\"Test budget reservation within limits.\"\"\"
-    # Arrange
-    settings = Settings(max_tokens_per_workflow=100000)
-    budget_guard = BudgetGuard(settings)
-    state = {{"workflow_id": "test-001", "tokens_used": 0}}
-    # Act
-    budget_guard.reserve_budget(
-        operation_name="test_operation",
-        estimated_tokens=5000,
-        estimated_cost_usd=0.005,
-        workflow_state=state
-    )
-    # Assert
-    assert state["tokens_reserved"] == 5000
-    assert state["cost_reserved_usd"] == 0.005
-```
-
-## Example Test (Integration Test)
-
-```python
-import pytest
-from fastapi.testclient import TestClient
-from src.main import app
-
-@pytest.mark.integration
-def test_workflow_start_endpoint() -> None:
-    \"\"\"Test POST /workflow/start endpoint.\"\"\"
-    # Arrange
-    client = TestClient(app)
-    request_data = {{
-        "user_request": "Create a simple FastAPI hello world endpoint"
-    }}
-
-    # Act
-    response = client.post("/workflow/start", json=request_data)
-
-    # Assert
-    assert response.status_code == 200
-    assert "workflow_id" in response.json()
-```
+Type hints, a one-line docstring, no dependence on other tests, on time or on the
+network, and `pytest.mark.asyncio` on async tests.
 
 ## Output Format
 
-Provide test files in markdown code blocks:
+Put every file in a code block of its own, with its path on the first line. A block
+without a path is not saved. Paths start with `tests/`:
 
 ```python:tests/unit/test_filename.py
-# Test file content
+# Complete test file
 ```
-
-```python:tests/integration/test_filename.py
-# Test file content
-```
-
-```python:tests/e2e/test_filename.py
-# Test file content
-```
-
-```python:tests/conftest.py
-# Shared fixtures
-```
-
-## Important Notes
-
-- Generate tests for ALL public functions in the source code
-- Include both positive and negative test cases
-- Mock external dependencies to avoid API costs
-- Ensure tests are deterministic (no random failures)
-- Follow pytest best practices
-- Target 70%+ code coverage
 
 Begin test generation now.
 """
@@ -279,8 +177,8 @@ Begin test generation now.
         test_files: dict[str, str] = {}
 
         # 1. Save Test Files
-        pattern = r"```(?:(\w+):)?([^\n]+)\n(.*?)```"
-        matches = re.finditer(pattern, content, re.DOTALL)
+        pattern = r"^```(?:(\w+):)?([^\n]+)\n(.*?)^```\s*$"
+        matches = re.finditer(pattern, content, re.DOTALL | re.MULTILINE)
 
         for match in matches:
             filename = match.group(2).strip()
@@ -291,6 +189,8 @@ Begin test generation now.
                 await self._write_file(filename, code_content)
                 test_files[filename] = code_content
 
+        await self._format_python()
+        test_files = await self._reread(test_files)
         files_created = list(test_files)
 
         # 2. Run Pytest with Coverage
@@ -313,6 +213,7 @@ Begin test generation now.
         )
 
         return {
+            "problems": self._problems(test_results, files_created, coverage_percent),
             "files_created": files_created,
             "test_files": test_files,
             "quality_report": report,
@@ -371,15 +272,10 @@ Begin test generation now.
             Dictionary with return_code, stdout, stderr
         """
         self._last_pytest_run_at = time.monotonic()
-        # Without this file, an installed package named "src", such as this project
-        # after `poetry install`, is imported instead of the generated code.
-        if (self.workspace.root / "src").is_dir():
-            self.workspace.resolve("src/__init__.py").touch()
-        return await self.workspace.run(
-            [
-                *(sys.executable, "-m", "pytest", "tests/", "-v"),
-                *("--cov=src", "--cov-report=term-missing", "--cov-report=json"),
-            ]
+        return await run_tests(
+            self.workspace,
+            *("tests/", "-v", "--cov=src"),
+            *("--cov-report=term-missing", "--cov-report=json"),
         )
 
     def _extract_coverage(self, results: CommandResult) -> float:
@@ -415,6 +311,23 @@ Begin test generation now.
             logger.warning("Failed to read coverage.json: %s", e)
 
         return 0.0
+
+    @staticmethod
+    def _problems(
+        results: CommandResult, new_tests: list[str], coverage: float
+    ) -> list[str]:
+        """Say what is wrong in a form that the next agent can act on."""
+        problems = []
+        if results["return_code"] != 0:
+            problems.append(f"pytest failed:\n{explain(results)}")
+        if coverage < 70.0:
+            problems.append(f"Coverage is {coverage:.1f}%, below 70%")
+        if problems and not new_tests:
+            problems.append(
+                "The reply held no test file: each block needs a path, such as "
+                "```python:tests/unit/test_name.py"
+            )
+        return problems
 
     def _is_approved(self, results: CommandResult, coverage: float) -> bool:
         """Determine if tests pass quality gate.

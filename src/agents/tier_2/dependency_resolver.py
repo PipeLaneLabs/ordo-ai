@@ -8,17 +8,22 @@ Manages project dependencies with:
 - System-level dependency identification
 """
 
+import re
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+
+# Text that says there is no GPL package: "NO GPL", or a summary row with a count of 0.
+_GPL_DENIED = re.compile(
+    r"\bno(?:n-| )(?:[AL]?GPL)|\|[ *]*[AL]?GPL[^|\n]*\|[ *]*0[ *]*\|", re.IGNORECASE
+)
 
 
 class DependencyResolverAgent(BaseAgent):
     """Tier 2 agent for dependency resolution and security scanning.
 
-    Uses Gemini-2.5-Flash for fast dependency analysis.
     Generates DEPENDENCIES.md and requirements.txt.
 
     Attributes:
@@ -26,6 +31,7 @@ class DependencyResolverAgent(BaseAgent):
     """
 
     default_token_budget: ClassVar[int] = 2000
+    output_document: ClassVar[str | None] = "DEPENDENCIES.md"
 
     async def _build_prompt(
         self,
@@ -79,11 +85,10 @@ a comprehensive dependency management plan.
    - Ensure compatibility between dependencies
    - Resolve version conflicts
 
-3. **Security Scanning**
-   - Identify known CVEs for each dependency
+3. **Known Vulnerabilities**
+   - From memory only, as nothing is scanned here: name known CVEs for each dependency
    - Flag CRITICAL and HIGH severity vulnerabilities
    - Provide remediation guidance
-   - Scan Date: [Current Date]
 
 4. **License Compatibility**
    - Check license for each dependency
@@ -199,8 +204,7 @@ Generate a DEPENDENCIES.md document with the following structure:
 
 ## Security Scan Results
 
-**Scan Date:** [Current Date]
-**Tool:** pip-audit + safety
+**Scan:** Not run. This list is the model's own knowledge.
 **Critical Issues:** 0
 **High Issues:** 0
 **Medium Issues:** 0
@@ -214,7 +218,7 @@ Generate a DEPENDENCIES.md document with the following structure:
 |---------|---------|-----|----------|---------------|-------------|
 | example | 1.0.0 | CVE-2024-XXXX | HIGH | Yes (1.0.1) | Upgrade to 1.0.1 |
 
-**Status:** ✅ ALL CLEAR (No critical or high vulnerabilities)
+**Status:** No critical or high vulnerabilities known
 
 ---
 
@@ -412,13 +416,7 @@ safety==3.3.0
             Parsed dependencies with validation
         """
         # Extract content
-        content = response.content.strip()
-
-        # Remove markdown code blocks if present
-        if content.startswith("```markdown"):
-            content = content.split("```markdown")[1].split("```")[0].strip()
-        elif content.startswith("```"):
-            content = content.split("```")[1].split("```")[0].strip()
+        content = unfence(response.content)
 
         # Validate that essential sections exist
         required_sections = [
@@ -436,11 +434,6 @@ safety==3.3.0
             # Log warning but don't fail
             pass
 
-        # Check for GPL violations
-        if "GPL" in content and "✅ NONE FOUND" not in content:
-            # Warning: potential GPL dependency detected
-            pass
-
         # Write DEPENDENCIES.md file
         await self._write_file("DEPENDENCIES.md", content)
 
@@ -449,7 +442,7 @@ safety==3.3.0
             "dependencies_generated": True,
             "dependencies_token_count": response.tokens_used,
             "has_security_issues": "Critical Issues: 0" not in content,
-            "has_license_issues": "GPL" in content and "✅ NONE FOUND" not in content,
+            "has_license_issues": "GPL" in _GPL_DENIED.sub("", content),
         }
 
     def _get_temperature(self) -> float:

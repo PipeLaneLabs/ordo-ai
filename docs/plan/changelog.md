@@ -4,6 +4,30 @@
 
 ### Fixed
 
+- Agents know that the product is Python, and settle open details themselves. Before, the first run with a real model stopped at the requirements check, because nobody had chosen a language.
+- An agent that must redo its work gets the reasons and its previous version. Before, only the engineer did, and the others started again without knowing what was wrong.
+- Rejected work can only go back. Before, the rejection handler could send it to a later stage, and the run finished without passing the gate that rejected it.
+- A reply that the model did not finish is asked for once more, with more room, and then rejected. Before, half a report counted as a whole one.
+- The app formats generated code itself. Before, the engineer was told a line limit that Black does not accept, and a run could end over one long line.
+- Generated test files with the same name in different folders run together. Before, pytest refused to load them.
+- The product check and the documentation agent read the code. Before, they saw only file names, and approved or described things that the code did not do.
+- The security stage runs Bandit, which blocks on a finding of medium severity or higher whatever the model says.
+- Generated projects get only the services they need. Before, the prompts asked for this app's own stack, so a five-line function came with PostgreSQL, Redis, MinIO and Grafana.
+- Rejected work goes to an agent that can change it. Before, it could go back to the agent that only checks.
+- A document that holds a code block is saved whole when the model puts a fence around it. Before, it was cut at the first block.
+- Generated tests are formatted too, so the generated CI workflow does not fail on them.
+- When generated tests fail, the agents see which ones and why. Before, they were only told that the tests did not pass.
+- A run stops after three rejections of one stage. Before, any three stopped it, even unrelated ones.
+- mypy accepts generated code with several modules that import each other.
+- Every product is an installable package, and the app writes its `pyproject.toml`, `.gitignore` and CI workflow. The CI installs the versions of the tools that checked the code here. Before, the workflow could install a file that did not exist.
+- The product check writes its own acceptance tests from the request, and the app runs them. A failure rejects the product, whatever the model says. Before, it approved a splitter that got 46 of 500 random trips wrong.
+- The app runs the Python examples in a product's documents, and rejects a document whose examples fail.
+- In the static analysis stage the tools decide both ways: a model can no longer reject code on taste that every tool accepts.
+- The agent that decides who fixes a failure sees the code and the tests. Before, it saw only how many files there were.
+- On Google, the agents that write or judge code use a stronger model. Choose it with `GOOGLE_CODE_MODEL`.
+- The licence check no longer rejects a document that says "no GPL", or passes a GPL package because "none found" stands elsewhere.
+- Libraries get no logging, metrics or tracing, and the dependency document no longer claims a security scan that nobody ran.
+- Google works as the main provider, through `PRIMARY_LLM_PROVIDER=google`, and its cost counts towards the budget. Before, it used a model that Google no longer offers, and every call counted as free. Choose the model with `GOOGLE_MODEL`.
 - Costs are what OpenRouter charged. Before, any model that the app did not know counted as free, so the budget limit did not apply to it.
 - The default model is `deepseek/deepseek-v3.2`, which is paid. OpenRouter no longer offers the earlier default, so real runs failed.
 - The API refuses an example `JWT_SECRET_KEY`, and `docker-compose.yml` no longer has a public default for it. Before, anyone who could reach that API could sign their own token. **Generate your own** if the API stops with a message about it.

@@ -14,6 +14,19 @@ from src.agents.base_agent import BaseAgent
 from src.exceptions import FileGenerationError
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+from src.storage.project_files import pyproject
+
+# Written by the agents that own them, never by this one.
+_DOCUMENTS = frozenset(
+    {
+        "README.md",
+        "ARCHITECTURE.md",
+        "DEPLOYMENT.md",
+        "API_REFERENCE.md",
+        "TROUBLESHOOTING.md",
+        "CONTRIBUTING.md",
+    }
+)
 
 
 class SoftwareEngineerAgent(BaseAgent):
@@ -37,13 +50,20 @@ class SoftwareEngineerAgent(BaseAgent):
 
     Attributes:
         name: Agent name ("SoftwareEngineerAgent")
-        llm_client: LLM provider client (DeepSeek-V3.2 recommended)
+        llm_client: LLM provider client
         budget_guard: Budget tracking and enforcement
         settings: Application settings
         token_budget: 16,000 tokens (highest allocation)
     """
 
     default_token_budget: ClassVar[int] = 16000
+
+    async def _previous_work(self, state: WorkflowState) -> str:
+        """Return the code files as they are now."""
+        return "\n\n".join(
+            f"```python:{path}\n{code}\n```"
+            for path, code in (state.get("code_files") or {}).items()
+        )
 
     async def _build_prompt(self, state: WorkflowState, **_kwargs: object) -> str:
         """Build prompt for code generation.
@@ -59,6 +79,10 @@ class SoftwareEngineerAgent(BaseAgent):
             Formatted prompt string for LLM
         """
         # Read project context files
+        requirements = (
+            await self._read_if_exists("REQUIREMENTS.md")
+            or "REQUIREMENTS.md not found."
+        )
         tasks = await self._read_if_exists("TASKS.md") or "TASKS.md not found."
         architecture = (
             await self._read_if_exists("ARCHITECTURE.md")
@@ -91,6 +115,12 @@ class SoftwareEngineerAgent(BaseAgent):
 Your mission is to implement production-quality code that passes all quality gates.
 
 ## Project Context
+
+### User Request
+{state.get("user_request", "Not available")}
+
+### REQUIREMENTS.md
+{requirements}
 
 ### TASKS.md
 {tasks}
@@ -130,19 +160,35 @@ Rejection Count: {rejection_count}
 
 1. **Type Hints:** All functions MUST have type hints for arguments and return values
 2. **Docstrings:** Google-style docstrings for all classes and public functions
-3. **Error Handling:** Comprehensive try/except with custom exceptions
-4. **Async/Await:** All I/O operations MUST be async (database, LLM, file
-   I/O, HTTP)
+3. **Error Handling:** Reject bad input with a clear message. Catch an exception only
+   where you can do something useful about it
+4. **Exactness:** Parts must add up to the whole. When you divide or round, decide where
+   the remainder goes; never drop it. Use `Decimal` or whole units for money. Where the
+   best possible result is required, use a method that guarantees it, not a greedy one,
+   and say in the docstring up to which size it is exact. Above that size the code must
+   switch to a fast method: no input may make it hang or fill the memory
 5. **No Placeholders:** Implement full logic, no TODO comments or pass
    statements
-6. **Observability:** Include structured logging per OBSERVABILITY.md
-7. **Max Line Length:** 100 characters
+6. **Observability:** Follow OBSERVABILITY.md
+7. **Max Line Length:** 88 characters, as Black formats it
 8. **Max Function Length:** 50 lines
 9. **Max Cyclomatic Complexity:** 10
 
-## Observability Instrumentation (REQUIRED)
+## Project Layout
 
-Every function that performs I/O or business logic MUST include:
+- Put the code in one package: `src/<package_name>/`, with an `__init__.py` that exports
+  the public functions. Choose a name that says what the product does
+- Import it by that name, never through `src`: `from package_name.module import thing`
+- If people run it from a terminal, add `src/<package_name>/__main__.py` with a `main()`
+  that does the real work on real input, and a `[project.scripts]` entry
+- Write `pyproject.toml` with a `[project]` table: name, description and the packages the
+  code imports. The app adds the settings for Black, Ruff, mypy and pytest
+- Write only code and pyproject.toml. Other agents write the tests and the documents
+
+## Observability Instrumentation (services only)
+
+A library or a pure function gets no logging, metrics or tracing. In a service, every
+function that performs I/O includes:
 - Structured logging with trace_id and workflow_id
 - Prometheus metrics (counters, histograms, gauges)
 - OpenTelemetry spans for distributed tracing
@@ -192,12 +238,15 @@ If you modify SQLAlchemy models:
 
 Provide code in markdown code blocks with filenames:
 
-```python:src/module/file.py
+```python:src/package_name/file.py
 # File content here
 ```
 
-```python:migrations/versions/001_initial_schema.py
-# Migration file if needed
+```toml:pyproject.toml
+[project]
+name = "package-name"
+description = "What it does"
+dependencies = []
 ```
 
 ## Rejection Handling Strategy
@@ -209,8 +258,8 @@ If this is a fix iteration:
 - **Security Validator Rejection:** Remediate vulnerabilities
 - **Deviation Handler Rejection:** Address root cause analysis findings
 
-IMPORTANT: Make targeted fixes to specific lines/functions. Do NOT
-regenerate entire files.
+IMPORTANT: Change only what the feedback needs, but answer with each changed file in
+full. Your answer replaces the file.
 
 ## Escalation Conditions
 
@@ -253,8 +302,8 @@ Begin implementation now.
 
         # Regex to find code blocks with filenames
         # Matches ```language:filename OR ```filename
-        pattern = r"```(?:(\w+):)?([^\n]+)\n(.*?)```"
-        matches = re.finditer(pattern, content, re.DOTALL)
+        pattern = r"^```(?:(\w+):)?([^\n]+)\n(.*?)^```\s*$"
+        matches = re.finditer(pattern, content, re.DOTALL | re.MULTILINE)
 
         for match in matches:
             filename = match.group(2).strip()
@@ -262,6 +311,10 @@ Begin implementation now.
 
             # A block without a file name, such as "```python", is not a file.
             if match.group(1) is None and not {".", "/"} & set(filename):
+                continue
+
+            # Another agent writes this once the code has passed.
+            if Path(filename).name in _DOCUMENTS:
                 continue
 
             # Validate filename
@@ -277,6 +330,17 @@ Begin implementation now.
                 code_files[filename] = code_content
             except (OSError, FileGenerationError) as e:
                 errors.append(f"Failed to write {filename}: {e!s}")
+
+        # Always written, because the packages under src/ may have changed.
+        config = pyproject(
+            self.workspace.root,
+            code_files.get("pyproject.toml")
+            or await self._read_if_exists("pyproject.toml")
+            or "",
+        )
+        await self._write_file("pyproject.toml", config)
+        if "pyproject.toml" in code_files:
+            code_files["pyproject.toml"] = config
 
         return {
             "files_created": list(code_files),
@@ -300,23 +364,13 @@ Begin implementation now.
         Returns:
             True if valid code file, False otherwise
         """
-        # Forbidden file types (per Software Engineer constraints)
-        forbidden_files = {
-            "README.md",
-            "ARCHITECTURE.md",
-            "DEPLOYMENT.md",
-            "API_REFERENCE.md",
-            "TROUBLESHOOTING.md",
-            "CONTRIBUTING.md",
-        }
-
         # Check for path traversal
         if ".." in filename or filename.startswith("/"):
             return False
 
         # Check for forbidden files
         file_path = Path(filename)
-        if file_path.name in forbidden_files:
+        if file_path.name in _DOCUMENTS:
             return False
 
         # Allow only code files and configuration files
@@ -368,16 +422,3 @@ Begin implementation now.
             Temperature value: 0.2 (low for precision)
         """
         return 0.2
-
-    def _estimate_cost(self) -> float:
-        """Estimate cost for Software Engineer execution.
-
-        Uses DeepSeek-V3.2 (PAID model) with highest token budget.
-        Rough estimate: $1 per 1M tokens.
-
-        Returns:
-            Estimated cost in USD
-        """
-        # Software Engineer has 16,000 token budget (highest allocation)
-        # DeepSeek-V3.2: ~$1 per 1M tokens
-        return (self.token_budget / 1_000_000) * 1.0

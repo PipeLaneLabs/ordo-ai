@@ -487,6 +487,7 @@ class TestDocumentationAgentIntegration:
                 "# Tasks",
                 "# Dependencies",
                 "# Infrastructure",
+                "# Test Project",
             ]
 
             with patch.object(

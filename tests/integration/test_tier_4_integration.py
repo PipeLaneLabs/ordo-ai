@@ -7,6 +7,7 @@ from src.agents.tier_4.product_validator import ProductValidatorAgent
 from src.agents.tier_4.security_validator import SecurityValidatorAgent
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import create_initial_state
+from src.storage.workspace import Workspace
 
 
 @pytest.fixture
@@ -93,6 +94,7 @@ async def test_product_validator_workflow(mock_deps, tmp_path):
         p.write_text(content, encoding="utf-8")
 
     agent_any = cast(Any, agent)
+    agent_any.workspace = Workspace(tmp_path)
     agent_any._read_if_exists = mock_read
     agent_any._write_file = mock_write
 
@@ -100,7 +102,9 @@ async def test_product_validator_workflow(mock_deps, tmp_path):
     (tmp_path / "REQUIREMENTS.md").write_text("Reqs", encoding="utf-8")
 
     mock_deps["llm_client"].generate.return_value = LLMResponse(
-        content="**Overall Status:** ✅ APPROVED\n**Functional Requirements Met:** 5/5",
+        content="```python:tests/acceptance/test_acceptance.py\n"
+        "def test_it() -> None:\n    assert True\n```\n\n"
+        "**Overall Status:** ✅ APPROVED\n**Functional Requirements Met:** 5/5",
         tokens_used=100,
         tokens_prompt=50,
         tokens_completion=50,

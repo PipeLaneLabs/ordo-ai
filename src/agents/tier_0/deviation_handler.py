@@ -9,13 +9,14 @@ Tier 0 agent that:
 """
 
 import asyncio
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import structlog
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.config import Settings
 from src.exceptions import HumanApprovalTimeoutError, WorkflowError
 from src.llm.base_client import BaseLLMClient, LLMResponse
@@ -29,7 +30,6 @@ logger = structlog.get_logger()
 class DeviationHandlerAgent(BaseAgent):
     """Tier 0 agent for rejection analysis and routing.
 
-    Uses DeepSeek-R1 for deep reasoning about rejection root causes.
     Routes to appropriate agent based on RCA.
     Detects infinite loops and escalates to human.
 
@@ -51,7 +51,7 @@ class DeviationHandlerAgent(BaseAgent):
         """Initialize Deviation Handler Agent.
 
         Args:
-            llm_client: LLM client (should use DeepSeek-R1 for reasoning)
+            llm_client: LLM client
             budget_guard: Budget guard instance
             settings: Application settings
             max_routing_iterations: Max times same agent can be re-invoked
@@ -63,12 +63,16 @@ class DeviationHandlerAgent(BaseAgent):
             llm_client=llm_client,
             budget_guard=budget_guard,
             settings=settings,
-            token_budget=4000,  # 4K tokens for RCA reasoning
+            token_budget=8000,
             workspace=workspace,
         )
         self.max_routing_iterations = max_routing_iterations
         self.deviation_log_path = Path("DEVIATION_LOG.md")
         self.max_log_entries = max_log_entries
+
+    async def _rework_notes(self, _state: WorkflowState) -> str:
+        """Return nothing: the rejected work is another agent's, and in the prompt."""
+        return ""
 
     async def _build_prompt(
         self,
@@ -110,6 +114,15 @@ class DeviationHandlerAgent(BaseAgent):
 **Code Files:** {len(state.get('code_files', {}))} files
 **Test Files:** {len(state.get('test_files', {}))} files
 
+## Source Code
+{await self._python_files("src")}
+
+## Tests
+{await self._python_files("tests")}
+
+## Earlier Decisions in This Run
+{(await self._read_if_exists("DEVIATION_LOG.md") or "None")[-3000:]}
+
 ## Your Task
 Analyze the rejection and determine:
 
@@ -120,12 +133,18 @@ Analyze the rejection and determine:
    - ImplementationPlanner: Task breakdown issues
    - DependencyResolver: Missing/conflicting dependencies
    - SoftwareEngineer: Code implementation bugs
-   - StaticAnalysisAgent: Type errors, linting issues
-   - QualityEngineer: Test failures, coverage gaps
-   - SecurityValidator: Security vulnerabilities
-   - ProductValidator: Requirements mismatch
+   - QualityEngineer: The tests are missing, do not cover enough, or expect a wrong
+     result. Work out the right result yourself before you blame the code
+   - ProductValidator: An acceptance check expects a wrong result. Work it out first
+   - Documentation: An example in a document fails, but the code is right
+   Linting, type and security problems are for the SoftwareEngineer: the agents that
+   found them only check.
+   When a check of behaviour failed, trace one failing input by hand through the test and
+   through the code, signs and units included, before you decide which one is wrong. If
+   the same failure came back after a fix, suspect the other side.
 3. **Circular Routing Check:** Is this the same agent being re-invoked repeatedly?
-4. **Escalation Needed:** Should this be escalated to human approval?
+4. **Escalation Needed:** Escalate only if no agent can fix this. An open choice is not
+   a reason: the target agent makes it and records an assumption.
 
 ## Response Format
 Respond with JSON:
@@ -160,27 +179,21 @@ Respond with JSON:
             InfiniteLoopDetectedError: If circular routing detected
             HumanApprovalTimeoutError: If escalation required
         """
-        import json
-
         # Extract JSON from response
-        content = response.content.strip()
-        if content.startswith("```json"):
-            content = content.split("```json")[1].split("```")[0].strip()
-        elif content.startswith("```"):
-            content = content.split("```")[1].split("```")[0].strip()
-
         try:
-            analysis = json.loads(content)
+            parsed = json.loads(unfence(response.content))
         except json.JSONDecodeError:
-            # Fallback: default routing to Software Engineer
-            analysis = {
-                "root_cause": "Unable to parse LLM response",
-                "target_agent": "SoftwareEngineer",
-                "reasoning": "Default routing due to parse error",
-                "circular_routing_detected": False,
-                "escalate_to_human": False,
-                "recommended_action": "Review and fix blocking issues",
-            }
+            parsed = None
+        # A reply without a usable answer goes to the Software Engineer.
+        analysis = {
+            "root_cause": "Unable to parse LLM response",
+            "target_agent": "SoftwareEngineer",
+            "reasoning": "Default routing due to parse error",
+            "circular_routing_detected": False,
+            "escalate_to_human": False,
+            "recommended_action": "Review and fix blocking issues",
+            **(parsed if isinstance(parsed, dict) else {}),
+        }
 
         # Check circular routing
         if self._check_circular_routing(state, analysis["target_agent"]):
@@ -188,7 +201,12 @@ Respond with JSON:
             analysis["escalate_to_human"] = True
 
         # Check max iterations
-        if state["rejection_count"] >= self.max_routing_iterations:
+        # Counted for each stage, so that a large project is not stopped by three
+        # unrelated faults. The controller limits the steps of the whole run.
+        rejections = (state.get("stage_rejections") or {}).get(
+            state["current_task"], state["rejection_count"]
+        )
+        if rejections >= self.max_routing_iterations:
             analysis["escalate_to_human"] = True
             analysis["reasoning"] = (
                 f"Max iterations ({self.max_routing_iterations}) reached"
@@ -253,15 +271,17 @@ Respond with JSON:
         """
         mapping = {
             "RequirementsStrategy": "tier_1_requirements",
-            "StrategyValidator": "tier_1_validator",
+            "StrategyValidator": "tier_1_requirements",
             "SolutionArchitect": "tier_1_architect",
             "ImplementationPlanner": "tier_2_planner",
             "DependencyResolver": "tier_2_dependencies",
             "SoftwareEngineer": "tier_3_engineer",
-            "StaticAnalysisAgent": "tier_3_static_analysis",
+            # These only check, so what they found goes to the engineer.
+            "StaticAnalysisAgent": "tier_3_engineer",
             "QualityEngineer": "tier_3_quality",
-            "SecurityValidator": "tier_4_security",
+            "SecurityValidator": "tier_3_engineer",
             "ProductValidator": "tier_4_product",
+            "Documentation": "tier_5_docs",
             "DocumentationAgent": "tier_5_docs",
             "DeploymentAgent": "tier_5_deployment",
         }

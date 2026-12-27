@@ -96,8 +96,18 @@ class Settings(BaseSettings):
     )
     google_api_key: str | None = Field(
         default=None,
-        description="Google Gemini API key. Without it there is no fallback",
+        description="Google AI Studio key. Without it there is no fallback",
         min_length=10,
+    )
+    google_model: str = Field(
+        default="gemini-3.1-flash-lite",
+        description="Gemini model for every agent when Google is the provider",
+        min_length=3,
+    )
+    google_code_model: str = Field(
+        default="gemini-3.8-flash",
+        description="Gemini model for the agents that write or judge code",
+        min_length=3,
     )
     playground_mode: bool = Field(
         default=False,

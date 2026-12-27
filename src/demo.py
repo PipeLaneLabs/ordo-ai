@@ -43,8 +43,8 @@ def slugify(title: str) -> str:
         raise ValueError("title has no letters or digits")
     return "-".join(words)
 '''
-# Ruff rejects the unused import.
-_FAULTY_CODE = _GOOD_CODE.replace("import re\n", "import os\nimport re\n")
+# mypy rejects the list, because the function promises a string.
+_FAULTY_CODE = _GOOD_CODE.replace('return "-".join(words)', "return words")
 
 _TESTS = '''\
 """Tests for slugify."""
@@ -61,6 +61,24 @@ def test_words_are_joined_with_hyphens() -> None:
 def test_title_without_words_is_rejected() -> None:
     with pytest.raises(ValueError, match="no letters or digits"):
         slugify("!!!")
+'''
+
+
+_CHECKS = '''\
+"""What the user asked for: a title becomes a URL slug."""
+
+import random
+import re
+import string
+
+from src.slug import slugify
+
+
+def test_every_slug_fits_in_a_url() -> None:
+    rng = random.Random(0)
+    for _ in range(200):
+        title = "a" + "".join(rng.choices(string.printable, k=rng.randint(0, 40)))
+        assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", slugify(title))
 '''
 
 
@@ -103,10 +121,10 @@ _SCRIPT: dict[str, list[str]] = {
         '```json\n{"status": "APPROVED", "critical_issues": []}\n```\n'
     ],
     "# ROOT CAUSE ANALYSIS": [
-        '{"root_cause": "Unused import in src/slug.py", '
+        '{"root_cause": "slugify returns a list, not a string", '
         '"target_agent": "SoftwareEngineer", "reasoning": "It is a code fault", '
         '"circular_routing_detected": false, "escalate_to_human": false, '
-        '"recommended_action": "Remove the import"}'
+        '"recommended_action": "Join the words"}'
     ],
     "You are the Quality Engineer Agent": [
         f"```python:tests/test_slug.py\n{_TESTS}```\n"
@@ -116,6 +134,7 @@ _SCRIPT: dict[str, list[str]] = {
         "**Critical Issues (P0):** 0\n**High Issues (P1):** 0\n"
     ],
     "# Product Validation Task": [
+        f"```python:tests/acceptance/test_acceptance.py\n{_CHECKS}```\n\n"
         "# Acceptance Report\n\n**Overall Status:** APPROVED\n\n"
         "**Functional Requirements Met:** 2/2\n"
     ],

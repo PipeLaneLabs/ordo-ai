@@ -12,11 +12,11 @@ async def test_real_agents_recover_from_a_fault_and_deliver(tmp_path: Path) -> N
 
     root = tmp_path / "demo"
     assert final["current_phase"] == "completed"
-    # Ruff itself caught the fault: the scripted analyst approved both attempts.
+    # mypy itself caught the fault: the scripted analyst approved both attempts.
     assert final["rejection_count"] == 1
-    assert "import os" not in (root / "src/slug.py").read_text(encoding="utf-8")
+    assert "return words\n" not in (root / "src/slug.py").read_text(encoding="utf-8")
     # pytest really ran on the generated tests.
     assert "2 passed" in (root / "QUALITY_REPORT.md").read_text(encoding="utf-8")
     assert float(str(final["partial_artifacts"]["coverage_percent"])) >= 70
     assert (root / "DEPLOYMENT.md").exists()
-    assert "Unused import" in (root / "DEVIATION_LOG.md").read_text(encoding="utf-8")
+    assert "returns a list" in (root / "DEVIATION_LOG.md").read_text(encoding="utf-8")

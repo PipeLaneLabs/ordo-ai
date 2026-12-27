@@ -139,6 +139,7 @@ def sample_workflow_state() -> WorkflowState:
         "current_task": "validation",
         "current_agent": "StrategyValidatorAgent",
         "rejection_count": 0,
+        "stage_rejections": {},
         "state_version": 1,
         "requirements": "# Requirements\n\nTest requirements content",
         "architecture": "",

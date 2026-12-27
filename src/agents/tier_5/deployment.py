@@ -12,6 +12,9 @@ from typing import Any, ClassVar
 from src.agents.base_agent import BaseAgent
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+from src.storage.project_files import CI_WORKFLOW
+
+_CI_PATH = ".github/workflows/ci.yml"
 
 
 class DeploymentAgent(BaseAgent):
@@ -29,7 +32,6 @@ class DeploymentAgent(BaseAgent):
     - .github/workflows/lint-and-test.yml
     - .github/workflows/dependency-scan.yml
 
-    LLM Model: Gemini-2.5-Flash (deployment configuration)
     Token Budget: 4,000 per invocation
     Temperature: 0.1 (deterministic for infrastructure config)
     """
@@ -60,6 +62,15 @@ class DeploymentAgent(BaseAgent):
         architecture = await self._read_if_exists("ARCHITECTURE.md") or "Not available"
         dependencies = await self._read_if_exists("DEPENDENCIES.md") or "Not available"
         requirements = await self._read_if_exists("REQUIREMENTS.md") or "Not available"
+        project_config = await self._read_if_exists("pyproject.toml") or "Not available"
+        root = self.workspace.root
+        files = "\n".join(
+            str(path.relative_to(root))
+            for path in sorted(root.rglob("*"))
+            if path.is_file()
+            and "cache" not in str(path.relative_to(root))
+            and path.suffix != ".pyc"
+        )
 
         prompt = f"""# Deployment Configuration Task
 
@@ -79,124 +90,41 @@ You are a DevOps engineer creating production-ready deployment configurations.
 ### Requirements
 {requirements}
 
+### pyproject.toml
+{project_config}
+
+### Files in the project
+{files}
+
 ## Your Task
 
-Generate four deployment configuration files with production-grade quality:
+Write the files that this project needs in order to be tested and released.
 
-### 1. docker/Dockerfile
-Create a production-ready multi-stage Dockerfile with:
-- Multi-stage build (builder stage + runtime stage)
-- Python 3.12 base image
-- Dependency installation from requirements.txt
-- Non-root user for security
-- Health check configuration
-- Proper layer caching optimization
-- Security best practices (no secrets, minimal attack surface)
-- Appropriate EXPOSE directives
-- ENTRYPOINT and CMD configuration
+The app already writes `.github/workflows/ci.yml`, `pyproject.toml` and `.gitignore`.
 
-**Requirements:**
-- Use official Python 3.12 slim image
-- Install dependencies in builder stage
-- Copy only necessary files to runtime stage
-- Set working directory to /app
-- Create non-root user (appuser)
-- Include HEALTHCHECK instruction
+- **Only for a service:** `Dockerfile`, multi-stage, on a slim Python 3.12 image, with a
+  non-root user and a health check that calls the service.
+- **Only if the infrastructure names other services:** `compose.yaml` with exactly those
+  services.
 
-### 2. docker/docker-compose.yml
-Create a complete docker-compose.yml with all services:
-- FastAPI application service
-- Chainlit UI service
-- PostgreSQL database
-- Redis cache
-- MinIO object storage
-- Prometheus metrics
-- Grafana dashboards
-
-**Requirements:**
-- Use version "3.8" or higher
-- Define networks for service isolation
-- Define volumes for data persistence
-- Set environment variables from .env file
-- Configure health checks for all services
-- Set resource limits (memory, CPU)
-- Configure service dependencies
-- Expose appropriate ports
-
-### 3. .github/workflows/lint-and-test.yml
-Create GitHub Actions workflow for linting and testing:
-- Trigger on push and pull_request
-- Run on ubuntu-latest
-- Python 3.12 setup
-- Install dependencies
-- Run black (formatting check)
-- Run ruff (linting)
-- Run mypy (type checking)
-- Run pytest with coverage
-- Upload coverage reports
-
-**Requirements:**
-- Use actions/checkout@v4
-- Use actions/setup-python@v5
-- Cache pip dependencies
-- Fail on any check failure
-- Generate coverage report
-
-### 4. .github/workflows/dependency-scan.yml
-Create GitHub Actions workflow for security scanning:
-- Trigger on schedule (daily) and pull_request
-- Run on ubuntu-latest
-- Python 3.12 setup
-- Install dependencies
-- Run pip-audit for vulnerability scanning
-- Run safety check
-- Report security issues
-
-**Requirements:**
-- Use actions/checkout@v4
-- Use actions/setup-python@v5
-- Fail on high/critical vulnerabilities
-- Generate security report
+A library, function or command-line tool gets none of these: answer only `NONE`.
 
 ## Output Format
 
 Use XML-like tags to separate the files:
 
-<FILE name="docker/Dockerfile">
-[Complete Dockerfile content]
-</FILE>
-
-<FILE name="docker/docker-compose.yml">
-[Complete docker-compose.yml content]
-</FILE>
-
-<FILE name=".github/workflows/lint-and-test.yml">
-[Complete GitHub Actions workflow content]
-</FILE>
-
-<FILE name=".github/workflows/dependency-scan.yml">
-[Complete GitHub Actions workflow content]
+<FILE name="Dockerfile">
+[Complete Dockerfile]
 </FILE>
 
 ## Guidelines
 
-1. **Production-Ready:** All configurations must be production-grade
-2. **Security-First:** Follow security best practices
-3. **Optimized:** Minimize image size and build time
-4. **Documented:** Include comments explaining key decisions
-5. **Tested:** Configurations should be immediately usable
-6. **Standards-Compliant:** Follow Docker and GitHub Actions best practices
+1. **Real paths only:** refer to no file that is not in the list above or in your answer
+2. **Current format:** no "version" key in a Compose file
+3. **No secrets:** no password or key in any file, not even an example one
+4. **No empty checks:** a health check that always succeeds is worse than none
 
-## Important Notes
-
-- Extract actual service names and ports from INFRASTRUCTURE.md
-- Use real dependency versions from DEPENDENCIES.md
-- Ensure all environment variables are documented
-- Include health checks for all services
-- Set appropriate resource limits
-- Use secrets management for sensitive data
-
-Generate the four deployment configuration files now.
+Generate the files now.
 """
 
         return prompt
@@ -235,11 +163,15 @@ Generate the four deployment configuration files now.
                 await self._write_file(filename, file_content)
                 files_created.append(filename)
 
-        if not files_created:
+        if not files_created and content.strip(" `\n.") != "NONE":
             raise ValueError(
                 "No valid deployment files could be parsed from LLM response. "
                 "Expected <FILE name='...'>...</FILE> tags."
             )
+
+        await self._write_file(_CI_PATH, CI_WORKFLOW)
+        if _CI_PATH not in files_created:
+            files_created.append(_CI_PATH)
 
         return {
             "deployment_files": files_created,

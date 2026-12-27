@@ -160,7 +160,10 @@ async def test_parse_output_valid_code_block(software_engineer, tmp_path):
 
         assert result["status"] == "completed"
         assert "test.py" in result["files_created"]
-        mock_write.assert_called_once()
+        assert [call.args[0] for call in mock_write.call_args_list] == [
+            "test.py",
+            "pyproject.toml",
+        ]
 
 
 @pytest.mark.asyncio
@@ -197,7 +200,7 @@ print("file2")
 async def test_parse_output_rejects_invalid_filename(software_engineer):
     """Test parsing rejects invalid filenames."""
     response = LLMResponse(
-        content='```python:README.md\nprint("invalid")\n```',
+        content='```python:../escape.py\nprint("invalid")\n```',
         model="deepseek/deepseek-chat",
         tokens_used=100,
         tokens_prompt=60,

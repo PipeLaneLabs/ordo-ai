@@ -42,6 +42,7 @@ class WorkflowState(TypedDict):
     current_task: str  # Current task being executed (e.g., "TASK-011")
     current_agent: str  # Agent currently executing (e.g., "software_engineer")
     rejection_count: int  # Number of times any agent has been rejected
+    stage_rejections: dict[str, int]  # The same, for each stage
     state_version: int  # Optimistic locking version (incremented on each update)
 
     # ========== Artifacts (Validated Files) ==========
@@ -138,6 +139,7 @@ def create_initial_state(
         "current_task": "",
         "current_agent": "",
         "rejection_count": 0,
+        "stage_rejections": {},
         "state_version": 0,
         # Artifacts (Empty at start)
         "requirements": "",

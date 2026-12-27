@@ -11,16 +11,18 @@ Validates requirements for:
 import re
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.exceptions import AgentRejectionError
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+
+# An entry that says there is no blocking issue, such as "None." or "**N/A**".
+_SAYS_NONE = re.compile(r"[*_]*(none|n/?a)\b(?! of)", re.IGNORECASE)
 
 
 class StrategyValidatorAgent(BaseAgent):
     """Tier 1 agent for requirements validation and feasibility assessment.
 
-    Uses DeepSeek-R1 for deep reasoning about requirement conflicts and risks.
     Generates VALIDATION_REPORT.md and blocks progression if critical issues found.
 
     Attributes:
@@ -238,7 +240,7 @@ Generate a VALIDATION_REPORT.md with:
 ## Validation Rules
 
 1. **REJECT if:**
-   - Any Critical severity issues found
+   - Any Critical severity issues found: the product cannot be built as described
    - Conflicting requirements detected
    - Technical infeasibility identified
    - Critical security gaps exist
@@ -250,6 +252,10 @@ Generate a VALIDATION_REPORT.md with:
    - Risks identified and acceptable
    - Security requirements adequate
    - Ready for architectural design
+
+An open detail is not a blocking issue if the requirements state an assumption for it,
+or if the architect or engineer can settle it with an ordinary choice. List it under
+"Should-Fix" and approve. If nothing blocks, write "None" under "Must-Fix".
 
 ## Respond with the complete VALIDATION_REPORT.md content
 """
@@ -274,13 +280,7 @@ Generate a VALIDATION_REPORT.md with:
             AgentRejectionError: If validation fails with blocking issues
         """
         # Extract content
-        content = response.content.strip()
-
-        # Remove markdown code blocks if present
-        if content.startswith("```markdown"):
-            content = content.split("```markdown")[1].split("```")[0].strip()
-        elif content.startswith("```"):
-            content = content.split("```")[1].split("```")[0].strip()
+        content = unfence(response.content)
 
         decision_match = re.search(
             r"\*\*Decision:\*\*\s*(APPROVED|REJECTED)",
@@ -324,7 +324,7 @@ Generate a VALIDATION_REPORT.md with:
                 if not is_item:
                     continue
                 text = re.sub(r"^(?:\d+\.|[-*])\s*", "", stripped).strip()
-                if text and text.lower() not in {"none", "n/a", "na"}:
+                if text and not _SAYS_NONE.match(text):
                     blocking_issues.append(text)
 
         # Write VALIDATION_REPORT.md

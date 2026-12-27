@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 from pathlib import Path
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import BaseAgent, unfence
 from src.agents.tier_4.verdict import read_verdict
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
@@ -31,7 +32,6 @@ class SecurityValidatorAgent(BaseAgent):
 
     Primary Output: SECURITY_REPORT.md
 
-    LLM Model: DeepSeek-R1 (reasoning for security analysis)
     Token Budget: 6,000 per invocation
     """
 
@@ -247,17 +247,7 @@ Generate the complete SECURITY_REPORT.md now.
         Returns:
             Dictionary with report_path and validation_status
         """
-        content = response.content.strip()
-
-        # Extract markdown content (remove code fence if present)
-        if "```markdown" in content:
-            match = re.search(r"```markdown\n(.*?)\n```", content, re.DOTALL)
-            if match:
-                content = match.group(1)
-        elif "```" in content:
-            # Remove any code fences
-            content = re.sub(r"```[a-z]*\n", "", content)
-            content = content.replace("```", "")
+        content = unfence(response.content)
 
         # Write security report
         await self._write_file("SECURITY_REPORT.md", content)
@@ -267,13 +257,32 @@ Generate the complete SECURITY_REPORT.md now.
         # Extract issue counts
         critical_count = self._extract_issue_count(content, "Critical Issues (P0)")
         high_count = self._extract_issue_count(content, "High Issues (P1)")
-        if critical_count > 0:
+        # The scanner beats the model's opinion, as every tool does. A scan that cannot
+        # run also blocks.
+        scan = await self.workspace.run(
+            [
+                sys.executable,
+                "-m",
+                "bandit",
+                "-q",
+                "-r",
+                "src/",
+                "--ignore-nosec",
+                "--severity-level",
+                "medium",
+            ]
+        )
+        findings = []
+        if scan["return_code"] != 0:
+            findings = [f"bandit: {(scan['stdout'] or scan['stderr']).strip()[:1500]}"]
+        if critical_count > 0 or findings:
             status = "REJECTED"
 
         return {
             "security_report_path": "SECURITY_REPORT.md",
             "security_report": content,
             "security_status": status,
+            "security_findings": findings,
             "critical_issues": critical_count,
             "high_issues": high_count,
         }
@@ -362,25 +371,5 @@ Generate the complete SECURITY_REPORT.md now.
         return 0
 
     def _get_temperature(self) -> float:
-        """Get LLM temperature for security validation.
-
-        Security Validator uses medium temperature (0.5) for:
-        - Balanced analysis (not too creative, not too rigid)
-        - Consistent vulnerability detection
-        - Reasonable false positive rate
-
-        Returns:
-            Temperature value: 0.5 (medium for balanced analysis)
-        """
-        return 0.5
-
-    def _estimate_cost(self) -> float:
-        """Estimate cost for Security Validator execution.
-
-        Uses DeepSeek-R1 (FREE via OpenRouter) with 6,000 token budget.
-        Actual cost: $0 (free model)
-
-        Returns:
-            Estimated cost in USD: 0.0
-        """
-        return 0.0
+        """Use a low temperature: the same work should get the same verdict."""
+        return 0.1

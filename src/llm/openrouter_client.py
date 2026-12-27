@@ -128,7 +128,7 @@ class OpenRouterClient(BaseLLMClient):
                     latency_ms = int((time.time() - start_time) * 1000)
 
                     return LLMResponse(
-                        content=choice["message"]["content"],
+                        content=choice["message"]["content"] or "",
                         model=model,
                         tokens_used=tokens_total,
                         tokens_prompt=tokens_prompt,
