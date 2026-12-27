@@ -19,7 +19,7 @@ _EXAMPLE_SECONDS = 20
 _INSTALLED_FILE = re.compile(r"pip install (?:\S+ )*?-r (\S+)")
 
 
-_DEFINITION = re.compile(r"\s*(?:@.*\s+)*(?:async )?(def|class) (\w+)")
+_DEFINITION = re.compile(r"\s*(?:@[^\n]*\n\s*)*(?:async )?(def|class) (\w+)")
 
 
 def _lists_definition(block: str, source: str) -> bool:
