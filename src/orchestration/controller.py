@@ -53,8 +53,8 @@ class OrchestrationController:
         Args:
             settings: Budget limits and approval gates.
             agents: One agent for each node: every stage and the deviation node.
-            checkpointer: Stores paused workflows (default: in memory, so a paused
-                workflow does not survive a restart).
+            checkpointer: Stores paused workflows (default: in memory; ``restore``
+                brings one back after a restart).
             max_iterations: Stage limit that stops a workflow going in circles.
             trace: Where the agents record their model calls and tool runs.
 
@@ -87,6 +87,19 @@ class OrchestrationController:
         state["budget_remaining_usd"] = self.settings.max_monthly_budget_usd
         async for update in self._run(state, workflow_id):
             yield update
+
+    async def restore(self, state: WorkflowState, node: str) -> None:
+        """Put back a workflow from before a restart, as it was after ``node`` ended.
+
+        ``resume`` and ``send_back`` then work as if it had just paused there.
+        """
+        await self.graph.aupdate_state(
+            self._config(state["workflow_id"]), dict(state), as_node=node
+        )
+
+    def needs_approval(self, node: str) -> bool:
+        """Return whether a person must approve before this node runs."""
+        return node in self._approval_points()
 
     async def resume(self, workflow_id: str) -> AsyncIterator[WorkflowState]:
         """Continue a paused workflow after approval; yields and raises as ``stream``.

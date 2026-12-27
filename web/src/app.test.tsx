@@ -17,6 +17,7 @@ import { Crash } from "./Crash";
 import { usePoll } from "./hooks";
 import { replay } from "./replay";
 import { toText } from "./Review";
+import { RunPage } from "./RunPage";
 import { STAGES } from "./stages";
 import type { EventKind, Files, LogEntry, Run, RunEvent, Source } from "./types";
 
@@ -126,6 +127,7 @@ function fake(over: Partial<Source> = {}): Source {
     }),
     approve: nothing,
     sendBack: nothing,
+    goOn: nothing,
     stop: nothing,
     download: async () => new Blob(),
     ...over,
@@ -380,4 +382,19 @@ test("an ID cannot lead a request to another address", async () => {
   vi.stubGlobal("fetch", ask);
   await server.run("../../evil?x=/");
   expect(ask.mock.calls[0]?.[0].pathname).toMatch(/\/workflow\/\.\.%2F\.\.%2Fevil%3Fx%3D%2F$/);
+});
+
+test("an interrupted run can go on, and says which stage repeats", async () => {
+  const goOn = vi.fn(async () => {});
+  const run: Run = {
+    ...RUN,
+    status: "interrupted",
+    events: [...RUN.events.slice(0, -1), step(4, "interrupted", "tier_3_quality", { tokens: 0 })],
+  };
+  const source = fake({ run: async () => run, goOn });
+  render(<RunPage source={source} id="abc" back={() => {}} openLogs={() => {}} />);
+  expect(await screen.findByText(/The tests stage has to start again/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(goOn).toHaveBeenCalledWith("abc"));
 });

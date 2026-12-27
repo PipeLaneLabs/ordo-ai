@@ -7,6 +7,7 @@ Integrates structured logging and Prometheus metrics collection.
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Request, Response
@@ -15,6 +16,7 @@ from fastapi.responses import RedirectResponse
 from prometheus_client import make_asgi_app
 
 from src import __version__
+from src.api.controllers import shared_budget_guard
 from src.api.health import router as health_router
 from src.api.login import router as login_router
 from src.api.web import WEB_DIR, web_app
@@ -23,6 +25,7 @@ from src.api.workflows import router as workflows_router
 from src.config import settings
 from src.observability.logging import configure_logging
 from src.orchestration.factory import require_sandbox
+from src.storage.run_store import RunStore
 
 configure_logging()
 logger = structlog.get_logger()
@@ -45,12 +48,17 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Say at the start, and not in the middle of a paid run, that code cannot run.
     require_sandbox(settings)
 
+    service = get_workflow_service()
+    service.open(RunStore(Path(settings.runs_database)))
+    # The monthly limit must also hold for what was spent before a restart.
+    shared_budget_guard().current_month_used_usd = service.spent_this_month()
+
     yield
 
     # Shutdown
     logger.info("application_shutting_down")
 
-    await get_workflow_service().shutdown()
+    await service.shutdown()
 
 
 # Create FastAPI app

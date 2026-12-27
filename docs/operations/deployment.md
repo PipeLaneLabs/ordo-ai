@@ -42,6 +42,12 @@ Generated code runs in a [sandbox](../architecture/adr/0005-sandbox-for-generate
 
 On Windows and macOS, use Docker or a codespace. `SANDBOX=off` runs generated code without protection: it can then read your files and use your network. Production refuses that setting.
 
+## Saved runs
+
+The API keeps its runs in the file `RUNS_DATABASE` (default `generated_artifacts/runs.db`), beside the files that the agents wrote. Back up the whole `generated_artifacts` directory while the server is stopped. A run cannot go on without its files.
+
+After a restart, runs that waited for approval still wait. A run that was at work is shown as interrupted until somebody continues or stops it. Only one server can use the file: a second one does not start. The chat UI does not save its runs.
+
 ## GitHub Codespaces
 
 `.devcontainer/devcontainer.json` installs the project, creates `.env` with new secrets builds the web app and starts it on port 8000. Codespaces secrets take precedence over `.env`. The other services are not started, because workflows do not need them.

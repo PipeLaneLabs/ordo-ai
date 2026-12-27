@@ -5,7 +5,7 @@ from __future__ import annotations
 import chainlit as cl
 from chainlit.input_widget import InputWidget, Select
 
-from src.api.workflow_service import ControllerFactory, shared_budget_guard
+from src.api.controllers import ControllerFactory, shared_budget_guard
 from src.chainlit_app.access import KEY_NAME
 from src.config import settings
 from src.llm import openrouter_account

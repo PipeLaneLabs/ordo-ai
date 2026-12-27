@@ -18,6 +18,7 @@ export function RunHead({ run, source, back, openLogs, refresh }: Props) {
   const { busy, error, act } = useAction();
   const id = run.workflow_id;
   const running = isLive(run);
+  const interrupted = run.status === "interrupted";
   const stop = async () => {
     await source.stop(id);
     await refresh();
@@ -43,7 +44,7 @@ export function RunHead({ run, source, back, openLogs, refresh }: Props) {
             <FastForward /> Skip to the end
           </button>
         )}
-        {!source.recorded && running && (
+        {!source.recorded && (running || interrupted) && (
           <button className="ghost" disabled={busy} onClick={() => act(stop)}>
             <CircleStop /> Stop
           </button>

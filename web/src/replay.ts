@@ -49,6 +49,7 @@ export function replay(recordings: Recording[], now: () => number = Date.now): S
     approve: async (id) => of(id).approve(),
     skip: (id) => of(id).skip(),
     sendBack: refuse,
+    goOn: refuse,
     stop: refuse,
     download: refuse,
   };

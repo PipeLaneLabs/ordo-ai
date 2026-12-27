@@ -67,6 +67,7 @@ export const server: Source = {
   logText: (id, number) => read<LogText>(`${pathOf(id)}/logs/${number}`),
   approve: (id) => act(`${pathOf(id)}/approve`, { decision: "approve" }),
   sendBack: (id, comments, target) => act(`${pathOf(id)}/send-back`, { comments, target }),
+  goOn: (id) => act(`${pathOf(id)}/continue`),
   stop: (id) => act(`${pathOf(id)}/stop`),
   download: async (id) => (await send(`${pathOf(id)}/download`)).blob(),
 };

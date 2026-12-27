@@ -8,6 +8,7 @@ const NAMES: Record<Status, string> = {
   failed: "Stopped with a problem",
   rejected: "Rejected",
   cancelled: "Stopped",
+  interrupted: "Interrupted",
 };
 export const StatusPill = ({ status }: { status: Status }) => (
   <span className="pill" data-status={status}>

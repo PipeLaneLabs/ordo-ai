@@ -4,6 +4,7 @@ import { Done } from "./Done";
 import { Feed } from "./Feed";
 import { FileList, firstFile } from "./FileList";
 import { usePoll } from "./hooks";
+import { Interrupted } from "./Interrupted";
 import { Loading } from "./Loading";
 import { Review } from "./Review";
 import { RunHead } from "./RunHead";
@@ -44,6 +45,7 @@ export function RunPage({ source, id, back, openLogs }: Props) {
   const [comments, setComments] = useState<Comment[]>([]);
   const [side, setSide] = useState<"feed" | "files">("feed");
   const waiting = run?.status === "approval_needed";
+  const interrupted = run?.status === "interrupted";
   useEffect(() => {
     document.title = run
       ? `${waiting ? "Review: " : ""}${run.user_request.slice(0, 50)} · Ordo`
@@ -72,7 +74,7 @@ export function RunPage({ source, id, back, openLogs }: Props) {
   };
 
   return (
-    <div className="run-page" data-side={side} data-reviewing={waiting}>
+    <div className="run-page" data-side={side} data-reviewing={waiting || interrupted}>
       <RunHead run={run} source={source} back={back} openLogs={openLogs} refresh={refresh} />
       {error && (
         <p className="error banner" role="alert">
@@ -141,6 +143,7 @@ export function RunPage({ source, id, back, openLogs }: Props) {
       {waiting && (
         <Review key={count} run={run} source={source} comments={comments} done={decided} />
       )}
+      {interrupted && <Interrupted run={run} source={source} done={() => void refresh()} />}
     </div>
   );
 }

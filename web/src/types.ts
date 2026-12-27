@@ -1,5 +1,12 @@
 export type Status =
-  "pending" | "in_progress" | "approval_needed" | "completed" | "failed" | "rejected" | "cancelled";
+  | "pending"
+  | "in_progress"
+  | "approval_needed"
+  | "completed"
+  | "failed"
+  | "rejected"
+  | "cancelled"
+  | "interrupted";
 
 export type EventKind =
   | "passed"
@@ -10,6 +17,8 @@ export type EventKind =
   | "approved"
   | "sent_back"
   | "stopped"
+  | "interrupted"
+  | "continued"
   | "failed";
 
 export interface Check {
@@ -121,6 +130,8 @@ export interface Source {
   logText(id: string, number: number): Promise<LogText>;
   approve(id: string): Promise<void>;
   sendBack(id: string, comments: string, target: Target): Promise<void>;
+  /** Continue a run that the server's stop interrupted. */
+  goOn(id: string): Promise<void>;
   stop(id: string): Promise<void>;
   download(id: string): Promise<Blob>;
 }

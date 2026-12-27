@@ -14,7 +14,7 @@ class WorkflowState(TypedDict):
     Complete workflow state schema.
 
     This TypedDict is the single source of truth for workflow execution state.
-    Managed by LangGraph and persisted in PostgreSQL checkpoints.
+    Managed by LangGraph. The API saves it as JSON after every stage (ADR-0006).
 
     All agents interact with this state:
     - Read: Current requirements, architecture, code, etc.

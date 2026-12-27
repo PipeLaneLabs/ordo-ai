@@ -23,6 +23,7 @@ class WorkflowStatus(StrEnum):
     FAILED = "failed"
     REJECTED = "rejected"
     CANCELLED = "cancelled"
+    INTERRUPTED = "interrupted"  # The server stopped; a person can continue it
 
 
 class AgentTier(int, Enum):
@@ -117,6 +118,8 @@ class EventKind(StrEnum):
     APPROVED = "approved"
     SENT_BACK = "sent_back"
     STOPPED = "stopped"
+    INTERRUPTED = "interrupted"
+    CONTINUED = "continued"
     FAILED = "failed"
 
 

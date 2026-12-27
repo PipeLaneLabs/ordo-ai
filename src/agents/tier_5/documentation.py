@@ -16,6 +16,9 @@ from src.orchestration.state import WorkflowState
 
 _EXAMPLE = re.compile(r"^```python\s*\n(.*?)^```\s*$", re.DOTALL | re.MULTILINE)
 _EXAMPLE_SECONDS = 20
+# How often the agent may correct its own documents before the stage is rejected.
+_MAX_REPAIRS = 2
+_DOCUMENTS = ("README.md", "docs/API_REFERENCE.md", "docs/TROUBLESHOOTING.md")
 _INSTALLED_FILE = re.compile(r"pip install (?:\S+ )*?-r (\S+)")
 
 
@@ -47,6 +50,32 @@ class DocumentationAgent(BaseAgent):
     """
 
     default_token_budget: ClassVar[int] = 8000
+
+    async def execute(self, state: WorkflowState, **kwargs: object) -> WorkflowState:
+        """Write the documents, and correct them while their examples fail.
+
+        A wrong example is this agent's own fault. A rejection would pay for an
+        analysis of the cause, and ask a person to approve the same code once more.
+        """
+        updated = await super().execute(state, **kwargs)
+        for _ in range(_MAX_REPAIRS):
+            problems = updated["partial_artifacts"].get("example_problems")
+            if not problems:
+                break
+            failed = updated.copy()
+            failed["blocking_issues"] = list(problems)
+            failed["routing_decision"] = {}
+            updated = await super().execute(failed, **kwargs)
+        return updated
+
+    async def _previous_work(self, _state: WorkflowState) -> str:
+        """Return the documents as this agent wrote them, in its own format."""
+        texts = {name: await self._read_if_exists(name) for name in _DOCUMENTS}
+        return "\n\n".join(
+            f'<FILE name="{name}">\n{text}\n</FILE>'
+            for name, text in texts.items()
+            if text
+        )
 
     async def _build_prompt(
         self,
@@ -211,10 +240,14 @@ Generate the documentation now.
         }
 
     async def _failed_examples(self, files: list[str]) -> list[str]:
-        """Run the Python examples of each document, as a reader would."""
+        """Run the Python examples of each document, as a reader would.
+
+        The usual documents are always checked: an earlier reply may have written one
+        that this reply left out.
+        """
         problems = []
         source = await self._python_files("src")
-        for name in files:
+        for name in dict.fromkeys([*files, *_DOCUMENTS]):
             text = await self._read_if_exists(name) or ""
             problems += [
                 f"{name} installs {path}, which does not exist"

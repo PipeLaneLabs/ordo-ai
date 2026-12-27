@@ -16,6 +16,6 @@ The Chainlit page is a chat. It cannot show a run as a whole, compare two versio
 
 ## Consequences
 
-- Logs live in memory with the run, and are lost on a restart (ADR-0002). One text keeps at most 200,000 characters.
+- Logs are saved with the run ([ADR-0006](0006-saved-runs-in-sqlite.md)). One text keeps at most 200,000 characters.
 - A model call that is repeated after a network error is one entry, which only takes longer.
 - `web/` needs Node.js to build and has its own lint, types and tests in CI.
