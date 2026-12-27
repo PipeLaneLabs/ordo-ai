@@ -145,7 +145,8 @@ async def test_a_pull_request_that_is_open_already_is_found(
     server: FakeGitHub,
 ) -> None:
     first = await client(server).open(WANTED)
-    assert await client(server).open(WANTED) == first
+    second = await client(server).open(WANTED)
+    assert second == first
     assert len(server.pulls) == 1
 
 
