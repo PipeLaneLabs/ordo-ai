@@ -190,6 +190,10 @@ Missing Sections
         ("| foo | 1.0 | GPL-3.0 | Parser |\n| GPL | 0 | ✅ NONE FOUND | - |", True),
         ("| foo | 1.0 | LGPL | Parser |", True),
         ("| GPL | 1 | foo |", True),
+        ("| GPL | ❌ NONE FOUND | N/A |\n- [x] No GPL licenses detected", False),
+        ("| GPL-3.0 | ✅ | None |", False),
+        ("| GPL | ❌ NOT ALLOWED | foo |", True),
+        ("| foo | 1.0 | GPL | - |", True),
     ],
 )
 async def test_only_a_gpl_package_is_a_licence_issue(

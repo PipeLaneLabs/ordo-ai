@@ -95,6 +95,43 @@ class OrchestrationController:
         async for update in self._run(None, workflow_id):
             yield update
 
+    async def send_back(
+        self, workflow_id: str, target: str, comments: str
+    ) -> AsyncIterator[WorkflowState]:
+        """Return a paused workflow to an earlier stage, with a person's comments.
+
+        Everything from that stage on runs again, and the same gates apply.
+
+        Raises:
+            ValueError: If the workflow is not paused, or ``target`` is not a stage
+                that has already run.
+        """
+        config = self._config(workflow_id)
+        snapshot = await self.graph.aget_state(config)
+        nodes = [stage.node for stage in PIPELINE]
+        if not snapshot.next:
+            raise ValueError(f"Workflow {workflow_id} is not waiting for approval")
+        if target not in nodes[: nodes.index(snapshot.next[0])]:
+            raise ValueError(f"{target} has not run yet")
+        state = snapshot.values
+        redo = nodes[nodes.index(target) :]
+        await self.graph.aupdate_state(
+            config,
+            {
+                "blocking_issues": [f"A person asked for a change: {comments}"],
+                "routing_decision": {"target_agent": target},
+                # Later stages judge the work by the request, so it must say this too.
+                "user_request": f"{state['user_request']}\n\n"
+                f"Changes that the user asked for after a review:\n{comments}",
+                "quality_gates_passed": [
+                    node for node in state["quality_gates_passed"] if node not in redo
+                ],
+            },
+            as_node=DEVIATION_NODE,
+        )
+        async for update in self._run(None, workflow_id):
+            yield update
+
     async def execute_workflow(
         self, user_request: str, workflow_id: str
     ) -> WorkflowState:

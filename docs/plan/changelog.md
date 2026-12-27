@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **A web app** at `http://localhost:8000`: describe what you want, watch the 14 stages live, read every file and what changed between attempts, comment on a line, and approve or send the work back. It works on a phone, and a demo run in it is free.
+- `POST /auth/login`, and routes for the list of runs, their steps, files, download, sending back and stopping.
+
 ### Fixed
+
+- A dependency document that says "GPL: none found" passes the licence check. Before, it was rejected three times, and the run ended.
 
 - Agents know that the product is Python, and settle open details themselves. Before, the first run with a real model stopped at the requirements check, because nobody had chosen a language.
 - An agent that must redo its work gets the reasons and its previous version. Before, only the engineer did, and the others started again without knowing what was wrong.

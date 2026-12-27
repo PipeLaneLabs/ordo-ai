@@ -2,7 +2,8 @@
   "name": "Ordo AI",
   "image": "mcr.microsoft.com/devcontainers/python:3.12",
   "features": {
-    "ghcr.io/devcontainers/features/github-cli:1": {}
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
   },
   // GitHub asks for these when you create the codespace, and keeps them as your own
   // Codespaces secrets. They are never stored in the repository.
@@ -12,19 +13,19 @@
       "documentationUrl": "https://aistudio.google.com/apikey"
     },
     "CHAINLIT_PASSWORD": {
-      "description": "The password you want for the chat UI: 12 characters or more."
+      "description": "The password you want for the web app: 12 characters or more."
     }
   },
   "containerEnv": {
     "POETRY_VIRTUALENVS_IN_PROJECT": "true"
   },
-  "postCreateCommand": "pipx install poetry==2.5.3 && poetry install --with dev && poetry run python scripts/create_env.py",
-  // Starts the chat UI in a terminal each time you open the codespace.
-  "postAttachCommand": "poetry run python -m chainlit run src/chainlit_app/app.py --port 8080 --headless",
-  "forwardPorts": [8080],
+  "postCreateCommand": "pipx install poetry==2.5.3 && poetry install --with dev && poetry run python scripts/create_env.py && npm --prefix web ci && npm --prefix web run build",
+  // Starts the web app in a terminal each time you open the codespace.
+  "postAttachCommand": "poetry run uvicorn src.main:app --port 8000",
+  "forwardPorts": [8000],
   "portsAttributes": {
-    "8080": {
-      "label": "Chat UI",
+    "8000": {
+      "label": "Ordo",
       "onAutoForward": "notify"
     }
   },

@@ -21,6 +21,25 @@ updates:
       prefix: "fix"
       include: "scope"
 
+  # The web app
+  - package-ecosystem: "npm"
+    directory: "/web"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "saturday"
+      time: "00:00"
+      timezone: "Etc/UTC"
+    groups:
+      web:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "fix"
+      include: "scope"
+
   # 🤖 GitHub Actions updates
   - package-ecosystem: "github-actions"
     directory: "/"

@@ -7,19 +7,35 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import lru_cache
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import structlog
 
-from src.api.schemas import AgentTier, WorkflowStatus, WorkflowStatusResponse
+from src.api.run_log import RunLog
+from src.api.schemas import (
+    AgentTier,
+    EventKind,
+    FileRevision,
+    RunResponse,
+    RunSummary,
+    WorkflowStatus,
+    WorkflowStatusResponse,
+)
 from src.config import Settings, settings
-from src.exceptions import WorkflowError
+from src.exceptions import (
+    BudgetExhaustedError,
+    InfiniteLoopDetectedError,
+    LLMProviderError,
+    WorkflowError,
+)
 from src.observability.metrics import workflows_completed_total, workflows_started_total
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.controller import OrchestrationController
 from src.orchestration.factory import build_controller
 from src.orchestration.nodes import PIPELINE
 from src.orchestration.state import WorkflowState
+from src.storage.workspace import Workspace
 
 logger = structlog.get_logger()
 
@@ -44,6 +60,12 @@ class NotAwaitingApprovalError(WorkflowError):
 class _Record:
     status: WorkflowStatusResponse
     controller: OrchestrationController
+    request: str
+    log: RunLog
+    demo: bool = False
+    models: tuple[str, str] = ("", "")
+    failure: str | None = None
+    passed: list[str] = field(default_factory=list)
     task: asyncio.Task[None] | None = field(default=None)
 
 
@@ -62,7 +84,12 @@ class WorkflowService:
         self._records: dict[UUID, _Record] = {}
 
     def start(
-        self, user_request: str, controller_factory: ControllerFactory | None = None
+        self,
+        user_request: str,
+        controller_factory: ControllerFactory | None = None,
+        *,
+        demo: bool = False,
+        models: tuple[str, str] = ("", ""),
     ) -> WorkflowStatusResponse:
         """Begin a workflow in the background and return its first status.
 
@@ -70,12 +97,21 @@ class WorkflowService:
             user_request: What the agents should build.
             controller_factory: Builds this workflow only, for example with the
                 user's own key and models.
+            demo: The replies are scripted, so the run costs nothing.
+            models: The model for most agents, and for those that write code. Only
+                shown to people: the factory decides what runs.
         """
         workflow_id = uuid4()
         controller = (controller_factory or self._build)(str(workflow_id))
         now = datetime.now(UTC)
         record = _Record(
             controller=controller,
+            request=user_request,
+            log=RunLog(
+                Workspace(Path(self._settings.workspace_dir) / str(workflow_id)), now
+            ),
+            demo=demo,
+            models=models,
             status=WorkflowStatusResponse(
                 workflow_id=workflow_id,
                 status=WorkflowStatus.PENDING,
@@ -113,17 +149,104 @@ class WorkflowService:
             NotAwaitingApprovalError: If the workflow is not waiting. A repeated
                 decision ends here, so it cannot resume a workflow twice.
         """
+        record = self._waiting(workflow_id)
+        if approve:
+            gate = record.log.events[-1].stage
+            record.log.add(EventKind.APPROVED, gate)
+            record.log.running = gate
+            self._set(record, status=WorkflowStatus.IN_PROGRESS)
+            self._follow(record, record.controller.resume(str(workflow_id)))
+        else:
+            record.log.add(EventKind.STOPPED, record.log.events[-1].stage)
+            self._finish(record, WorkflowStatus.REJECTED)
+        return record.status
+
+    def send_back(
+        self, workflow_id: UUID, target: str, comments: str
+    ) -> WorkflowStatusResponse:
+        """Return a waiting workflow to an earlier stage, with a person's comments.
+
+        Raises:
+            WorkflowNotFoundError: If the ID is unknown.
+            NotAwaitingApprovalError: If it is not waiting, or the stage has not run.
+        """
+        record = self._waiting(workflow_id)
+        gate = record.log.events[-1].stage
+        nodes = [stage.node for stage in PIPELINE]
+        if nodes.index(target) >= nodes.index(gate):
+            raise NotAwaitingApprovalError("That stage has not run yet")
+        record.log.add(EventKind.SENT_BACK, gate, [comments], target=target)
+        record.log.running = target
+        self._set(record, status=WorkflowStatus.IN_PROGRESS)
+        self._follow(
+            record, record.controller.send_back(str(workflow_id), target, comments)
+        )
+        return record.status
+
+    def stop(self, workflow_id: UUID) -> WorkflowStatusResponse:
+        """Stop a workflow that is running or waiting. A finished one stays as it is.
+
+        Raises:
+            WorkflowNotFoundError: If the ID is unknown.
+        """
+        record = self._record(workflow_id)
+        if record.status.completed_at is None:
+            if record.task and not record.task.done():
+                record.task.cancel()
+            stage = record.log.running or record.status.current_agent
+            record.log.running = None
+            record.log.add(EventKind.STOPPED, stage)
+            self._finish(record, WorkflowStatus.CANCELLED)
+        return record.status
+
+    def list_runs(self) -> list[RunSummary]:
+        """Return every run that this process knows, the newest first."""
+        return [
+            RunSummary(
+                **record.status.model_dump(),
+                user_request=record.request,
+                demo=record.demo,
+                passed_stages=record.passed,
+                rejections=sum(
+                    event.kind is EventKind.REJECTED for event in record.log.events
+                ),
+            )
+            for record in reversed(self._records.values())
+        ]
+
+    def run(self, workflow_id: UUID) -> RunResponse:
+        """Return a run with everything that happened in it.
+
+        Raises:
+            WorkflowNotFoundError: If the ID is unknown.
+        """
+        record = self._record(workflow_id)
+        return RunResponse(
+            **record.status.model_dump(),
+            user_request=record.request,
+            demo=record.demo,
+            model=record.models[0],
+            code_model=record.models[1],
+            running_stage=record.log.running,
+            failure=record.failure,
+            events=record.log.events,
+        )
+
+    def files(self, workflow_id: UUID) -> dict[str, list[FileRevision]]:
+        """Return every version of every file that the run wrote.
+
+        Raises:
+            WorkflowNotFoundError: If the ID is unknown.
+        """
+        return self._record(workflow_id).log.files
+
+    def _waiting(self, workflow_id: UUID) -> _Record:
         record = self._record(workflow_id)
         if record.status.status is not WorkflowStatus.APPROVAL_NEEDED:
             raise NotAwaitingApprovalError(
                 f"Workflow is {record.status.status.value}, not waiting for approval"
             )
-        if approve:
-            self._set(record, status=WorkflowStatus.IN_PROGRESS)
-            self._follow(record, record.controller.resume(str(workflow_id)))
-        else:
-            self._finish(record, WorkflowStatus.REJECTED)
-        return record.status
+        return record
 
     async def shutdown(self) -> None:
         """Cancel running workflows and wait until they have stopped."""
@@ -149,15 +272,22 @@ class WorkflowService:
             async for state in states:
                 self._apply(record, state)
         except asyncio.CancelledError:
-            self._finish(record, WorkflowStatus.CANCELLED)
+            if record.status.completed_at is None:
+                self._finish(record, WorkflowStatus.CANCELLED)
             raise
-        except Exception:
+        except Exception as e:
             # Task boundary: record the failure, or it would be lost with the task.
             logger.exception("workflow_failed", workflow_id=workflow_id)
+            record.failure = _explain(e)
+            stage = record.log.running or record.status.current_agent
+            record.log.running = None
+            record.log.add(EventKind.FAILED, stage, [record.failure])
             self._finish(record, WorkflowStatus.FAILED)
 
     def _apply(self, record: _Record, state: WorkflowState) -> None:
         """Copy the graph's state into the API status."""
+        record.log.add_stage(state)
+        record.passed = list(state["quality_gates_passed"])
         done = len(state["quality_gates_passed"])
         node = state["current_task"]
         self._set(
@@ -186,6 +316,21 @@ class WorkflowService:
         record.status = record.status.model_copy(
             update={**changes, "updated_at": datetime.now(UTC)}
         )
+
+
+def _explain(error: Exception) -> str:
+    """Say why a run failed, without details that only belong in the server's log."""
+    if isinstance(error, BudgetExhaustedError):
+        return "The run used up its budget."
+    if isinstance(error, InfiniteLoopDetectedError):
+        return "The agents kept sending the work around in circles."
+    if isinstance(error, LLMProviderError):
+        code = error.details.get("status_code")
+        reasons = {401: "the key was refused", 403: "the key was refused"}
+        reasons[429] = "the limit or the credit of the key is used up"
+        reason = reasons.get(code) if isinstance(code, int) else None
+        return f"The model provider did not answer: {reason or 'see the server log'}."
+    return "Something went wrong in the app. The server log has the reason."
 
 
 @lru_cache(maxsize=1)

@@ -58,6 +58,10 @@ jobs:
           echo "start without a token: $status"
           test "$status" = 401
 
+      - name: The web app is in the image
+        run: |
+          curl -fsSL -H 'Accept: text/html' http://localhost:8000/ | grep -q '<title>Ordo</title>'
+
       - name: Show logs
         if: failure()
         run: docker logs api

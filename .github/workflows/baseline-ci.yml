@@ -47,6 +47,31 @@ jobs:
       - name: mypy
         run: poetry run mypy
 
+  web:
+    name: Web App
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - run: npm test
+
+      # Checks the types too
+      - run: npm run build
+
   test:
     name: Test Suite
     runs-on: ubuntu-latest

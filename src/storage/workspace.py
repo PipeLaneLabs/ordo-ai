@@ -21,7 +21,14 @@ logger = structlog.get_logger()
 
 TOOL_TIMEOUT_SECONDS = 120
 
+_SKIPPED_FOLDERS = frozenset(
+    {".git", ".venv", "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache"}
+)
+_SKIPPED_FILES = frozenset({".coverage", "coverage.xml", "coverage.json"})
+
 # Everything else, API keys and passwords included, is withheld from tools.
+_MAX_TEXT_BYTES = 200_000
+
 _SAFE_ENV_VARS = (
     "PATH",
     "SYSTEMROOT",
@@ -85,6 +92,34 @@ class Workspace:
         if not candidate.resolve().is_relative_to(self.root.resolve()):
             raise FileGenerationError(name, "path is outside the workspace")
         return candidate
+
+    def text_files(self) -> dict[str, str]:
+        """Return every readable text file by its path, without caches and links."""
+        found = {}
+        for folder, folders, names in os.walk(self.root):
+            folders[:] = [
+                name
+                for name in sorted(folders)
+                if name not in _SKIPPED_FOLDERS and not name.endswith(".egg-info")
+            ]
+            for name in sorted(names):
+                path = Path(folder, name)
+                if name in _SKIPPED_FILES or path.is_symlink():
+                    continue
+                try:
+                    if path.stat().st_size > _MAX_TEXT_BYTES:
+                        continue
+                    text = path.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                found[path.relative_to(self.root).as_posix()] = self.hide_root(text)
+        return found
+
+    def hide_root(self, text: str) -> str:
+        """Remove this computer's own directories from a text."""
+        for root in {str(self.root.resolve()), str(self.root)} - {"."}:
+            text = text.replace(root, ".")
+        return text.replace(str(Path.home()), "~")
 
     async def run(
         self,

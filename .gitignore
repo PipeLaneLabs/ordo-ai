@@ -29,6 +29,10 @@ wheels/
 .installed.cfg
 *.egg
 
+# Web app
+node_modules/
+dist-replay/
+
 # Virtual Environment
 .venv/
 venv/

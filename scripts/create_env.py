@@ -35,6 +35,6 @@ def create_env(root: Path = ROOT) -> bool:
 
 if __name__ == "__main__":
     if create_env():
-        print("Created .env. Your chat UI password is CHAINLIT_PASSWORD in that file.")
+        print("Created .env. Your password is CHAINLIT_PASSWORD in that file.")
     else:
         print("Kept the .env that is already there.")

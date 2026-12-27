@@ -9,12 +9,15 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from prometheus_client import make_asgi_app
 
 from src import __version__
 from src.api.health import router as health_router
+from src.api.login import router as login_router
+from src.api.web import WEB_DIR, web_app
 from src.api.workflow_service import get_workflow_service
 from src.api.workflows import router as workflows_router
 from src.config import settings
@@ -74,9 +77,15 @@ metrics_app = make_asgi_app()
 app.mount("/metrics", metrics_app)
 
 
-@app.get("/")
-async def root() -> dict[str, str]:
-    """Root endpoint with API information."""
+if WEB_DIR.is_dir():
+    app.mount("/app", web_app(WEB_DIR))
+
+
+@app.get("/", response_model=None)
+async def root(request: Request) -> Response | dict[str, str]:
+    """Send a browser to the web app, and give a program the API's addresses."""
+    if WEB_DIR.is_dir() and "text/html" in request.headers.get("accept", ""):
+        return RedirectResponse("app/")
     return {
         "name": "Multi-Tier Agent Ecosystem API",
         "version": __version__,
@@ -88,4 +97,5 @@ async def root() -> dict[str, str]:
 
 # Include API routers
 app.include_router(health_router)
+app.include_router(login_router)
 app.include_router(workflows_router)

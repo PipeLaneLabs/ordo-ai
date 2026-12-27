@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import hmac
 import logging
 import os
 
 import chainlit as cl
 
+from src.auth.password import password_matches
 from src.config import is_example_secret, settings
 from src.exceptions import ConfigurationError
 
@@ -23,15 +23,7 @@ def _is_usable(secret: str | None) -> bool:
 
 async def authenticate(username: str, password: str) -> cl.User | None:
     """Return the user if both the name and the password are right."""
-    expected = settings.chainlit_password
-    if expected is None or not _is_usable(expected):
-        return None
-    # Compare both, so that the time taken does not tell which one was wrong.
-    name_ok = hmac.compare_digest(
-        username.encode(), settings.chainlit_username.encode()
-    )
-    password_ok = hmac.compare_digest(password.encode(), expected.encode())
-    if name_ok and password_ok:
+    if password_matches(settings, username, password):
         return cl.User(identifier=settings.chainlit_username)
     logger.warning("Chat UI login refused")
     return None

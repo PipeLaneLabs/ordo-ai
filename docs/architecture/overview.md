@@ -6,6 +6,7 @@ How the system is built today. Reasons are in the [decision records](adr/), and 
 
 ```mermaid
 flowchart TB
+    WEB[Web app<br/>web/, served at /app/] --> API
     API[REST API<br/>src/main.py, port 8000] --> S1[WorkflowService]
     UI[Chat UI<br/>src/chainlit_app, port 8080] --> S2[WorkflowService]
     S1 & S2 --> C[OrchestrationController<br/>LangGraph graph]
@@ -19,6 +20,7 @@ The API and the chat UI are separate processes. Each has its own `WorkflowServic
 
 | Part | Responsibility |
 |---|---|
+| `web/` | The web app: live pipeline, files, changes and reviews |
 | `src/api/workflow_service.py` | Starts workflows, keeps their status and takes approvals |
 | `src/orchestration/controller.py` | Builds the graph, pauses at approval gates and enforces the stage limit |
 | `src/orchestration/nodes.py` | `PIPELINE`: the stages, their order and their gates |
@@ -33,7 +35,8 @@ The API and the chat UI are separate processes. Each has its own `WorkflowServic
 2. Each stage in `PIPELINE` runs its agent, then its gate. An empty list of reasons passes; anything else rejects.
 3. A rejection goes to the tier 0 deviation handler, which picks the stage that must fix it. Every stage from there on must pass again.
 4. Repeated rejections stop the workflow and leave the issues for a person.
-5. The graph pauses at the approval gates that are switched on in the settings. By default these are after tier 4 and before the final stage.
+5. A person can approve, or send the work back with comments. The stages from there on run again, and later checks know about the comments too.
+6. The graph pauses at the approval gates that are switched on in the settings. By default these are after tier 4 and before the final stage.
 
 | Tier | Stages | Gate |
 |---|---|---|
@@ -49,6 +52,6 @@ Workflow state is held in memory ([ADR-0002](adr/0002-in-memory-workflow-state.m
 
 ## Trust boundaries
 
-- **Requests** need a JWT with the right permission. The chat UI has one user with a password, accepts pages only from its own address, and does not start without both. It has no roles or login limits, so keep it on the local machine.
+- **Requests** need a JWT with the right permission. The chat UI has one user with a password, accepts pages only from its own address, and does not start without both. It has no roles or login limits, so keep it on the local machine. The web app has the same user: `POST /auth/login` gives it a token for 12 hours, and five wrong passwords lock an address for a minute. Its page may load nothing from another site, because it shows text that a model wrote.
 - **Model output** is untrusted. It reaches the disk and the tools only through `Workspace`, which refuses paths outside the workflow's directory and hides the service's secrets.
 - **Generated tests** still run as the service's own user. That is the largest open risk (D-01).

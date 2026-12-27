@@ -5,7 +5,7 @@ else is real: the graph, the agents, the approval gates, and Black, Ruff, mypy a
 pytest running on the files the agents write. The scripted engineer makes a mistake
 first, which the static analysis gate catches and the deviation handler routes back.
 
-``--record run.json`` saves the run for the demo page in ``docs/demo``.
+``--record run.json`` saves the run as JSON.
 """
 
 from __future__ import annotations

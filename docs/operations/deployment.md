@@ -6,10 +6,10 @@ The project is an alpha. This describes running it on one machine and what GitHu
 
 | File | Contents |
 |---|---|
-| `Dockerfile` | The API. The `production` target runs as a normal user with one worker |
+| `Dockerfile` | The API and the web app. The `production` target runs as a normal user with one worker |
 | `Dockerfile.chainlit` | The chat UI's dependencies. The code is mounted, not copied |
 
-Both include the development tools, because the pipeline runs Black, Ruff, mypy and pytest on what it generates. `.dockerignore` allows only `src/` and the dependency files into the build.
+Both include the development tools, because the pipeline runs Black, Ruff, mypy and pytest on what it generates. `.dockerignore` allows only `src/`, `web/` and the dependency files into the build.
 
 ## Services in `docker-compose.yml`
 
@@ -17,7 +17,7 @@ All ports listen on `127.0.0.1` only.
 
 | Service | Port | Used by workflows today |
 |---|---|---|
-| `agent-api` | 8000 | Yes |
+| `agent-api`, with the web app | 8000 | Yes |
 | `agent-ui` | 8080 | Yes |
 | `postgres` | 5432 | No, readiness check only |
 | `redis` | 6379 | No, readiness check only |
@@ -38,18 +38,18 @@ Compose reads `.env`, the same file as local runs. Create it from `.env.example`
 
 ## GitHub Codespaces
 
-`.devcontainer/devcontainer.json` installs the project, creates `.env` with new secrets and starts the chat UI on port 8080. The UI accepts the address of its own codespace besides `localhost`. Codespaces secrets take precedence over `.env`. The other services are not started, because workflows do not need them.
+`.devcontainer/devcontainer.json` installs the project, creates `.env` with new secrets builds the web app and starts it on port 8000. Codespaces secrets take precedence over `.env`. The other services are not started, because workflows do not need them.
 
 ## GitHub Actions
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| Baseline CI | Pull requests, `dev`, `main` | Format, lint, types, all tests except benchmarks |
+| Baseline CI | Pull requests, `dev`, `main` | Format, lint, types, all tests except benchmarks, and the same for the web app |
 | Docker Check | Pull requests | Builds both images, runs the offline demo in the API image and calls both services |
 | Security Gate | Pull requests | Dependency review, secret scan |
 | CodeQL | Pull requests, `dev`, `main`, every Monday | Looks for security and quality problems in the code |
 | Benchmarks | Every night, pull requests to `main` | Compares speed with earlier results |
-| Demo Page | Push to `dev` that changes `src` or `docs/demo` | Records an offline demo run and publishes it on [GitHub Pages](https://pipelanelabs.github.io/ordo-ai/) |
+| Demo Page | Push to `dev` that changes `web` | Publishes the web app with the recorded run in `web/demo` on [GitHub Pages](https://pipelanelabs.github.io/ordo-ai/) |
 | Weekly Security Audit | Every Monday | `pip-audit`, a scan of the API image, dependency list, secrets in the whole history |
 | Semantic Release | Push to `dev`, `main` | Tags a version and creates a GitHub release |
 | Publish to GHCR | A published release | Pushes the API image |

@@ -7,7 +7,7 @@ Defines data validation and serialization for all API endpoints.
 
 from datetime import datetime
 from enum import Enum, StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -45,7 +45,18 @@ class WorkflowStartRequest(BaseModel):
         ...,
         description="User's natural language request for the workflow",
         min_length=10,
-        max_length=1000,
+        max_length=4000,
+    )
+    demo: bool = Field(
+        default=False,
+        description="Run the scripted example instead, without a model or a cost",
+    )
+    model: str | None = Field(
+        default=None,
+        description="Model for planning and documents, from /workflow/options",
+    )
+    code_model: str | None = Field(
+        default=None, description="Model for code and tests, from /workflow/options"
     )
     priority: int = Field(
         default=1,
@@ -93,6 +104,97 @@ class WorkflowStatusResponse(BaseModel):
     budget_remaining_cost: float = Field(
         ..., ge=0.0, description="Remaining cost budget in USD"
     )
+
+
+class EventKind(StrEnum):
+    """What happened at one step of a run."""
+
+    PASSED = "passed"
+    REJECTED = "rejected"
+    RETURNED = "returned"
+    GAVE_UP = "gave_up"
+    APPROVAL_NEEDED = "approval_needed"
+    APPROVED = "approved"
+    SENT_BACK = "sent_back"
+    STOPPED = "stopped"
+    FAILED = "failed"
+
+
+class Check(BaseModel):
+    """The result of a real tool, not of a model's opinion."""
+
+    name: str
+    passed: bool
+    detail: str = ""
+
+
+class RunEvent(BaseModel):
+    """One step of a run."""
+
+    number: int
+    kind: EventKind
+    stage: str = Field(..., description="Graph node that this is about")
+    at: datetime
+    seconds: float = Field(..., description="Time since the step before")
+    tokens: int = 0
+    cost: float = 0.0
+    target: str | None = Field(None, description="Stage that the work went back to")
+    issues: list[str] = Field(default_factory=list)
+    checks: list[Check] = Field(default_factory=list)
+    files: list[str] = Field(default_factory=list, description="Files that changed")
+
+
+class FileRevision(BaseModel):
+    """One version of a file."""
+
+    event: int = Field(..., description="Number of the event that wrote it")
+    text: str
+
+
+class RunResponse(WorkflowStatusResponse):
+    """A run, with everything that happened in it."""
+
+    user_request: str
+    demo: bool
+    model: str
+    code_model: str
+    running_stage: str | None
+    failure: str | None = Field(None, description="Why the run failed")
+    events: list[RunEvent]
+
+
+class RunSummary(WorkflowStatusResponse):
+    """A run, for a list."""
+
+    user_request: str
+    demo: bool
+    passed_stages: list[str]
+    rejections: int
+
+
+class ModelChoice(BaseModel):
+    """A model and its list price in USD per million tokens."""
+
+    id: str
+    price_in: float
+    price_out: float
+
+
+class RunOptions(BaseModel):
+    """What the user can choose before a run."""
+
+    provider: str
+    model: str
+    code_model: str
+    models: list[ModelChoice]
+    demo_request: str
+
+
+class SendBackRequest(BaseModel):
+    """What a person wants changed."""
+
+    comments: str = Field(..., min_length=3, max_length=8000)
+    target: Literal["code", "documents"] = "code"
 
 
 class ApprovalRequest(BaseModel):
