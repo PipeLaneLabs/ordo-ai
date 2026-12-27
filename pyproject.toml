@@ -172,10 +172,11 @@ ignore = [
     "E402",    # Allow imports not at top (Standard for mocking)
 ]
 "src/agents/**/*.py" = ["S608"]  # LLM prompts that read like SQL; storage code is still checked
+"benchmarks/judges/*.py" = ["S", "PT011"]  # Pytest files that start the built tools
 "__init__.py" = ["F401"]  # Allow unused imports in package initialization
 
 [tool.ruff.lint.isort]
-known-first-party = ["src"]
+known-first-party = ["src", "benchmarks"]
 force-single-line = false
 lines-after-imports = -1  # Automatic: agrees with Black
 section-order = ["future", "standard-library", "third-party", "first-party", "local-folder"]
@@ -183,7 +184,7 @@ section-order = ["future", "standard-library", "third-party", "first-party", "lo
 [tool.mypy]
 # 1. Base Setup
 python_version = "3.12"
-files = ["src", "tests"]
+files = ["src", "tests", "benchmarks"]
 strict = true            # Turns on ALL strict checks by default
 
 # 2. Strictness Refinements
@@ -215,6 +216,11 @@ module = [
 ignore_missing_imports = true
 # Stop MyPy from complaining if these libs return 'Any'
 warn_return_any = false 
+
+# The packages that the agents build do not exist here
+[[tool.mypy.overrides]]
+module = ["slugs", "fairsplit"]
+ignore_missing_imports = true
 
 # 5. Test Suite Overrides (The "Tiered Strictness")
 [[tool.mypy.overrides]]

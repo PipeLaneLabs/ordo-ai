@@ -115,6 +115,7 @@ jobs:
           git config --global user.email "ci@example.com"
           git config --global user.name "ci"
           poetry run pytest tests/integration tests/api tests/security tests/e2e \
+            tests/benchmarks \
             --no-cov --junitxml=reports/integration.xml --durations=10
 
       # The unit tests use a stand-in for Chainlit; this uses the real package

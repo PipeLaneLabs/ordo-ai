@@ -10,12 +10,12 @@ Someone describes a feature, watches the agents build it, reviews the changes an
 2. **Sandbox** for generated code. **Built** ([ADR-0005](../architecture/adr/0005-sandbox-for-generated-code.md)).
 3. **Saved workflows** that survive a restart. **Built** with SQLite instead of PostgreSQL ([ADR-0006](../architecture/adr/0006-saved-runs-in-sqlite.md)).
 4. **A GitHub pull request** with the finished code. **Built** ([ADR-0007](../architecture/adr/0007-pull-requests-by-the-app.md)), but not yet used with a real repository.
-5. **Published results** for a fixed set of tasks on several real models: success rate, cost and time.
+5. **Published results** for a fixed set of tasks on several real models: success rate, cost and time. **Built** ([results](../results.md)).
 
 ## Next
 
 1. Open the first real pull request.
-2. Publish results on several models.
+2. Fix what the [results](../results.md#what-went-wrong) show, and measure again.
 
 ## Debt register
 
