@@ -6,10 +6,12 @@
 
 - **A web app** at `http://localhost:8000`: describe what you want, watch the 14 stages live, read every file and what changed between attempts, comment on a line, and approve or send the work back. It works on a phone, and a demo run in it is free.
 - **A log window** for every run: each model call with its full prompt and answer, each tool run with its output and exit code, and each decision, with time, tokens and cost. It follows a run live, and can be searched.
+- **A sandbox** for generated code: it can use only its own project folder, has no network, and cannot reach the app or its keys. Without a working sandbox, the app does not start. This needs Linux 6.2 or later: use Docker or a codespace on Windows and macOS.
 - `POST /auth/login`, and routes for the list of runs, their steps, files, download, sending back and stopping.
 
 ### Fixed
 
+- A program that a generated test leaves running is stopped when its tool ends.
 - Stopping a run also stops the tool that it is running. Before, the tool ran on.
 - A dependency document that says "GPL: none found" passes the licence check. Before, it was rejected three times, and the run ended.
 

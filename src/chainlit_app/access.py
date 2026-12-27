@@ -10,6 +10,7 @@ import chainlit as cl
 from src.auth.password import password_matches
 from src.config import is_example_secret, settings
 from src.exceptions import ConfigurationError
+from src.orchestration.factory import require_sandbox
 
 logger = logging.getLogger(__name__)
 
@@ -40,9 +41,10 @@ def protect_ui() -> None:
     """Require a login and refuse other websites, or do not start at all.
 
     Raises:
-        ConfigurationError: If a secret is missing or is an example value, or if
-            the settings allow every website.
+        ConfigurationError: If a secret is missing or is an example value, if the
+            settings allow every website, or if the sandbox cannot run.
     """
+    require_sandbox(settings)
     for name, value in (
         ("CHAINLIT_PASSWORD", settings.chainlit_password),
         ("CHAINLIT_AUTH_SECRET", settings.chainlit_auth_secret),

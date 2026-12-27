@@ -136,7 +136,9 @@ Rejection Count: {rejection_count}
 ## Coding Standards for Tests
 
 Type hints, a one-line docstring, no dependence on other tests, on time or on the
-network, and `pytest.mark.asyncio` on async tests.
+network, and `pytest.mark.asyncio` on async tests. The app runs tests in a sandbox:
+they cannot open a socket, not even to localhost, use shared memory, or read files
+outside the project. Use a framework's test client and `tmp_path`.
 
 ## Output Format
 

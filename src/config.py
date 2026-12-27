@@ -49,6 +49,12 @@ class Settings(BaseSettings):
         description="Directory that holds one workspace per workflow",
     )
 
+    sandbox: Literal["required", "off"] = Field(
+        default="required",
+        description="Run generated code in a sandbox, or not at all. Needs Linux. "
+        "'off' lets it read your files and use the network",
+    )
+
     # Feature Flags
     enable_deviation_handler: bool = Field(
         default=True, description="Enable Deviation Handler Agent"
@@ -214,6 +220,13 @@ class Settings(BaseSettings):
     sentry_dsn: str | None = Field(
         default=None, description="Sentry DSN for error tracking (optional)"
     )
+
+    @model_validator(mode="after")
+    def require_sandbox_in_production(self) -> Self:
+        """Refuse to serve other people while generated code can reach everything."""
+        if self.environment == "production" and self.sandbox == "off":
+            raise ValueError("SANDBOX=off is not allowed in production")
+        return self
 
     def hide_secrets(self, text: str) -> str:
         """Return a text without the values of the secrets in these settings."""

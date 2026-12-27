@@ -11,8 +11,9 @@
 Requests, model replies and generated code are all untrusted.
 
 - Resolve every generated path with `Workspace.resolve`, which refuses paths outside the workflow's directory.
-- Run tools only with `Workspace.run`: no shell, a timeout, and an environment without secrets.
-- **Known limit:** the generated tests still run as the same operating system user, with file and network access. Run the service in a container and do not give it valuable credentials. See the [roadmap](../plan/roadmap.md), D-01.
+- Run tools only with `Workspace.run`: a sandbox, no shell, a timeout, and an environment without secrets.
+- The sandbox fails closed: without it, no tool runs and no workflow starts. Give a tool more rights only with a decision record and a test in `tests/unit/test_sandbox.py`.
+- **Known limit:** a kernel fault could defeat the sandbox. Run the service in a container and do not give it valuable credentials. See the [roadmap](../plan/roadmap.md), D-01.
 - Use parameterized SQL only.
 
 ## 3. Access control

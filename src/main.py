@@ -22,6 +22,7 @@ from src.api.workflow_service import get_workflow_service
 from src.api.workflows import router as workflows_router
 from src.config import settings
 from src.observability.logging import configure_logging
+from src.orchestration.factory import require_sandbox
 
 configure_logging()
 logger = structlog.get_logger()
@@ -40,6 +41,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         log_level=settings.log_level,
         version=__version__,
     )
+
+    # Say at the start, and not in the middle of a paid run, that code cannot run.
+    require_sandbox(settings)
 
     yield
 

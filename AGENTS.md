@@ -24,6 +24,7 @@ npm --prefix web ci && npm --prefix web run build  # The web app; also: run form
 | `src/orchestration/factory.py` | Builds the agents and controller for one workflow |
 | `src/agents/` | One class per agent, all on `BaseAgent` |
 | `src/storage/workspace.py` | The only place that runs tools or resolves generated file paths |
+| `src/storage/sandbox.py` | What generated code may touch while a tool runs it |
 | `web/` | The web app (React, TypeScript). The API serves its build at `/app/` |
 | `src/api/workflow_service.py` | Runs workflows for both the API and the chat UI |
 | `src/api/run_log.py` | The steps, checks and file versions that the web app shows |

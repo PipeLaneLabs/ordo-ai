@@ -13,4 +13,4 @@ Each workflow gets `<WORKSPACE_DIR>/<workflow_id>`. `Workspace` refuses paths th
 ## Consequences
 
 - Workflows can run at the same time.
-- This contains mistakes, not attacks. Generated tests still run as the same operating system user (roadmap item D-01).
+- This contains mistakes. [ADR-0005](0005-sandbox-for-generated-code.md) adds the protection against attacks.
