@@ -323,13 +323,24 @@ Also provide JSON summary:
             result["status"] = "REJECTED"
             result["critical_issues"] = failures
             result["critical_issues_count"] = len(failures)
+        elif state.get("tool_results") and result["status"] == "REJECTED":
+            # Nor can a model reject on taste what every tool accepts.
+            result["status"] = "APPROVED"
+            result["critical_issues"] = []
+            result["critical_issues_count"] = 0
 
         return result
 
     @staticmethod
     def _failed_tools(tool_results: dict[str, dict[str, Any]]) -> list[str]:
-        """Describe each blocking tool that failed (radon is advisory)."""
+        """Describe each tool that failed, and each function that is too complex."""
+        complexity = tool_results.get("radon", {}).get("stdout", "")
         return [
+            f"radon: {line.strip()}: split it, the limit is a complexity of 10"
+            for line in complexity.splitlines()
+            # Radon grades 11 and above as C or worse. A class line is an average.
+            if re.search(r"^\s+[FM] .* - [C-F]$", line)
+        ] + [
             f"{tool}: {(run['stdout'] or run['stderr']).strip()[:1500]}"
             for tool in ("black", "ruff", "mypy")
             if (run := tool_results.get(tool)) and run["return_code"] != 0

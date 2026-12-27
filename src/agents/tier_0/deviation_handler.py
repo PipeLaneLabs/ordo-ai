@@ -63,7 +63,7 @@ class DeviationHandlerAgent(BaseAgent):
             llm_client=llm_client,
             budget_guard=budget_guard,
             settings=settings,
-            token_budget=4000,  # 4K tokens for RCA reasoning
+            token_budget=8000,
             workspace=workspace,
         )
         self.max_routing_iterations = max_routing_iterations
@@ -114,6 +114,15 @@ class DeviationHandlerAgent(BaseAgent):
 **Code Files:** {len(state.get('code_files', {}))} files
 **Test Files:** {len(state.get('test_files', {}))} files
 
+## Source Code
+{await self._python_files("src")}
+
+## Tests
+{await self._python_files("tests")}
+
+## Earlier Decisions in This Run
+{(await self._read_if_exists("DEVIATION_LOG.md") or "None")[-3000:]}
+
 ## Your Task
 Analyze the rejection and determine:
 
@@ -126,8 +135,13 @@ Analyze the rejection and determine:
    - SoftwareEngineer: Code implementation bugs
    - QualityEngineer: The tests are missing, do not cover enough, or expect a wrong
      result. Work out the right result yourself before you blame the code
+   - ProductValidator: An acceptance check expects a wrong result. Work it out first
+   - Documentation: An example in a document fails, but the code is right
    Linting, type and security problems are for the SoftwareEngineer: the agents that
    found them only check.
+   When a check of behaviour failed, trace one failing input by hand through the test and
+   through the code, signs and units included, before you decide which one is wrong. If
+   the same failure came back after a fix, suspect the other side.
 3. **Circular Routing Check:** Is this the same agent being re-invoked repeatedly?
 4. **Escalation Needed:** Escalate only if no agent can fix this. An open choice is not
    a reason: the target agent makes it and records an assumption.
@@ -266,7 +280,8 @@ Respond with JSON:
             "StaticAnalysisAgent": "tier_3_engineer",
             "QualityEngineer": "tier_3_quality",
             "SecurityValidator": "tier_3_engineer",
-            "ProductValidator": "tier_3_engineer",
+            "ProductValidator": "tier_4_product",
+            "Documentation": "tier_5_docs",
             "DocumentationAgent": "tier_5_docs",
             "DeploymentAgent": "tier_5_deployment",
         }

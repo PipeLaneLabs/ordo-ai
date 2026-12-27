@@ -77,12 +77,30 @@ REQUIREMENTS.md document.
    - Third-party dependencies
    - Platform/environment constraints
 
-4. **Acceptance Criteria**
+4. **Rules That Always Hold**
+   - What must be true for every valid input, such as "the parts add up to the total" or
+     "the output is sorted". Later agents test these on random inputs, so make each one
+     exact, and check that it is really true
+   - Where numbers are divided or rounded: the unit, and how the remainder is shared out
+     fairly, such as one cent each to the first people
+   - If the request asks for the best possible result, such as the fewest or the
+     shortest, require exactly that. A greedy method is rarely the best possible, so ask
+     for an exact search, and set the input size up to which it must be exact. Larger input
+     must still get a good answer within a second
+   - If it does not ask for that, do not promise it
+   - Where people type text or names: what happens to accents and other alphabets. Never
+     let "Café" turn into "Caf"
+
+5. **How People Use It**
+   - A request for a function or a library gets only that. Any other request gets a
+     command that a person can run on their own input, with an example
+
+6. **Acceptance Criteria**
    - Measurable, testable criteria for each requirement
    - Definition of Done
    - Success metrics
 
-5. **Security Requirements**
+7. **Security Requirements**
    - Authentication mechanisms
    - Authorization/access control
    - Data encryption (at rest, in transit)

@@ -11,9 +11,16 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent, unfence
+from src.agents.generated_tests import explain, run_tests
 from src.agents.tier_4.verdict import read_verdict
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+
+_CHECKS_PATH = "tests/acceptance/test_acceptance.py"
+_CHECKS = re.compile(
+    rf"^```python:{re.escape(_CHECKS_PATH)}\s*\n(.*?)^```\s*$", re.DOTALL | re.MULTILINE
+)
+_REASON = re.compile(r"\*\*Reason:\*\*\s*(.+)")
 
 
 class ProductValidatorAgent(BaseAgent):
@@ -30,7 +37,7 @@ class ProductValidatorAgent(BaseAgent):
     Token Budget: 6,000 per invocation
     """
 
-    default_token_budget: ClassVar[int] = 6000
+    default_token_budget: ClassVar[int] = 12000
 
     async def _build_prompt(
         self,
@@ -147,167 +154,66 @@ Perform the following validation checks:
 
 **Severity:** BLOCKING - Reject if major deviations found
 
-### 4. Non-Functional Requirements (NFRs) Verification
-- Check performance requirements (if specified)
-- Verify scalability considerations
-- Check security requirements (defer to Security Validator)
-- Verify observability requirements
-
-**Severity:** WARNING - Document but don't block
-
-### 5. Completeness Check
-- Verify all planned features are implemented
-- Check for missing functionality
-- Verify error handling is comprehensive
-- Check documentation completeness
-
-**Severity:** WARNING - Document but don't block
+### 4. Acceptance Checks You Write
+- Write a pytest file that shows whether the product does what the user asked. The app
+  runs it, and a failure rejects the product
+- Take what you expect from the user's request and the requirements, not from the code or
+  its tests, which may share a mistake. Work each expected value out step by step
+- Include one complete, realistic example, and each rule that must always hold on at
+  least 200 random inputs from `random.Random(0)`: vary the sizes, and include cases
+  that leave a remainder or a person or item that takes no part
+- If the user asked for the best possible result, such as the fewest or the shortest,
+  compare it with your own brute-force answer on small random inputs. An upper limit is
+  not enough
+- Run it once on input ten times larger than usual, and check that the result is correct.
+  A slow method shows here, because the app stops the checks after two minutes
+- Compute what you compare with independently in the test. Allow no tolerance that the
+  requirements do not allow
+- If it has a command line, run it with `subprocess` and `sys.executable`, and check that
+  it does the real work
+- Import the product as its users do, by its package name
+- Test only behaviour that the request or the requirements ask for
 
 ## Output Format
 
-Generate an ACCEPTANCE_REPORT.md with the following structure:
+First the checks, then a short report:
+
+```python:tests/acceptance/test_acceptance.py
+# Complete pytest file
+```
 
 ```markdown
 # Product Acceptance Report
 
-**Validation Date:** [Current date]
 **Overall Status:** ✅ APPROVED | ❌ REJECTED
 **Functional Requirements Met:** [X/Y]
 **Acceptance Criteria Met:** [X/Y]
-**User Intent Alignment:** [High | Medium | Low]
 
----
+## Requirements
 
-## Executive Summary
+| Requirement | Met | Evidence (file and function) |
+|---|---|---|
 
-[Brief summary of acceptance validation results]
+## User Intent
 
----
+[Does it solve the user's problem? What would disappoint them?]
 
-## Functional Requirements Verification
+## Deviations
 
-### FR-001: [Requirement Title]
-- **Status:** ✅ IMPLEMENTED | ❌ NOT IMPLEMENTED | ⚠️ PARTIAL
-- **Description:** [Requirement description from REQUIREMENTS.md]
-- **Implementation Evidence:**
-  - File: [filename]
-  - Function/Class: [name]
-  - Code snippet: [brief reference]
-- **Test Coverage:** [test file reference]
-- **Notes:** [Any deviations or concerns]
+[Blocking ones first, or "None"]
 
-[Repeat for each FR]
-
----
-
-## Acceptance Criteria Verification
-
-### AC-001: [Acceptance Criterion]
-- **Status:** ✅ MET | ❌ NOT MET | ⚠️ PARTIAL
-- **Criterion:** [Full criterion text]
-- **Evidence:** [How this is verified - code + tests]
-- **Notes:** [Any issues]
-
-[Repeat for each AC]
-
----
-
-## User Intent Alignment
-
-### Original User Request Analysis
-[Restate user's original request]
-
-### Implementation Alignment
-- **Core Problem Solved:** ✅ YES | ❌ NO
-- **User Experience:** [Description of how user will interact]
-- **Deviations Identified:**
-  1. [Deviation 1 - with severity]
-  2. [Deviation 2 - with severity]
-
-### User Value Delivered
-[Describe the value delivered to the user]
-
----
-
-## Non-Functional Requirements
-
-### Performance
-- **Status:** [Assessment]
-- **Evidence:** [Performance test results if available]
-
-### Scalability
-- **Status:** [Assessment]
-- **Evidence:** [Architecture decisions]
-
-### Observability
-- **Status:** [Assessment]
-- **Evidence:** [Logging, metrics, tracing implementation]
-
----
-
-## Completeness Assessment
-
-### Implemented Features
-✅ [List of implemented features]
-
-### Missing Features
-❌ [List of missing features - if any]
-
-### Incomplete Features
-⚠️ [List of partially implemented features - if any]
-
----
-
-## Deviations from Specification
-
-### Blocking Deviations
-[List deviations that prevent approval]
-
-### Non-Blocking Deviations
-[List minor deviations that don't prevent approval]
-
----
-
-## Recommendations
-
-1. [Recommendation 1]
-2. [Recommendation 2]
-
----
-
-## Quality Gate Decision
-
-**Status:** ✅ APPROVED | ❌ REJECTED
-
-**Reason:** [If REJECTED, explain which requirements/criteria are not met]
-
-**Route To:** [If REJECTED: "Software Engineer" to implement missing features]
+**Reason:** [One sentence. If rejected, what must change]
 ```
 
 ## Critical Rules
 
 1. **Be Objective:** Base decisions on the code above, not on what the documents say
-2. **Trace to Requirements:** Every FR and AC must be traceable to code
-3. **User-Centric:** Always consider if this solves the user's problem
-4. **Be Specific:** Provide exact file/function references
-5. **Distinguish Severity:** Separate blocking issues from nice-to-haves
-6. **Consider Test Coverage:** Tests are evidence of functionality
+2. **Be Specific:** Name the file and the function
+3. **Reject** if a critical requirement is missing, or it does not solve the user's
+   problem. Do not reject for taste
+4. **Claim no test results:** the app adds them
 
-## Approval Criteria
-
-**APPROVE if:**
-- All critical FRs are implemented
-- All critical acceptance criteria are met
-- Implementation aligns with user intent
-- No blocking deviations
-
-**REJECT if:**
-- Any critical FR is missing
-- Critical acceptance criteria not met
-- Major deviation from user intent
-- Implementation doesn't solve user's problem
-
-Generate the complete ACCEPTANCE_REPORT.md now.
+Write the checks and the report now.
 """
 
         return prompt
@@ -328,12 +234,26 @@ Generate the complete ACCEPTANCE_REPORT.md now.
         Returns:
             Dictionary with report_path and validation_status
         """
-        content = unfence(response.content)
-
-        # Write acceptance report
-        await self._write_file("ACCEPTANCE_REPORT.md", content)
-
+        checks = _CHECKS.search(response.content)
+        content = unfence(_CHECKS.sub("", response.content))
         status = read_verdict(content)
+        problems = []
+        if checks:
+            await self._write_file(_CHECKS_PATH, checks[1])
+            await self._format_python()
+            results = await run_tests(self.workspace, _CHECKS_PATH, "-v")
+            if results["return_code"] != 0:
+                problems.append(f"Acceptance checks failed:\n{explain(results)}")
+        else:
+            problems.append(f"The reply held no checks in {_CHECKS_PATH}")
+        if status != "APPROVED" and (reason := _REASON.search(content)):
+            problems.append(reason[1].strip())
+        if problems:
+            # What runs beats what the model says about it.
+            status = "REJECTED"
+        outcome = "\n\n".join(problems) or "The acceptance checks ran and passed."
+        content += f"\n\n## Result\n\n**{status}**\n\n{outcome}\n"
+        await self._write_file("ACCEPTANCE_REPORT.md", content)
 
         # Extract metrics
         frs_met = self._extract_fraction(content, "Functional Requirements Met")
@@ -343,6 +263,7 @@ Generate the complete ACCEPTANCE_REPORT.md now.
             "acceptance_report_path": "ACCEPTANCE_REPORT.md",
             "acceptance_report": content,
             "acceptance_status": status,
+            "acceptance_problems": problems,
             "functional_requirements_met": frs_met,
             "acceptance_criteria_met": acs_met,
         }

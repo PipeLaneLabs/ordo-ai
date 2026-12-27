@@ -19,6 +19,12 @@
 - When generated tests fail, the agents see which ones and why. Before, they were only told that the tests did not pass.
 - A run stops after three rejections of one stage. Before, any three stopped it, even unrelated ones.
 - mypy accepts generated code with several modules that import each other.
+- Every product is an installable package, and the app writes its `pyproject.toml`, `.gitignore` and CI workflow. The CI installs the versions of the tools that checked the code here. Before, the workflow could install a file that did not exist.
+- The product check writes its own acceptance tests from the request, and the app runs them. A failure rejects the product, whatever the model says. Before, it approved a splitter that got 46 of 500 random trips wrong.
+- The app runs the Python examples in a product's documents, and rejects a document whose examples fail.
+- In the static analysis stage the tools decide both ways: a model can no longer reject code on taste that every tool accepts.
+- The agent that decides who fixes a failure sees the code and the tests. Before, it saw only how many files there were.
+- On Google, the agents that write or judge code use a stronger model. Choose it with `GOOGLE_CODE_MODEL`.
 - The licence check no longer rejects a document that says "no GPL", or passes a GPL package because "none found" stands elsewhere.
 - Libraries get no logging, metrics or tracing, and the dependency document no longer claims a security scan that nobody ran.
 - Google works as the main provider, through `PRIMARY_LLM_PROVIDER=google`, and its cost counts towards the budget. Before, it used a model that Google no longer offers, and every call counted as free. Choose the model with `GOOGLE_MODEL`.

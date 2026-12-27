@@ -96,7 +96,13 @@ def test_only_the_coding_agents_use_the_code_model(
     build_controller(settings, "w", llm_client=main, code_llm_client=code)
 
     used = {node for node, agent in agents.items() if agent.llm_client is code}
-    assert used == {"tier_3_engineer", "tier_3_quality"}
+    assert used == {
+        "tier_0_deviation",
+        "tier_3_engineer",
+        "tier_3_quality",
+        "tier_4_product",
+        "tier_5_docs",
+    }
 
 
 async def test_model_list_leaves_out_what_cannot_run(

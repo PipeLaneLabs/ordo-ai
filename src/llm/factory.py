@@ -61,26 +61,31 @@ class FallbackClient(BaseLLMClient):
 
 
 def _create(
-    provider: str, settings: Settings, model: str | None = None
+    provider: str, settings: Settings, model: str | None, for_code: bool
 ) -> BaseLLMClient:
     if provider == "google":
         if settings.google_api_key is None:
             raise ConfigurationError("GOOGLE_API_KEY", "the main provider needs a key")
-        return GoogleClient(settings)
+        return GoogleClient(
+            settings, default_model=settings.google_code_model if for_code else None
+        )
     return OpenRouterClient(settings, default_model=model)
 
 
-def create_llm_client(settings: Settings, model: str | None = None) -> BaseLLMClient:
+def create_llm_client(
+    settings: Settings, model: str | None = None, for_code: bool = False
+) -> BaseLLMClient:
     """Build the primary client, with the fallback behind it if there is one.
 
     Args:
         settings: Names the providers and holds their keys.
         model: OpenRouter model to use in place of ``OPENROUTER_MODEL``.
+        for_code: On Google, use ``GOOGLE_CODE_MODEL``.
     """
-    primary = _create(settings.primary_llm_provider, settings, model)
+    primary = _create(settings.primary_llm_provider, settings, model, for_code)
     second = settings.fallback_llm_provider
     if second == settings.primary_llm_provider:
         return primary
     if second == "google" and settings.google_api_key is None:
         return primary
-    return FallbackClient(primary, _create(second, settings, model))
+    return FallbackClient(primary, _create(second, settings, model, for_code))

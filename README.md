@@ -19,11 +19,11 @@ poetry install
 poetry run python -m src.demo
 ```
 
-Only the model's replies are scripted. The scripted engineer leaves an unused import in its first attempt, and the model approves it anyway. Ruff does not:
+Only the model's replies are scripted. The scripted engineer returns a list instead of a string in its first attempt, and the model approves it anyway. mypy does not:
 
 ```
   ok  tier_3_engineer
-  XX  tier_3_static_analysis: ruff: src\slug.py:3:8: F401 [*] `os` imported but unused
+  XX  tier_3_static_analysis: mypy: src/slug.py:11: error: Incompatible return value type (got "list[Any]", expected "str")  [return-value]
   ->  sent back to tier_3_engineer
   ok  tier_3_engineer
   ok  tier_3_static_analysis
@@ -35,7 +35,7 @@ Only the model's replies are scripted. The scripted engineer leaves an unused im
   ||  approval gate before tier_5_deployment: demo approves
   ok  tier_5_deployment
 
-COMPLETED: coverage 100.0%, 1 rejection, 26,450 estimated tokens
+COMPLETED: coverage 100.0%, 1 rejection, 22,070 estimated tokens
 ```
 
 ## How it works

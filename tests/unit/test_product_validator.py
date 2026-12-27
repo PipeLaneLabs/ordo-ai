@@ -101,6 +101,11 @@ async def test_parse_output(product_agent):
     state = create_initial_state("wf-1", "Build a web app", "trace-1")
     llm_response = LLMResponse(
         content="""
+```python:tests/acceptance/test_acceptance.py
+def test_it() -> None:
+    assert True
+```
+
 # Product Acceptance Report
 **Overall Status:** ✅ APPROVED
 **Functional Requirements Met:** 10/10
@@ -116,7 +121,7 @@ async def test_parse_output(product_agent):
         finish_reason="stop",
     )
 
-    product_agent._write_file = AsyncMock()
+    product_agent._write_file = AsyncMock(wraps=product_agent._write_file)
 
     result = await product_agent._parse_output(llm_response, state)
 

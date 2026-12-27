@@ -104,6 +104,11 @@ class Settings(BaseSettings):
         description="Gemini model for every agent when Google is the provider",
         min_length=3,
     )
+    google_code_model: str = Field(
+        default="gemini-3.8-flash",
+        description="Gemini model for the agents that write or judge code",
+        min_length=3,
+    )
     playground_mode: bool = Field(
         default=False,
         description="Chat UI users bring their own OpenRouter key; yours is not used",

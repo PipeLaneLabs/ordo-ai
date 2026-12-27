@@ -45,8 +45,10 @@ _STAGE_AGENTS: dict[str, type[BaseAgent]] = {
     "tier_5_deployment": DeploymentAgent,
 }
 
-# The stages that write code and tests, which may use a model of their own.
-_CODE_STAGES = frozenset({"tier_3_engineer", "tier_3_quality"})
+# The stages that write code, tests or examples, which may use a model of their own.
+_CODE_STAGES = frozenset(
+    {"tier_3_engineer", "tier_3_quality", "tier_4_product", "tier_5_docs"}
+)
 
 
 def build_controller(
@@ -66,14 +68,18 @@ def build_controller(
         workflow_id: Names the workspace directory.
         llm_client: Client for every agent (default: the configured providers).
         budget_guard: Shared guard, so the monthly limit spans workflows.
-        code_llm_client: Client for the agents that write code (default: ``llm_client``).
+        code_llm_client: Client for the agents that write or judge code (default:
+            ``llm_client``, or the configured code model).
     """
     workspace = Workspace.create(Path(settings.workspace_dir) / workflow_id)
+    code_llm = (
+        code_llm_client or llm_client or create_llm_client(settings, for_code=True)
+    )
     llm = llm_client or create_llm_client(settings)
     guard = budget_guard or BudgetGuard()
     agents: dict[str, BaseAgent] = {
         node: agent(
-            (code_llm_client or llm) if node in _CODE_STAGES else llm,
+            code_llm if node in _CODE_STAGES else llm,
             guard,
             settings,
             workspace=workspace,
@@ -81,6 +87,6 @@ def build_controller(
         for node, agent in _STAGE_AGENTS.items()
     }
     agents[DEVIATION_NODE] = DeviationHandlerAgent(
-        llm, guard, settings, workspace=workspace
+        code_llm, guard, settings, workspace=workspace
     )
     return OrchestrationController(settings, agents)

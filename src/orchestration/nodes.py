@@ -65,6 +65,10 @@ def _files_gate(result: dict[str, Any]) -> list[str]:
     return []
 
 
+def _examples_gate(result: dict[str, Any]) -> list[str]:
+    return [str(problem) for problem in result.get("example_problems") or []]
+
+
 @dataclass(frozen=True)
 class Stage:
     """One step of the workflow.
@@ -112,9 +116,9 @@ PIPELINE: tuple[Stage, ...] = (
     Stage(
         "tier_4_product",
         "validation",
-        _status_gate("acceptance_status", "Product validation"),
+        _status_gate("acceptance_status", "Product validation", "acceptance_problems"),
     ),
-    Stage("tier_5_docs", "delivery"),
+    Stage("tier_5_docs", "delivery", _examples_gate),
     Stage("tier_5_deployment", "delivery"),
 )
 

@@ -98,6 +98,9 @@ class GoogleClient(BaseLLMClient):
             }
             if model.startswith(self.WITH_TEMPERATURE):
                 payload["temperature"] = temperature
+            else:
+                # Thinking counts towards max_tokens and can use up all of it.
+                payload["reasoning_effort"] = "low"
             if stop:
                 payload["stop"] = stop
             try:

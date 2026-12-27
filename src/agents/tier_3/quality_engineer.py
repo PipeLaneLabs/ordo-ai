@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import re
-import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,18 +16,12 @@ from typing import Any, ClassVar
 import aiofiles
 
 from src.agents.base_agent import BaseAgent
+from src.agents.generated_tests import explain, run_tests
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 from src.storage.workspace import CommandResult
 
 logger = logging.getLogger(__name__)
-
-# The part of pytest's output that explains what failed.
-_PYTEST_FAILURES = re.compile(
-    r"^=+ (?:FAILURES|ERRORS) =+\n(.*?)(?=^=+ (?:tests coverage|short test summary))",
-    re.DOTALL | re.MULTILINE,
-)
-_MAX_OUTPUT = 4000
 
 
 class QualityEngineerAgent(BaseAgent):
@@ -129,6 +122,12 @@ Rejection Count: {rejection_count}
   step by step before you write it down: a wrong expected value rejects good code
 - Where several answers are correct, test the property that must hold, such as "the
   payments settle every balance", and not one order or one list
+- For each rule that must always hold, write one test that checks it on at least 200
+  random inputs from `random.Random(0)`, sizes and awkward values included. This finds
+  the faults that hand-picked examples miss
+- If the result must be the best possible, such as the fewest or the shortest, compare it
+  with a simple brute-force answer on small random inputs
+- Import the product as its users do: `from package_name import ...`, never from `src`
 - Write integration tests only where parts work together, and mock only what is outside
   the project
 - If a test above failed, decide first who is wrong. If the test is, correct that file
@@ -273,17 +272,10 @@ Begin test generation now.
             Dictionary with return_code, stdout, stderr
         """
         self._last_pytest_run_at = time.monotonic()
-        # Without this file, an installed package named "src", such as this project
-        # after `poetry install`, is imported instead of the generated code.
-        if (self.workspace.root / "src").is_dir():
-            self.workspace.resolve("src/__init__.py").touch()
-        return await self.workspace.run(
-            [
-                *(sys.executable, "-m", "pytest", "tests/", "-v"),
-                # Two test files in different folders may have the same name.
-                "--import-mode=importlib",
-                *("--cov=src", "--cov-report=term-missing", "--cov-report=json"),
-            ]
+        return await run_tests(
+            self.workspace,
+            *("tests/", "-v", "--cov=src"),
+            *("--cov-report=term-missing", "--cov-report=json"),
         )
 
     def _extract_coverage(self, results: CommandResult) -> float:
@@ -327,10 +319,7 @@ Begin test generation now.
         """Say what is wrong in a form that the next agent can act on."""
         problems = []
         if results["return_code"] != 0:
-            output = results["stdout"] or results["stderr"]
-            failures = _PYTEST_FAILURES.search(output)
-            shown = failures[1] if failures else output[-_MAX_OUTPUT:]
-            problems.append(f"pytest failed:\n{shown.strip()[:_MAX_OUTPUT]}")
+            problems.append(f"pytest failed:\n{explain(results)}")
         if coverage < 70.0:
             problems.append(f"Coverage is {coverage:.1f}%, below 70%")
         if problems and not new_tests:

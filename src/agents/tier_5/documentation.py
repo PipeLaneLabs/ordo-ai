@@ -7,11 +7,25 @@ API_REFERENCE.md, and TROUBLESHOOTING.md based on project artifacts.
 from __future__ import annotations
 
 import re
+import sys
 from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+
+_EXAMPLE = re.compile(r"^```python\s*\n(.*?)^```\s*$", re.DOTALL | re.MULTILINE)
+_EXAMPLE_SECONDS = 20
+_INSTALLED_FILE = re.compile(r"pip install (?:\S+ )*?-r (\S+)")
+
+
+_DEFINITION = re.compile(r"\s*(?:@.*\s+)*(?:async )?(def|class) (\w+)")
+
+
+def _lists_definition(block: str, source: str) -> bool:
+    """Tell whether a code block shows part of the product, and is no example."""
+    match = _DEFINITION.match(block)
+    return bool(match and re.search(rf"\b{match[1]} {match[2]}\b", source))
 
 
 class DocumentationAgent(BaseAgent):
@@ -98,6 +112,8 @@ where another document disagrees with it, follow the code.
 
 ### 1. README.md (always)
 What it does, how to install it, a usage example that works, and how to run the tests.
+For a command, show a small input file and the command to run on it. State the limits
+that the code and its docstrings name.
 
 ### 2. docs/API_REFERENCE.md (only for an HTTP API, or a library with several functions)
 Each endpoint or public function: parameters, result, errors and an example.
@@ -126,10 +142,15 @@ Leave out a file that the project does not need.
 ## Guidelines
 
 1. **Be accurate:** describe only what the code does. Claim no speed, coverage or
-   security that the documents above did not measure
+   security that the documents above did not measure. Call a result the best, fewest
+   or optimal only if the code guarantees it, and state its limits
 2. **Be short:** a small project needs a short README
-3. **Be plain:** simple language, with examples that run as they are
-4. **Invent nothing:** no licence, support address or repository URL that is not above
+3. **Runnable examples:** the app runs all ```python blocks of a file together, in order,
+   and rejects the document if one fails. Import by the package name, and show output in
+   a comment. Put signatures in the text, not in a block. Install with `pip install .`, test with `pip install -e ".[dev]"` and
+   `pytest`
+4. **Be plain:** simple language, with examples that run as they are
+5. **Invent nothing:** no licence, support address or repository URL that is not above
 
 Generate the documentation now.
 """
@@ -183,10 +204,41 @@ Generate the documentation now.
             )
 
         return {
+            "example_problems": await self._failed_examples(files_created),
             "documentation_files": files_created,
             "documentation_generated": True,
             "documentation_token_count": response.tokens_used,
         }
+
+    async def _failed_examples(self, files: list[str]) -> list[str]:
+        """Run the Python examples of each document, as a reader would."""
+        problems = []
+        source = await self._python_files("src")
+        for name in files:
+            text = await self._read_if_exists(name) or ""
+            problems += [
+                f"{name} installs {path}, which does not exist"
+                for path in _INSTALLED_FILE.findall(text)
+                if not self.workspace.resolve(path).exists()
+            ]
+            # Later examples in a document may build on earlier ones.
+            code = "\n\n".join(
+                block
+                for block in _EXAMPLE.findall(text)
+                if not _lists_definition(block, source)
+            )
+            if not code:
+                continue
+            result = await self.workspace.run(
+                [sys.executable, "-c", code],
+                timeout_seconds=_EXAMPLE_SECONDS,
+                import_src=True,
+            )
+            # -1 is an example that keeps running, such as a server.
+            if result["return_code"] > 0:
+                error = result["stderr"].strip()[-1500:]
+                problems.append(f"The Python examples in {name} fail:\n{error}")
+        return problems
 
     def _get_temperature(self) -> float:
         """Use moderate temperature for documentation generation.

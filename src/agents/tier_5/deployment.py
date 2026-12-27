@@ -12,6 +12,9 @@ from typing import Any, ClassVar
 from src.agents.base_agent import BaseAgent
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+from src.storage.project_files import CI_WORKFLOW
+
+_CI_PATH = ".github/workflows/ci.yml"
 
 
 class DeploymentAgent(BaseAgent):
@@ -97,32 +100,29 @@ You are a DevOps engineer creating production-ready deployment configurations.
 
 Write the files that this project needs in order to be tested and released.
 
-- **Always:** `.github/workflows/ci.yml`. On push and pull request, on Python 3.12: install
-  the project, then run Black, Ruff, mypy and pytest with coverage. Add a pip-audit step.
+The app already writes `.github/workflows/ci.yml`, `pyproject.toml` and `.gitignore`.
+
 - **Only for a service:** `Dockerfile`, multi-stage, on a slim Python 3.12 image, with a
   non-root user and a health check that calls the service.
 - **Only if the infrastructure names other services:** `compose.yaml` with exactly those
   services.
 
-A library, function or command-line tool gets no Dockerfile and no Compose file.
+A library, function or command-line tool gets none of these: answer only `NONE`.
 
 ## Output Format
 
 Use XML-like tags to separate the files:
 
-<FILE name=".github/workflows/ci.yml">
-[Complete GitHub Actions workflow content]
+<FILE name="Dockerfile">
+[Complete Dockerfile]
 </FILE>
 
 ## Guidelines
 
 1. **Real paths only:** refer to no file that is not in the list above or in your answer
-2. **Install what you run:** the workflow installs every tool that it uses
-3. **Current versions:** actions/checkout@v7, actions/setup-python@v7. No "version" key in
-   a Compose file
-4. **Least access:** set `permissions: contents: read` in the workflow
-5. **No secrets:** no password or key in any file, not even an example one
-6. **No empty checks:** a health check that always succeeds is worse than none
+2. **Current format:** no "version" key in a Compose file
+3. **No secrets:** no password or key in any file, not even an example one
+4. **No empty checks:** a health check that always succeeds is worse than none
 
 Generate the files now.
 """
@@ -163,11 +163,15 @@ Generate the files now.
                 await self._write_file(filename, file_content)
                 files_created.append(filename)
 
-        if not files_created:
+        if not files_created and content.strip(" `\n.") != "NONE":
             raise ValueError(
                 "No valid deployment files could be parsed from LLM response. "
                 "Expected <FILE name='...'>...</FILE> tags."
             )
+
+        await self._write_file(_CI_PATH, CI_WORKFLOW)
+        if _CI_PATH not in files_created:
+            files_created.append(_CI_PATH)
 
         return {
             "deployment_files": files_created,

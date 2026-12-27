@@ -360,7 +360,7 @@ class BaseAgent(ABC):
     async def _format_python(self) -> None:
         """Fix the layout and import order of the generated code without a model."""
         for command in (
-            ["ruff", "check", "--select", "I", "--fix", "."],
+            ["ruff", "check", "--fix", "."],
             ["black", "."],
         ):
             await self.workspace.run([sys.executable, "-m", *command])

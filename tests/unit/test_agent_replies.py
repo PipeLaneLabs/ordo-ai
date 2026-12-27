@@ -119,6 +119,8 @@ async def test_the_scanner_beats_an_approving_model(
     ("answer", "target"),
     [
         ({"target_agent": "SecurityValidator"}, "tier_3_engineer"),
+        ({"target_agent": "ProductValidator"}, "tier_4_product"),
+        ({"target_agent": "Documentation"}, "tier_5_docs"),
         ({"target_agent": "StaticAnalysisAgent"}, "tier_3_engineer"),
         ({"target_agent": "StrategyValidator"}, "tier_1_requirements"),
         ({"target_agent": "QualityEngineer"}, "tier_3_quality"),

@@ -15,6 +15,7 @@ from typing import TypedDict
 import structlog
 
 from src.exceptions import FileGenerationError
+from src.storage.project_files import GITIGNORE, pyproject
 
 logger = structlog.get_logger()
 
@@ -35,22 +36,6 @@ _SAFE_ENV_VARS = (
     "LANG",
     "LC_ALL",
 )
-
-# Stops tools from discovering this repository's configuration in a parent folder.
-_TOOL_CONFIG = """\
-[tool.black]
-line-length = 88
-
-[tool.ruff]
-line-length = 88
-
-[tool.mypy]
-python_version = "3.12"
-
-[tool.pytest.ini_options]
-pythonpath = ["."]
-testpaths = ["tests"]
-"""
 
 
 class CommandResult(TypedDict):
@@ -79,7 +64,9 @@ class Workspace:
         root.mkdir(parents=True, exist_ok=True)
         config = root / "pyproject.toml"
         if not config.exists():
-            config.write_text(_TOOL_CONFIG, encoding="utf-8")
+            # Also stops tools from finding this repository's own configuration.
+            config.write_text(pyproject(root), encoding="utf-8")
+            (root / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
         return cls(root)
 
     def resolve(self, name: str) -> Path:
@@ -100,16 +87,28 @@ class Workspace:
         return candidate
 
     async def run(
-        self, args: list[str], timeout_seconds: float = TOOL_TIMEOUT_SECONDS
+        self,
+        args: list[str],
+        timeout_seconds: float = TOOL_TIMEOUT_SECONDS,
+        import_src: bool = False,
     ) -> CommandResult:
         """Run a tool in the workspace, without a shell, and capture its output.
 
         A tool that cannot start or exceeds the timeout yields return code -1, so a
         caller that checks for zero treats it as a failure.
+
+        Args:
+            args: The program and its arguments.
+            timeout_seconds: How long it may run.
+            import_src: Make the generated packages importable. Only for running the
+                product itself: a generated module could otherwise replace one that
+                a checking tool imports.
         """
         command = " ".join(args)
         env = {k: os.environ[k] for k in _SAFE_ENV_VARS if k in os.environ}
         env["PYTHONIOENCODING"] = "utf-8"
+        if import_src:
+            env["PYTHONPATH"] = str((self.root / "src").resolve())
         try:
             process = await asyncio.create_subprocess_exec(
                 *args,

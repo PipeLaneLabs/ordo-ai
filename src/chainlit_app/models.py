@@ -73,19 +73,19 @@ def controller_factory() -> ControllerFactory:
     if settings.playground_mode:
         key, guard = _own_key(), BudgetGuard()
 
-        def client(name: str) -> BaseLLMClient:
+        def client(name: str, for_code: bool = False) -> BaseLLMClient:  # noqa: ARG001
             return OpenRouterClient(settings, default_model=name, api_key=key)
 
     else:
         guard = shared_budget_guard()
 
-        def client(name: str) -> BaseLLMClient:
-            return create_llm_client(settings, model=name)
+        def client(name: str, for_code: bool = False) -> BaseLLMClient:
+            return create_llm_client(settings, model=name, for_code=for_code)
 
     return lambda workflow_id: build_controller(
         settings,
         workflow_id,
         llm_client=client(model),
         budget_guard=guard,
-        code_llm_client=client(code_model),
+        code_llm_client=client(code_model, for_code=True),
     )
