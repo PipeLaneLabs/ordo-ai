@@ -129,6 +129,7 @@ function fake(over: Partial<Source> = {}): Source {
     sendBack: nothing,
     goOn: nothing,
     stop: nothing,
+    propose: nothing,
     download: async () => new Blob(),
     ...over,
   };
@@ -397,4 +398,50 @@ test("an interrupted run can go on, and says which stage repeats", async () => {
   expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await waitFor(() => expect(goOn).toHaveBeenCalledWith("abc"));
+});
+
+test("finished code goes to GitHub only after a person says where to", async () => {
+  const propose = vi.fn(async () => {});
+  let run: Run = { ...RUN, status: "completed" };
+  const files: Files = { "src/fair_split/__init__.py": [{ event: 0, text: "" }] };
+  const options = { ...(await fake().options()), repository: "me/products" };
+  const source = fake({
+    run: async () => run,
+    files: async () => files,
+    options: async () => options,
+    propose,
+  });
+  render(<RunPage source={source} id="abc" back={() => {}} openLogs={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Open a pull request" }));
+  expect(propose).not.toHaveBeenCalled();
+  const folder = screen.getByLabelText("Folder in me/products");
+  expect(folder).toHaveProperty("value", "fair-split");
+  fireEvent.change(folder, { target: { value: "" } });
+  expect(screen.getByText(/replace files with the same name/)).toBeTruthy();
+  fireEvent.change(folder, { target: { value: "splitter" } });
+
+  run = { ...run, pull_request: "https://github.com/me/products/pull/1" };
+  fireEvent.click(screen.getByRole("button", { name: "Open it" }));
+  const link = await screen.findByRole("link", { name: "View the pull request" });
+  expect(link.getAttribute("href")).toBe("https://github.com/me/products/pull/1");
+  expect(propose).toHaveBeenCalledWith("abc", "splitter");
+});
+
+test("without a repository the app says what to set, and a recording says nothing", async () => {
+  const run: Run = { ...RUN, status: "completed" };
+  const view = (over: Partial<Source>) =>
+    render(
+      <RunPage
+        source={fake({ run: async () => run, ...over })}
+        id="abc"
+        back={() => {}}
+        openLogs={() => {}}
+      />,
+    );
+  view({});
+  expect(await screen.findByText("PULL_REQUEST_REPOSITORY")).toBeTruthy();
+  cleanup();
+  view({ recorded: true });
+  await screen.findByText("It’s built.");
+  expect(screen.queryByText("PULL_REQUEST_REPOSITORY")).toBeNull();
 });

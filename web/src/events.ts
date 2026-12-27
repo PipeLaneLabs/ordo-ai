@@ -2,6 +2,7 @@ import {
   Check,
   CircleAlert,
   CircleStop,
+  GitPullRequest,
   Hand,
   type LucideIcon,
   MessageSquareReply,
@@ -24,6 +25,7 @@ export const EVENT_ICONS: Record<EventKind, LucideIcon> = {
   stopped: CircleStop,
   interrupted: PowerOff,
   continued: Play,
+  proposed: GitPullRequest,
   failed: CircleAlert,
 };
 
@@ -53,6 +55,8 @@ export function eventTitle(event: RunEvent): string {
       return "The server stopped";
     case "continued":
       return `You continued with ${name.toLowerCase()}`;
+    case "proposed":
+      return "You opened a pull request";
     case "failed":
       return "The run failed";
   }

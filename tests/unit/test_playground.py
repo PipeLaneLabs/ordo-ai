@@ -107,6 +107,7 @@ def test_only_the_coding_agents_use_the_code_model(
     used = {node for node, agent in agents.items() if agent.llm_client is code}
     assert used == {
         "tier_0_deviation",
+        "tier_1_validator",
         "tier_3_engineer",
         "tier_3_quality",
         "tier_4_product",

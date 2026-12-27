@@ -179,6 +179,32 @@
   gap: 4px 24px;
   font-weight: 500;
 }
+.done a.dark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.propose {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.propose input {
+  min-height: 44px;
+  width: 220px;
+  padding: 0 14px;
+  border: 1px solid #1c2106;
+  border-radius: 12px;
+  background: none;
+  font-size: 16px;
+}
+.propose .problem {
+  flex-basis: 100%;
+  font-weight: 650;
+}
 .columns {
   display: grid;
   grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
@@ -246,6 +272,7 @@
 }
 [data-kind="approved"],
 [data-kind="continued"],
+[data-kind="proposed"],
 [data-kind="sent_back"],
 [data-kind="stopped"] {
   --hue: var(--ink);

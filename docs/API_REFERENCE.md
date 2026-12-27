@@ -41,6 +41,7 @@ poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_se
 | `GET /workflow/{id}/download` | The newest files as a ZIP | 200 |
 | `POST /workflow/{id}/send-back` | Return the work to an agent with comments | 200 |
 | `POST /workflow/{id}/continue` | Go on with an interrupted workflow | 200 |
+| `POST /workflow/{id}/pull-request` | Send finished code to GitHub | 200 |
 | `POST /workflow/{id}/stop` | Stop it, so that it spends no more | 200 |
 
 **Start** takes `{"user_request": "Create a function that ..."}` and returns the status object. Add `model` and `code_model` to choose models, or `"demo": true` for the scripted example, which is free and ignores your request.
@@ -71,6 +72,8 @@ poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_se
 
 **Send back** takes `{"comments": "...", "target": "code"}`. The target `documents` works once they exist. Everything from there on runs again.
 
+**Pull request** takes `{"folder": "slug"}` and returns `{"url": "..."}`. An empty folder means the top one. Asking again returns the same address.
+
 ## Errors
 
 Errors have the form `{"detail": "..."}`.
@@ -81,7 +84,8 @@ Errors have the form `{"detail": "..."}`.
 | 401 | The token is missing, expired or invalid |
 | 403 | The role lacks the permission |
 | 404 | No such workflow |
-| 409 | The workflow is not waiting for this decision, or its files are gone |
+| 409 | The workflow is not waiting for this decision, its files are gone, or the pull request settings are missing |
+| 502 | GitHub refused, or did not answer. The detail says what to do |
 | 422 | The request body or ID is not valid |
 
 ## Service endpoints

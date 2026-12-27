@@ -42,4 +42,4 @@ Services listen on loopback by default. Exposing one to a network needs TLS and 
 
 ## 7. Approvals
 
-Commits, pushes, deployments and other effects outside the workspace need a person's approval. The commit agent is not part of the graph.
+Commits, pushes, deployments and other effects outside the workspace need a person's approval. The app opens a pull request only when a person presses the button, and never merges one.

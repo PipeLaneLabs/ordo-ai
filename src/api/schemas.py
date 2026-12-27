@@ -120,6 +120,7 @@ class EventKind(StrEnum):
     STOPPED = "stopped"
     INTERRUPTED = "interrupted"
     CONTINUED = "continued"
+    PROPOSED = "proposed"  # A pull request was opened
     FAILED = "failed"
 
 
@@ -163,6 +164,7 @@ class RunResponse(WorkflowStatusResponse):
     code_model: str
     running_stage: str | None
     failure: str | None = Field(None, description="Why the run failed")
+    pull_request: str | None = Field(None, description="Address of the pull request")
     events: list[RunEvent]
 
 
@@ -183,6 +185,17 @@ class ModelChoice(BaseModel):
     price_out: float
 
 
+class PullRequestRequest(BaseModel):
+    """Where the finished code goes in the repository from the settings."""
+
+    folder: str = Field(
+        "",
+        max_length=60,
+        pattern=r"^([A-Za-z0-9][A-Za-z0-9._-]*)?$",
+        description="A folder for the files; empty means the top one",
+    )
+
+
 class RunOptions(BaseModel):
     """What the user can choose before a run."""
 
@@ -191,6 +204,9 @@ class RunOptions(BaseModel):
     code_model: str
     models: list[ModelChoice]
     demo_request: str
+    repository: str | None = Field(
+        None, description="Repository that finished code can go to"
+    )
 
 
 class SendBackRequest(BaseModel):

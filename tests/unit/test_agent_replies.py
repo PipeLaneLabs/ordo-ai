@@ -9,12 +9,14 @@ import pytest
 
 from src.agents.base_agent import BaseAgent, unfence
 from src.agents.tier_0.deviation_handler import DeviationHandlerAgent
+from src.agents.tier_1.strategy_validator import StrategyValidatorAgent
 from src.agents.tier_3.software_engineer import SoftwareEngineerAgent
 from src.agents.tier_4.product_validator import ProductValidatorAgent
 from src.agents.tier_4.security_validator import SecurityValidatorAgent
 from src.agents.tier_5.deployment import DeploymentAgent
 from src.agents.tier_5.documentation import DocumentationAgent
 from src.demo import ScriptedLLM
+from src.exceptions import AgentRejectionError
 from src.llm.base_client import LLMResponse
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.state import create_initial_state
@@ -192,3 +194,43 @@ async def test_a_wrong_document_does_not_pass_by_being_left_out(tmp_path: Path) 
     result = await agent._parse_output(reply(_readme("print(1)")), STATE)
 
     assert "docs/API_REFERENCE.md" in result["example_problems"][0]
+
+
+REVIEW = """# Requirements Validation Report
+
+**Decision:** REJECTED
+
+### Must-Fix (Blocking Issues)
+1. **Remainder:** FR-001 and FR-003 disagree for 100 cents and 3 people
+
+### Should-Fix (High Priority)
+1. Read amounts as text
+
+### Consider (Medium Priority)
+1. Nothing else
+"""
+
+
+@pytest.mark.asyncio
+async def test_a_second_review_starts_from_the_first_one(tmp_path: Path) -> None:
+    reviewer = make(StrategyValidatorAgent, tmp_path)
+    assert "Earlier Version" not in await reviewer._build_prompt(STATE)
+
+    with pytest.raises(AgentRejectionError) as rejection:
+        await reviewer._parse_output(reply(REVIEW), STATE)
+    assert len(rejection.value.details["blocking_issues"]) == 1
+
+    prompt = await reviewer._build_prompt(STATE)
+    assert "Earlier Version" in prompt
+    assert "- **Remainder:** FR-001 and FR-003 disagree" in prompt
+    assert "- Read amounts as text" not in prompt
+
+
+@pytest.mark.asyncio
+async def test_smaller_points_of_the_review_reach_the_engineer(tmp_path: Path) -> None:
+    (tmp_path / "VALIDATION_REPORT.md").write_text(REVIEW)
+
+    prompt = await make(SoftwareEngineerAgent, tmp_path)._build_prompt(STATE)
+
+    assert "- Read amounts as text\n" in prompt
+    assert "Nothing else" not in prompt

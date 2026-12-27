@@ -12,6 +12,8 @@ from uuid import UUID, uuid4
 import structlog
 
 from src.api.controllers import ControllerFactory, rebuild, shared_budget_guard
+from src.api.github import GitHub
+from src.api.product import to_pull_request
 from src.api.run_archive import RunArchive, RunRecord, spent_since
 from src.api.run_log import RunLog
 from src.api.schemas import (
@@ -88,6 +90,7 @@ class WorkflowService:
         self._rebuild = rebuild or (lambda **_: controller_factory)
         self._records: dict[UUID, RunRecord] = {}
         self._archive: RunArchive | None = None
+        self._proposing: set[UUID] = set()
 
     def open(self, store: RunStore) -> None:
         """Bring back the saved runs, and save every run from now on.
@@ -249,6 +252,36 @@ class WorkflowService:
         self._follow(record, states)
         return record.status
 
+    async def propose(self, workflow_id: UUID, github: GitHub, folder: str) -> str:
+        """Open a pull request with a finished run's code, and return its address.
+
+        A run has at most one: asking again returns the same address.
+
+        Raises:
+            WorkflowNotFoundError: If the ID is unknown.
+            NotAwaitingApprovalError: If the run is not finished, its files are gone,
+                or its pull request is being opened right now.
+            GitHubError: If GitHub refuses or does not answer.
+        """
+        record = self._record(workflow_id)
+        if record.pull_request:
+            return record.pull_request
+        if record.status.status is not WorkflowStatus.COMPLETED:
+            raise NotAwaitingApprovalError("Only a finished run has code to propose")
+        if workflow_id in self._proposing:
+            raise NotAwaitingApprovalError("The pull request is being opened already")
+        proposal = to_pull_request(record, folder)
+        if not proposal.files:
+            raise NotAwaitingApprovalError("The files of this run are gone")
+        self._proposing.add(workflow_id)
+        try:
+            record.pull_request = await github.open(proposal)
+        finally:
+            self._proposing.remove(workflow_id)
+        record.log.add(EventKind.PROPOSED, PIPELINE[-1].node)
+        self._save(record)
+        return record.pull_request
+
     def stop(self, workflow_id: UUID) -> WorkflowStatusResponse:
         """Stop a workflow that is running or waiting. A finished one stays as it is.
 
@@ -297,6 +330,7 @@ class WorkflowService:
                 record.log.running if record.status.status in _WORKING else None
             ),
             failure=record.failure,
+            pull_request=record.pull_request,
             events=record.log.events,
         )
 

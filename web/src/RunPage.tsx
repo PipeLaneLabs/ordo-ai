@@ -83,7 +83,13 @@ export function RunPage({ source, id, back, openLogs }: Props) {
       )}
       <Track run={run} selected={stage} onSelect={pickStage} />
       {run.status === "completed" && (
-        <Done run={run} files={files ?? {}} readme={() => openFile("README.md")} />
+        <Done
+          run={run}
+          files={files ?? {}}
+          source={source}
+          readme={() => openFile("README.md")}
+          refresh={() => void refresh()}
+        />
       )}
       <Switch
         className="side-switch"

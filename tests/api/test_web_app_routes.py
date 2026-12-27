@@ -9,13 +9,16 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src import main
-from src.api import controllers
+from src.api import controllers, workflows
+from src.api.github import GitHub
 from src.api.login import get_login_limit
+from src.api.schemas import EventKind
 from src.api.web import web_app
 from src.api.workflow_service import WorkflowService, get_workflow_service
 from src.auth.jwt_handler import jwt_service
@@ -26,6 +29,7 @@ from src.exceptions import LLMProviderError
 from src.main import app
 from src.orchestration.factory import build_controller
 from tests.mocks.scripted_agents import make_controller, make_settings, route_to
+from tests.unit.test_github import FakeGitHub
 
 PASSWORD = "a-password-for-the-tests"
 REQUEST = {"user_request": "Build a REST API for notes"}
@@ -386,3 +390,78 @@ def test_a_demo_run_survives_a_restart_of_the_app(
         done = wait(client, run_id, "approval_needed", "completed", "failed")
     assert done["status"] == "completed"
     assert client.get("/workflow").json()[0]["passed_stages"][-1] == "tier_5_deployment"
+
+
+def approve_all(client: TestClient, run_id: str) -> dict[str, Any]:
+    while True:
+        run = wait(client, run_id, "approval_needed", "completed", "failed")
+        if run["status"] != "approval_needed":
+            return run
+        body = {"decision": "approve"}
+        assert client.post(f"/workflow/{run_id}/approve", json=body).is_success
+
+
+def test_finished_code_becomes_a_pull_request(
+    make_client: Callable[..., TestClient],
+) -> None:
+    """The real demo run, up to the requests that GitHub would get."""
+    server = FakeGitHub()
+    client = make_client()
+    app.dependency_overrides[workflows.get_github] = lambda: GitHub(
+        "me/products", "token", httpx.MockTransport(server)
+    )
+    run_id = start(client, demo=True)
+    path = f"/workflow/{run_id}/pull-request"
+    wait(client, run_id, "approval_needed")
+    early = client.post(path, json={"folder": ""})
+    assert early.status_code == 409
+    assert not server.requests  # Nothing leaves before a person approved it all
+    assert approve_all(client, run_id)["status"] == "completed"
+
+    server.fail["POST", "/pulls"] = 403
+    refused = client.post(path, json={"folder": "slug"})
+    assert refused.status_code == 502
+    assert "may not do this" in refused.json()["detail"]
+    assert client.get(f"/workflow/{run_id}").json()["pull_request"] is None
+
+    first = client.post(path, json={"folder": "slug"})
+    again = client.post(path, json={"folder": "slug"})
+
+    assert first.json() == again.json() == {"url": server.pulls[0]["html_url"]}
+    assert len(server.pulls) == 1
+    run = client.get(f"/workflow/{run_id}").json()
+    assert run["pull_request"] == server.pulls[0]["html_url"]
+    assert run["events"][-1]["kind"] == EventKind.PROPOSED
+    files = server.trees[server.commits[server.refs[server.pulls[0]["head"]]]["tree"]]
+    assert "slug/src/slug.py" in files
+    assert "slug/README.md" in files
+    assert files["README.md"] == "old"
+    assert not [name for name in files if "REQUIREMENTS" in name or ".github" in name]
+    body = server.pulls[0]["body"]
+    assert "| pytest | passed | `2 passed" in body
+    assert "scripted demo" in body
+
+
+@pytest.mark.parametrize("folder", ["../up", ".github", "a/b", "-x", "a" * 61])
+def test_the_folder_cannot_be_a_trick(
+    make_client: Callable[..., TestClient], folder: str
+) -> None:
+    client = make_client()
+    app.dependency_overrides[workflows.get_github] = lambda: None
+    path = f"/workflow/{start(client)}/pull-request"
+    assert client.post(path, json={"folder": folder}).status_code == 422
+
+
+def test_a_pull_request_needs_settings_and_the_right_to_approve(
+    make_client: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(app_settings, "pull_request_token", None)
+    client = make_client()
+    path = f"/workflow/{start(client)}/pull-request"
+    assert client.get("/workflow/options").json()["repository"] is None
+    assert "PULL_REQUEST_TOKEN" in client.post(path, json={}).json()["detail"]
+
+    viewer = jwt_service.create_access_token("v", ["viewer"])
+    headers = {"Authorization": f"Bearer {viewer}"}
+    assert client.post(path, json={}, headers=headers).status_code == 403
+    assert client.post(path, json={}, headers={"Authorization": ""}).status_code == 401

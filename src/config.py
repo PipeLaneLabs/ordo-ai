@@ -216,9 +216,15 @@ class Settings(BaseSettings):
         default="multi-tier-agent-ecosystem", description="LangSmith project name"
     )
 
-    # GitHub Integration (Optional)
-    github_token: str | None = Field(
-        default=None, description="GitHub personal access token (optional)"
+    # Pull requests with finished code (optional). GitHub sets GITHUB_TOKEN and
+    # GITHUB_REPOSITORY itself in a codespace, and means this app's own repository.
+    pull_request_repository: str | None = Field(
+        default=None,
+        description="Repository for the finished code, as owner/name",
+        pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+    )
+    pull_request_token: str | None = Field(
+        default=None, description="GitHub token that may write to that repository"
     )
 
     # Sentry (Optional)
@@ -236,7 +242,7 @@ class Settings(BaseSettings):
     def hide_secrets(self, text: str) -> str:
         """Return a text without the values of the secrets in these settings."""
         for name, value in self:
-            is_secret = name.endswith(("_key", "_secret", "_password"))
+            is_secret = name.endswith(("_key", "_secret", "_password", "_token"))
             # A short value, or the public default, would also match ordinary words.
             is_default = value == type(self).model_fields[name].default
             if (
@@ -248,10 +254,16 @@ class Settings(BaseSettings):
                 text = text.replace(value, f"[{name.upper()}]")
         return text
 
-    @field_validator("google_api_key", "openrouter_api_key", mode="before")
+    @field_validator(
+        "google_api_key",
+        "openrouter_api_key",
+        "pull_request_repository",
+        "pull_request_token",
+        mode="before",
+    )
     @classmethod
     def empty_key_means_none(cls, v: str | None) -> str | None:
-        """Read an empty value, such as ``GOOGLE_API_KEY=``, as no key."""
+        """Read an empty value, such as ``GOOGLE_API_KEY=``, as not set."""
         return v or None
 
     @model_validator(mode="after")
