@@ -136,3 +136,59 @@ async def test_rejected_work_goes_to_an_agent_that_can_change_it(
     )
 
     assert result["routing_decision"]["target_agent"] == target
+
+
+class _Replies(ScriptedLLM):
+    """Gives the listed replies in order, and keeps the prompts."""
+
+    def __init__(self, *replies: str) -> None:
+        super().__init__()
+        self.prompts: list[str] = []
+        self._replies = list(replies)
+
+    async def generate(self, prompt: str, *_args: Any, **_kwargs: Any) -> LLMResponse:
+        self.prompts.append(prompt)
+        return reply(self._replies.pop(0))
+
+
+def _readme(example: str) -> str:
+    return f'<FILE name="README.md">\n# Slug\n\n```python\n{example}\n```\n</FILE>'
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_example_is_repaired_without_a_rejection(tmp_path: Path) -> None:
+    agent = make(DocumentationAgent, tmp_path)
+    agent.llm_client = _Replies(
+        _readme("Expense(payer: str, amount_cents: int)"), _readme("print(1 + 1)")
+    )
+
+    state = await agent.execute(STATE)
+
+    assert state["partial_artifacts"]["example_problems"] == []
+    repair = agent.llm_client.prompts[1]
+    assert "invalid syntax" in repair
+    assert "Your previous version" in repair
+    assert "Expense(payer: str, amount_cents: int)" in repair
+    assert state["budget_used_tokens"] == 2  # Both replies were paid for
+
+
+@pytest.mark.asyncio
+async def test_examples_that_stay_wrong_reach_the_gate(tmp_path: Path) -> None:
+    agent = make(DocumentationAgent, tmp_path)
+    agent.llm_client = _Replies(*[_readme("assert 1 == 2")] * 3)
+
+    state = await agent.execute(STATE)
+
+    assert "AssertionError" in str(state["partial_artifacts"]["example_problems"])
+    assert len(agent.llm_client.prompts) == 3
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_document_does_not_pass_by_being_left_out(tmp_path: Path) -> None:
+    agent = make(DocumentationAgent, tmp_path)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/API_REFERENCE.md").write_text("```python\nassert False\n```\n")
+
+    result = await agent._parse_output(reply(_readme("print(1)")), STATE)
+
+    assert "docs/API_REFERENCE.md" in result["example_problems"][0]

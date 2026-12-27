@@ -488,6 +488,8 @@ class TestDocumentationAgentIntegration:
                 "# Dependencies",
                 "# Infrastructure",
                 "# Test Project",
+                "",  # No API reference
+                "",  # No troubleshooting guide
             ]
 
             with patch.object(
