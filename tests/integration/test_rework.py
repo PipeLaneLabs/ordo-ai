@@ -135,3 +135,48 @@ async def test_every_agent_knows_the_language(tmp_path: Path) -> None:
     await run(model, tmp_path)
 
     assert all("The product is Python 3.12 code" in p for p in model.prompts)
+
+
+@pytest.mark.asyncio
+async def test_layout_is_fixed_without_the_model(tmp_path: Path) -> None:
+    # The first real Gemini run ended over a line one character too long.
+    untidy = (
+        "from typing import Final\nimport re\n\n"
+        'WORDS: Final = re.compile(r"[a-z0-9]+", re.IGNORECASE | re.ASCII | re.VERBOSE'
+        " | re.DOTALL)\n\n"
+        "def slugify(title: str) -> str:\n"
+        '    """Return the title as a slug."""\n'
+        "    words = WORDS.findall(title.lower())\n"
+        "    if not words:\n"
+        '        raise ValueError("title has no letters or digits")\n'
+        "    return '-'.join(words)\n"
+    )
+    reply = f"```python:src/__init__.py\n```\n\n```python:src/slug.py\n{untidy}```\n"
+    model = Model({"You are the Software Engineer Agent": [(reply, "stop")]})
+
+    state = await run(model, tmp_path)
+
+    assert state["rejection_count"] == 0
+    code = state["code_files"]["src/slug.py"]
+    assert code.startswith("import re\nfrom typing import Final\n")
+    assert max(map(len, code.splitlines())) <= 88
+    assert (tmp_path / "rework" / "src" / "slug.py").read_text() == code
+
+
+@pytest.mark.asyncio
+async def test_two_test_files_may_have_the_same_name(tmp_path: Path) -> None:
+    test = (
+        "from src.slug import slugify\n\n\n"
+        "def test_slugify() -> None:\n"
+        '    assert slugify("A b") == "a-b"\n'
+    )
+    both = "".join(
+        f"```python:tests/{folder}test_slug.py\n{test}```\n\n"
+        for folder in ("", "unit/")
+    )
+    model = Model({"You are the Quality Engineer Agent": [(both, "stop")]})
+
+    state = await run(model, tmp_path)
+
+    assert set(state["test_files"]) == {"tests/test_slug.py", "tests/unit/test_slug.py"}
+    assert state["current_phase"] == "completed"

@@ -378,6 +378,8 @@ Begin test generation now.
         return await self.workspace.run(
             [
                 *(sys.executable, "-m", "pytest", "tests/", "-v"),
+                # Two test files in different folders may have the same name.
+                "--import-mode=importlib",
                 *("--cov=src", "--cov-report=term-missing", "--cov-report=json"),
             ]
         )

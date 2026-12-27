@@ -8,6 +8,7 @@ Provides template method pattern for agent execution with:
 """
 
 from abc import ABC, abstractmethod
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -50,6 +51,7 @@ PROJECT_RULES = """
 - Match the size of your answer to the request. A small function needs a short
   document: leave out sections that do not apply, and add no features that were not
   asked for.
+- Never claim that a tool, scan or test was run. You cannot run any.
 """
 
 # The model ran out of room before it finished.
@@ -133,7 +135,8 @@ class BaseAgent(ABC):
             AgentRejectionError: If agent rejects task, or its reply is cut off twice
         """
         prompt = await self._build_prompt(state, **kwargs)
-        prompt += PROJECT_RULES + await self._rework_notes(state)
+        prompt += f"{PROJECT_RULES}- Today is {datetime.now(UTC):%Y-%m-%d}.\n"
+        prompt += await self._rework_notes(state)
 
         response, charged_state = await self._call_llm(prompt, self.token_budget, state)
         if response.finish_reason == _CUT_OFF:

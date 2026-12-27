@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.agents.tier_2.dependency_resolver import DependencyResolverAgent
+from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState, create_initial_state
 
 
@@ -174,3 +175,41 @@ Missing Sections
 
     # Should not fail, just pass through
     assert result["dependencies_generated"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("text", "rejected"),
+    [
+        # Both forms are from runs with a real model.
+        (
+            "**License Policy:** MIT only (NO GPL)\n- [x] No GPL licenses detected",
+            False,
+        ),
+        ("(NO GPL)\n| GPL | 0 | ✅ NONE FOUND | - |", False),
+        ("| foo | 1.0 | GPL-3.0 | Parser |\n| GPL | 0 | ✅ NONE FOUND | - |", True),
+        ("| foo | 1.0 | LGPL | Parser |", True),
+        ("| GPL | 1 | foo |", True),
+    ],
+)
+async def test_only_a_gpl_package_is_a_licence_issue(
+    agent: DependencyResolverAgent,
+    workflow_state: WorkflowState,
+    text: str,
+    rejected: bool,
+) -> None:
+    response = LLMResponse(
+        content=text,
+        model="m",
+        tokens_used=1,
+        tokens_prompt=1,
+        tokens_completion=0,
+        cost_usd=0.0,
+        latency_ms=1,
+        provider="p",
+        finish_reason="stop",
+    )
+
+    result = await agent._parse_output(response, workflow_state)
+
+    assert result["has_license_issues"] is rejected

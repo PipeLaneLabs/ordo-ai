@@ -8,11 +8,17 @@ Manages project dependencies with:
 - System-level dependency identification
 """
 
+import re
 from typing import Any, ClassVar
 
 from src.agents.base_agent import BaseAgent
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
+
+# Text that says there is no GPL package: "NO GPL", or a summary row with a count of 0.
+_GPL_DENIED = re.compile(
+    r"\bno(?:n-| )(?:[AL]?GPL)|\|[ *]*[AL]?GPL[^|\n]*\|[ *]*0[ *]*\|", re.IGNORECASE
+)
 
 
 class DependencyResolverAgent(BaseAgent):
@@ -80,11 +86,10 @@ a comprehensive dependency management plan.
    - Ensure compatibility between dependencies
    - Resolve version conflicts
 
-3. **Security Scanning**
-   - Identify known CVEs for each dependency
+3. **Known Vulnerabilities**
+   - From memory only, as nothing is scanned here: name known CVEs for each dependency
    - Flag CRITICAL and HIGH severity vulnerabilities
    - Provide remediation guidance
-   - Scan Date: [Current Date]
 
 4. **License Compatibility**
    - Check license for each dependency
@@ -200,8 +205,7 @@ Generate a DEPENDENCIES.md document with the following structure:
 
 ## Security Scan Results
 
-**Scan Date:** [Current Date]
-**Tool:** pip-audit + safety
+**Scan:** Not run. This list is the model's own knowledge.
 **Critical Issues:** 0
 **High Issues:** 0
 **Medium Issues:** 0
@@ -215,7 +219,7 @@ Generate a DEPENDENCIES.md document with the following structure:
 |---------|---------|-----|----------|---------------|-------------|
 | example | 1.0.0 | CVE-2024-XXXX | HIGH | Yes (1.0.1) | Upgrade to 1.0.1 |
 
-**Status:** ✅ ALL CLEAR (No critical or high vulnerabilities)
+**Status:** No critical or high vulnerabilities known
 
 ---
 
@@ -437,11 +441,6 @@ safety==3.3.0
             # Log warning but don't fail
             pass
 
-        # Check for GPL violations
-        if "GPL" in content and "✅ NONE FOUND" not in content:
-            # Warning: potential GPL dependency detected
-            pass
-
         # Write DEPENDENCIES.md file
         await self._write_file("DEPENDENCIES.md", content)
 
@@ -450,7 +449,7 @@ safety==3.3.0
             "dependencies_generated": True,
             "dependencies_token_count": response.tokens_used,
             "has_security_issues": "Critical Issues: 0" not in content,
-            "has_license_issues": "GPL" in content and "✅ NONE FOUND" not in content,
+            "has_license_issues": "GPL" in _GPL_DENIED.sub("", content),
         }
 
     def _get_temperature(self) -> float:

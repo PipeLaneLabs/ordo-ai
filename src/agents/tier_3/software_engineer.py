@@ -142,14 +142,15 @@ Rejection Count: {rejection_count}
    I/O, HTTP)
 5. **No Placeholders:** Implement full logic, no TODO comments or pass
    statements
-6. **Observability:** Include structured logging per OBSERVABILITY.md
-7. **Max Line Length:** 100 characters
+6. **Observability:** Follow OBSERVABILITY.md
+7. **Max Line Length:** 88 characters, as Black formats it
 8. **Max Function Length:** 50 lines
 9. **Max Cyclomatic Complexity:** 10
 
-## Observability Instrumentation (REQUIRED)
+## Observability Instrumentation (services only)
 
-Every function that performs I/O or business logic MUST include:
+A library or a pure function gets no logging, metrics or tracing. In a service, every
+function that performs I/O includes:
 - Structured logging with trace_id and workflow_id
 - Prometheus metrics (counters, histograms, gauges)
 - OpenTelemetry spans for distributed tracing
@@ -216,8 +217,8 @@ If this is a fix iteration:
 - **Security Validator Rejection:** Remediate vulnerabilities
 - **Deviation Handler Rejection:** Address root cause analysis findings
 
-IMPORTANT: Make targeted fixes to specific lines/functions. Do NOT
-regenerate entire files.
+IMPORTANT: Change only what the feedback needs, but answer with each changed file in
+full. Your answer replaces the file.
 
 ## Escalation Conditions
 

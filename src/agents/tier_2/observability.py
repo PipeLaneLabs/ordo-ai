@@ -67,6 +67,10 @@ class ObservabilityAgent(BaseAgent):
 As an Observability Agent, define a comprehensive observability strategy for
 this system.
 
+First decide whether it needs one. A library or a pure function does not: then write one
+short paragraph that says so, and specify no logging, metrics or tracing. The framework
+below is for services.
+
 ### Strategy Framework
 
 1. **Logging Strategy**

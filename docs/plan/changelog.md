@@ -8,6 +8,10 @@
 - An agent that must redo its work gets the reasons and its previous version. Before, only the engineer did, and the others started again without knowing what was wrong.
 - Rejected work can only go back. Before, the rejection handler could send it to a later stage, and the run finished without passing the gate that rejected it.
 - A reply that the model did not finish is asked for once more, with more room, and then rejected. Before, half a report counted as a whole one.
+- The app formats generated code itself. Before, the engineer was told a line limit that Black does not accept, and a run could end over one long line.
+- Generated test files with the same name in different folders run together. Before, pytest refused to load them.
+- The licence check no longer rejects a document that says "no GPL", or passes a GPL package because "none found" stands elsewhere.
+- Libraries get no logging, metrics or tracing, and the dependency document no longer claims a security scan that nobody ran.
 - Google works as the main provider, through `PRIMARY_LLM_PROVIDER=google`, and its cost counts towards the budget. Before, it used a model that Google no longer offers, and every call counted as free. Choose the model with `GOOGLE_MODEL`.
 - Costs are what OpenRouter charged. Before, any model that the app did not know counted as free, so the budget limit did not apply to it.
 - The default model is `deepseek/deepseek-v3.2`, which is paid. OpenRouter no longer offers the earlier default, so real runs failed.

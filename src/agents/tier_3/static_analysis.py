@@ -66,14 +66,31 @@ class StaticAnalysisAgent(BaseAgent):
         Returns:
             Updated workflow state with analysis results
         """
-        # 1. Run static analysis tools
+        # 1. Format the code, then run static analysis tools on it
+        updated_state = await self._format_code(state)
         tool_results = await self._run_analysis_tools()
 
         # 2. Proceed with standard execution (build prompt -> call LLM -> parse)
         # Note: tool_results are passed via state for LLM context
-        updated_state = state.copy()
         updated_state["tool_results"] = {k: dict(v) for k, v in tool_results.items()}
         return await super().execute(updated_state)
+
+    async def _format_code(self, state: WorkflowState) -> WorkflowState:
+        """Fix the layout and import order, which need no judgement and no model.
+
+        Later stages read the code from the state, so it gets the formatted files.
+        """
+        for command in (
+            ["ruff", "check", "--select", "I", "--fix", "src/"],
+            ["black", "src/"],
+        ):
+            await self.workspace.run([sys.executable, "-m", *command])
+        updated = state.copy()
+        updated["code_files"] = {
+            path: await self._read_if_exists(path) or code
+            for path, code in (state.get("code_files") or {}).items()
+        }
+        return updated
 
     async def _run_analysis_tools(self) -> dict[str, CommandResult]:
         """Run static analysis tools in parallel.
