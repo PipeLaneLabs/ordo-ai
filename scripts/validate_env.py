@@ -50,17 +50,22 @@ def validate_all() -> list[tuple[str, bool, str]]:
     """Validate all environment variables."""
     checks = []
 
-    # Required LLM API Keys
+    # The primary provider needs its key
+    primary = os.getenv("PRIMARY_LLM_PROVIDER") or "google"
     checks.append(
         (
             "OPENROUTER_API_KEY",
-            *check_env_var("OPENROUTER_API_KEY", required=True, min_length=10),
+            *check_env_var(
+                "OPENROUTER_API_KEY", required=primary == "openrouter", min_length=10
+            ),
         )
     )
     checks.append(
         (
             "GOOGLE_API_KEY",
-            *check_env_var("GOOGLE_API_KEY", required=False, min_length=10),
+            *check_env_var(
+                "GOOGLE_API_KEY", required=primary == "google", min_length=10
+            ),
         )
     )
 

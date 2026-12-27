@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 from typing import Any
+from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from src.exceptions import ConfigurationError
 from src.llm import openrouter_account
 from src.llm.factory import FallbackClient, create_llm_client
+from src.llm.google_client import GoogleClient
 from src.llm.openrouter_client import OpenRouterClient
 from src.orchestration.factory import build_controller
 from tests.mocks.scripted_agents import make_settings
@@ -77,14 +79,21 @@ async def test_model_comes_from_the_settings(monkeypatch: pytest.MonkeyPatch) ->
     assert b"some/model" in seen[0].content
 
 
-def test_no_google_key_means_no_fallback() -> None:
-    assert isinstance(create_llm_client(make_settings()), FallbackClient)
-    without = make_settings(google_api_key="")
+def test_no_key_for_the_fallback_means_no_fallback() -> None:
+    both = make_settings(primary_llm_provider="openrouter")
+    assert isinstance(create_llm_client(both), FallbackClient)
+    without = make_settings(primary_llm_provider="openrouter", google_api_key="")
     assert isinstance(create_llm_client(without), OpenRouterClient)
-    with pytest.raises(ConfigurationError):
-        create_llm_client(
-            make_settings(google_api_key=None, primary_llm_provider="google")
+    # A playground starts without the owner's keys, but the REST API needs one.
+    for provider in ("google", "openrouter"):
+        playground = make_settings(
+            playground_mode=True,
+            primary_llm_provider=provider,
+            google_api_key="",
+            openrouter_api_key="",
         )
+        with pytest.raises(ConfigurationError):
+            create_llm_client(playground)
 
 
 def test_only_the_coding_agents_use_the_code_model(
@@ -186,6 +195,8 @@ def chat(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> Any:
     monkeypatch.setattr(models.settings, "workspace_dir", str(tmp_path))
     # The developer's own .env may have it on.
     monkeypatch.setattr(models.settings, "playground_mode", False)
+    monkeypatch.setattr(models.settings, "primary_llm_provider", "google")
+    monkeypatch.setattr(models.settings, "fallback_llm_provider", "google")
     return models
 
 
@@ -221,7 +232,32 @@ def test_outside_the_playground_the_owner_pays(
     chat.controller_factory()("w")
 
     client = agents["tier_1_architect"].llm_client
-    assert client.primary.api_key == chat.settings.openrouter_api_key
-    assert client.primary.default_model == "their/model"
+    assert type(client) is GoogleClient
+    assert client.api_key == chat.settings.google_api_key
+    assert client.default_model == "their/model"
+    assert agents["tier_3_engineer"].llm_client.default_model == "their/coder"
     guard = agents["tier_1_architect"].budget_guard
     assert guard is chat.shared_budget_guard()
+
+
+async def test_the_chat_offers_the_models_of_the_provider_that_charges(
+    chat: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def offered() -> Any:
+        panel = MagicMock(return_value=MagicMock(send=AsyncMock()))
+        monkeypatch.setattr(chat.cl, "ChatSettings", panel, raising=False)
+        monkeypatch.setattr(chat, "Select", lambda **options: options)
+        await chat.offer_models()
+        return panel.call_args.args[0]
+
+    main, code = await offered()
+    assert chat.provider_name() == "Google"
+    assert all(name.startswith("gemini-") for name in main["items"].values())
+    assert main["initial_value"] == chat.settings.google_model
+    assert code["initial_value"] == chat.settings.google_code_model
+    chat.cl.user_session["chat_settings"] = None
+    assert chat.chosen_models() == (main["initial_value"], code["initial_value"])
+
+    monkeypatch.setattr(chat.settings, "playground_mode", True)
+    assert chat.provider_name() == "OpenRouter"
+    assert (await offered())[1]["initial_value"] == chat.settings.openrouter_model

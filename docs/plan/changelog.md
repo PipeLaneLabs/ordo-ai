@@ -27,9 +27,10 @@
 - On Google, the agents that write or judge code use a stronger model. Choose it with `GOOGLE_CODE_MODEL`.
 - The licence check no longer rejects a document that says "no GPL", or passes a GPL package because "none found" stands elsewhere.
 - Libraries get no logging, metrics or tracing, and the dependency document no longer claims a security scan that nobody ran.
-- Google works as the main provider, through `PRIMARY_LLM_PROVIDER=google`, and its cost counts towards the budget. Before, it used a model that Google no longer offers, and every call counted as free. Choose the model with `GOOGLE_MODEL`.
+- **Google AI Studio is the default provider**, and OpenRouter is used only if you ask for it. The app does not start without `GOOGLE_API_KEY`. **To keep OpenRouter, set `PRIMARY_LLM_PROVIDER=openrouter`.** If your `.env` already has that line, change it to `google` to switch.
+- Google works as the main provider, and its cost counts towards the budget. Before, it used a model that Google no longer offers, and every call counted as free. Choose the model with `GOOGLE_MODEL`.
 - Costs are what OpenRouter charged. Before, any model that the app did not know counted as free, so the budget limit did not apply to it.
-- The default model is `deepseek/deepseek-v3.2`, which is paid. OpenRouter no longer offers the earlier default, so real runs failed.
+- The OpenRouter default model is `deepseek/deepseek-v3.2`, which is paid. OpenRouter no longer offers the earlier default, so real runs failed.
 - The API refuses an example `JWT_SECRET_KEY`, and `docker-compose.yml` no longer has a public default for it. Before, anyone who could reach that API could sign their own token. **Generate your own** if the API stops with a message about it.
 - Compose uses the model keys from `.env`. Before, it replaced them with empty ones.
 - The budget in `.env.example` works. It was named `MAX_MONTHLY_BUDGET`, which the app ignored. **Rename it to `MAX_MONTHLY_BUDGET_USD`** in your own file.

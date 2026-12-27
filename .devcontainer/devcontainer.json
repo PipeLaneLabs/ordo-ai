@@ -7,9 +7,9 @@
   // GitHub asks for these when you create the codespace, and keeps them as your own
   // Codespaces secrets. They are never stored in the repository.
   "secrets": {
-    "OPENROUTER_API_KEY": {
-      "description": "Your OpenRouter key, for workflows with a real model. Use a low spending limit.",
-      "documentationUrl": "https://openrouter.ai/keys"
+    "GOOGLE_API_KEY": {
+      "description": "Your Google AI Studio key, for workflows with a real model.",
+      "documentationUrl": "https://aistudio.google.com/apikey"
     },
     "CHAINLIT_PASSWORD": {
       "description": "The password you want for the chat UI: 12 characters or more."

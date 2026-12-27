@@ -5,9 +5,9 @@ Pydantic Settings-based configuration with environment variable validation.
 All secrets and configuration loaded from .env or environment variables.
 """
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Parts of the example secrets that this public repository has shown, now or before
@@ -32,6 +32,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        # An error would otherwise print part of the settings, keys included.
+        hide_input_in_errors=True,
     )
 
     # Application
@@ -84,19 +86,19 @@ class Settings(BaseSettings):
     human_approval_final: bool = Field(default=True, description="Final approval gate")
 
     # API Keys (LLM Providers)
-    openrouter_api_key: str = Field(
-        ...,
-        description="OpenRouter API key for DeepSeek and other models",
+    openrouter_api_key: str | None = Field(
+        default=None,
+        description="OpenRouter key. Needed only if a provider setting names it",
         min_length=10,
     )
     openrouter_model: str = Field(
         default="deepseek/deepseek-v3.2",
-        description="OpenRouter model for every agent, unless a user picks another",
+        description="Model for every agent when OpenRouter is the provider",
         min_length=3,
     )
     google_api_key: str | None = Field(
         default=None,
-        description="Google AI Studio key. Without it there is no fallback",
+        description="Google AI Studio key, which the default provider needs",
         min_length=10,
     )
     google_model: str = Field(
@@ -188,10 +190,11 @@ class Settings(BaseSettings):
 
     # LLM Model Selection
     primary_llm_provider: Literal["openrouter", "google"] = Field(
-        default="openrouter", description="Primary LLM provider"
+        default="google", description="Primary LLM provider"
     )
     fallback_llm_provider: Literal["openrouter", "google"] = Field(
-        default="google", description="Fallback LLM provider"
+        default="google",
+        description="Used if the primary fails. The same provider means no fallback",
     )
 
     # Observability (Optional)
@@ -212,11 +215,22 @@ class Settings(BaseSettings):
         default=None, description="Sentry DSN for error tracking (optional)"
     )
 
-    @field_validator("google_api_key", mode="before")
+    @field_validator("google_api_key", "openrouter_api_key", mode="before")
     @classmethod
     def empty_key_means_none(cls, v: str | None) -> str | None:
-        """Read ``GOOGLE_API_KEY=`` as no key."""
+        """Read an empty value, such as ``GOOGLE_API_KEY=``, as no key."""
         return v or None
+
+    @model_validator(mode="after")
+    def require_the_primary_key(self) -> Self:
+        """Refuse to start without the key that pays for the workflows."""
+        name = f"{self.primary_llm_provider}_api_key"
+        if not self.playground_mode and getattr(self, name) is None:
+            raise ValueError(
+                f"{name.upper()} is missing, and PRIMARY_LLM_PROVIDER is "
+                f"{self.primary_llm_provider}"
+            )
+        return self
 
     @field_validator("jwt_secret_key")
     @classmethod

@@ -1,4 +1,4 @@
-"""OpenRouter API client, the primary LLM provider.
+"""OpenRouter API client, for use when the settings name it.
 
 It works with any OpenRouter text model. The default is ``OPENROUTER_MODEL``.
 """
@@ -50,7 +50,7 @@ class OpenRouterClient(BaseLLMClient):
             **_kwargs: Additional arguments passed to BaseLLMClient
         """
         super().__init__()
-        self.api_key = api_key or settings.openrouter_api_key
+        self.api_key = api_key or settings.openrouter_api_key or ""
         self.base_url = "https://openrouter.ai/api/v1"
         self.default_model = default_model or settings.openrouter_model
 

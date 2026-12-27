@@ -66,9 +66,10 @@ def _create(
     if provider == "google":
         if settings.google_api_key is None:
             raise ConfigurationError("GOOGLE_API_KEY", "the main provider needs a key")
-        return GoogleClient(
-            settings, default_model=settings.google_code_model if for_code else None
-        )
+        code_model = settings.google_code_model if for_code else None
+        return GoogleClient(settings, default_model=model or code_model)
+    if settings.openrouter_api_key is None:
+        raise ConfigurationError("OPENROUTER_API_KEY", "the main provider needs a key")
     return OpenRouterClient(settings, default_model=model)
 
 
@@ -79,13 +80,18 @@ def create_llm_client(
 
     Args:
         settings: Names the providers and holds their keys.
-        model: OpenRouter model to use in place of ``OPENROUTER_MODEL``.
+        model: The primary provider's model to use in place of the one in the settings.
         for_code: On Google, use ``GOOGLE_CODE_MODEL``.
     """
     primary = _create(settings.primary_llm_provider, settings, model, for_code)
     second = settings.fallback_llm_provider
     if second == settings.primary_llm_provider:
         return primary
-    if second == "google" and settings.google_api_key is None:
+    keys = {
+        "google": settings.google_api_key,
+        "openrouter": settings.openrouter_api_key,
+    }
+    if keys[second] is None:
         return primary
-    return FallbackClient(primary, _create(second, settings, model, for_code))
+    # The model name means nothing to the other provider.
+    return FallbackClient(primary, _create(second, settings, None, for_code))

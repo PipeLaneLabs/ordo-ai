@@ -1,4 +1,4 @@
-"""Google AI Studio (Gemini) client, for use as the main or the fallback provider.
+"""Google AI Studio (Gemini) client, the default provider.
 
 It calls Google's OpenAI-compatible address, so the key travels as a bearer token.
 """
