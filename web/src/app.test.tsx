@@ -12,6 +12,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { pairRows } from "./Diff";
 import { firstFile } from "./FileList";
+import { server } from "./api";
 import { Crash } from "./Crash";
 import { usePoll } from "./hooks";
 import { replay } from "./replay";
@@ -372,4 +373,11 @@ test("a recording shows its logs only as far as it has played", async () => {
   time = 10_000;
   expect(await source.logs("abc")).toHaveLength(2);
   expect(await source.logText("abc", 1)).toEqual(text);
+});
+
+test("an ID cannot lead a request to another address", async () => {
+  const ask = vi.fn(async (_url: URL) => new Response("{}"));
+  vi.stubGlobal("fetch", ask);
+  await server.run("../../evil?x=/");
+  expect(ask.mock.calls[0]?.[0].pathname).toMatch(/\/workflow\/\.\.%2F\.\.%2Fevil%3Fx%3D%2F$/);
 });

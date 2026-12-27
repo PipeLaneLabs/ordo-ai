@@ -37,11 +37,12 @@ def test_a_running_step_is_visible_before_it_ends() -> None:
 def test_a_step_that_raises_is_failed_and_says_why() -> None:
     trace = Trace()
 
-    with (
-        pytest.raises(ValueError, match="no answer"),
-        trace.for_stage("s").record(LogKind.MODEL, "m"),
-    ):
-        raise ValueError("no answer")
+    def ask() -> None:
+        with trace.for_stage("s").record(LogKind.MODEL, "m"):
+            raise ValueError("no answer")
+
+    with pytest.raises(ValueError, match="no answer"):
+        ask()
 
     assert trace.entries[0].state is LogState.FAILED
     assert trace.entries[0].cost_usd is None

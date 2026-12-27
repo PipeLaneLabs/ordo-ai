@@ -53,17 +53,20 @@ const act = async (path: string, body: unknown = {}) => {
   await send(path, body);
 };
 
+// An ID can come from the page's address, so it may only ever be one part of the path.
+const pathOf = (id: string) => `workflow/${encodeURIComponent(id)}`;
+
 export const server: Source = {
   recorded: false,
   options: () => read<Options>("workflow/options"),
   list: () => read<RunSummary[]>("workflow"),
   start: async (request) => (await (await send("workflow/start", request)).json()).workflow_id,
-  run: (id) => read<Run>(`workflow/${id}`),
-  files: (id) => read<Files>(`workflow/${id}/files`),
-  logs: (id) => read<LogEntry[]>(`workflow/${id}/logs`),
-  logText: (id, number) => read<LogText>(`workflow/${id}/logs/${number}`),
-  approve: (id) => act(`workflow/${id}/approve`, { decision: "approve" }),
-  sendBack: (id, comments, target) => act(`workflow/${id}/send-back`, { comments, target }),
-  stop: (id) => act(`workflow/${id}/stop`),
-  download: async (id) => (await send(`workflow/${id}/download`)).blob(),
+  run: (id) => read<Run>(pathOf(id)),
+  files: (id) => read<Files>(`${pathOf(id)}/files`),
+  logs: (id) => read<LogEntry[]>(`${pathOf(id)}/logs`),
+  logText: (id, number) => read<LogText>(`${pathOf(id)}/logs/${number}`),
+  approve: (id) => act(`${pathOf(id)}/approve`, { decision: "approve" }),
+  sendBack: (id, comments, target) => act(`${pathOf(id)}/send-back`, { comments, target }),
+  stop: (id) => act(`${pathOf(id)}/stop`),
+  download: async (id) => (await send(`${pathOf(id)}/download`)).blob(),
 };
