@@ -70,6 +70,10 @@ class DeviationHandlerAgent(BaseAgent):
         self.deviation_log_path = Path("DEVIATION_LOG.md")
         self.max_log_entries = max_log_entries
 
+    async def _rework_notes(self, _state: WorkflowState) -> str:
+        """Return nothing: the rejected work is another agent's, and in the prompt."""
+        return ""
+
     async def _build_prompt(
         self,
         state: WorkflowState,
@@ -125,7 +129,8 @@ Analyze the rejection and determine:
    - SecurityValidator: Security vulnerabilities
    - ProductValidator: Requirements mismatch
 3. **Circular Routing Check:** Is this the same agent being re-invoked repeatedly?
-4. **Escalation Needed:** Should this be escalated to human approval?
+4. **Escalation Needed:** Escalate only if no agent can fix this. An open choice is not
+   a reason: the target agent makes it and records an assumption.
 
 ## Response Format
 Respond with JSON:

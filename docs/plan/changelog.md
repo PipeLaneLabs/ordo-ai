@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- Agents know that the product is Python, and settle open details themselves. Before, the first run with a real model stopped at the requirements check, because nobody had chosen a language.
+- An agent that must redo its work gets the reasons and its previous version. Before, only the engineer did, and the others started again without knowing what was wrong.
+- Rejected work can only go back. Before, the rejection handler could send it to a later stage, and the run finished without passing the gate that rejected it.
+- A reply that the model did not finish is asked for once more, with more room, and then rejected. Before, half a report counted as a whole one.
+- Google works as the main provider, through `PRIMARY_LLM_PROVIDER=google`, and its cost counts towards the budget. Before, it used a model that Google no longer offers, and every call counted as free. Choose the model with `GOOGLE_MODEL`.
 - Costs are what OpenRouter charged. Before, any model that the app did not know counted as free, so the budget limit did not apply to it.
 - The default model is `deepseek/deepseek-v3.2`, which is paid. OpenRouter no longer offers the earlier default, so real runs failed.
 - The API refuses an example `JWT_SECRET_KEY`, and `docker-compose.yml` no longer has a public default for it. Before, anyone who could reach that API could sign their own token. **Generate your own** if the API stops with a message about it.

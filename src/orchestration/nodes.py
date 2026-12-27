@@ -188,9 +188,15 @@ def make_deviation_node(agent: Agent) -> Node:
             return escalated
 
         decision: Any = updated["partial_artifacts"]["routing_decision"]
+        nodes = [stage.node for stage in PIPELINE]
+        rejected_by = state["current_task"]
+        if rejected_by in nodes and nodes.index(decision["target_agent"]) > nodes.index(
+            rejected_by
+        ):
+            # Going forward would skip the gate that rejected, so repeat that stage.
+            decision = {**decision, "target_agent": rejected_by}
         updated["routing_decision"] = {k: str(v) for k, v in decision.items()}
         # Everything from the target onward must pass again.
-        nodes = [stage.node for stage in PIPELINE]
         redo = nodes[nodes.index(decision["target_agent"]) :]
         updated["quality_gates_passed"] = [
             n for n in state["quality_gates_passed"] if n not in redo

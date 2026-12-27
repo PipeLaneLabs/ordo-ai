@@ -26,6 +26,7 @@ class ImplementationPlannerAgent(BaseAgent):
     """
 
     default_token_budget: ClassVar[int] = 6000
+    output_document: ClassVar[str | None] = "TASKS.md"
 
     async def _build_prompt(
         self,

@@ -1,45 +1,63 @@
-"""Google Gemini API client as fallback provider.
+"""Google AI Studio (Gemini) client, for use as the main or the fallback provider.
 
-Fallback client when OpenRouter fails or is unavailable.
-Uses Google's direct API for gemini-1.5-flash model.
+It calls Google's OpenAI-compatible address, so the key travels as a bearer token.
 """
 
+from __future__ import annotations
+
 import time
-from typing import Any, cast
+from typing import ClassVar, cast
 
 import httpx
+import structlog
 
 from src.config import Settings
 from src.exceptions import LLMProviderError
 from src.llm.base_client import BaseLLMClient, LLMResponse
 
+logger = structlog.get_logger()
+
 
 class GoogleClient(BaseLLMClient):
-    """Google Gemini direct API client (fallback provider).
+    """Google Gemini client.
+
+    Google does not report what a call cost, so the cost is the list price of the
+    tokens used. On Google's free tier the real charge is lower.
 
     Attributes:
         api_key: Google AI Studio API key
-        base_url: Google Generative Language API endpoint
-        default_model: Default Gemini model
+        base_url: Google's OpenAI-compatible endpoint
+        default_model: Model to use if a call names none
     """
+
+    # USD per 1M tokens (prompt, completion), from the higher price that Google
+    # announced for 2027: https://aistudio.google.com/docs/pricing
+    PRICES: ClassVar[dict[str, tuple[float, float]]] = {
+        "gemini-3.1-flash-lite": (0.25, 1.50),
+        "gemini-3.5-flash-lite": (0.30, 2.50),
+        "gemini-3.6-flash": (1.50, 7.50),
+        "gemini-3.8-flash": (1.50, 7.50),
+    }
+    # For any other model, so that the budget limit never counts it as free.
+    UNKNOWN_PRICE: ClassVar[tuple[float, float]] = (4.00, 20.00)
 
     def __init__(
         self,
         settings: Settings,
-        default_model: str = "gemini-1.5-flash",
+        default_model: str | None = None,
         **_kwargs: object,
     ) -> None:
-        """Initialize Google Gemini client.
+        """Initialize the client.
 
         Args:
             settings: Application settings with GOOGLE_API_KEY
-            default_model: Default Gemini model
-            **_kwargs: Additional arguments passed to BaseLLMClient
+            default_model: Model to use (default: GOOGLE_MODEL)
+            **_kwargs: Ignored
         """
         super().__init__()
         self.api_key = settings.google_api_key or ""
-        self.base_url = "https://generativelanguage.googleapis.com/v1beta"
-        self.default_model = default_model
+        self.base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+        self.default_model = default_model or settings.google_model
 
     async def generate(
         self,
@@ -50,15 +68,15 @@ class GoogleClient(BaseLLMClient):
         model: str | None = None,
         **_kwargs: object,
     ) -> LLMResponse:
-        """Generate text using Google Gemini API.
+        """Generate text using the Gemini API.
 
         Args:
             prompt: Input text prompt
-            max_tokens: Maximum tokens to generate
+            max_tokens: Maximum tokens to generate, including the model's thinking
             temperature: Sampling temperature (0.0-1.0)
             stop: Stop sequences
             model: Model name (uses default_model if None)
-            **kwargs: Additional Gemini parameters
+            **_kwargs: Ignored
 
         Returns:
             LLMResponse with generated content and metadata
@@ -67,86 +85,68 @@ class GoogleClient(BaseLLMClient):
             LLMProviderError: On API failures
         """
         model = model or self.default_model
-        start_time = time.time()
 
         async def _call_api() -> LLMResponse:
-            async with httpx.AsyncClient() as client:
-                # Google Gemini API endpoint format
-                endpoint = f"{self.base_url}/models/{model}:generateContent"
-
-                payload: dict[str, Any] = {
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {
-                        "maxOutputTokens": max_tokens,
-                        "temperature": temperature,
-                    },
-                }
-
-                if stop:
-                    payload["generationConfig"]["stopSequences"] = stop
-
-                try:
+            started = time.time()
+            payload: dict[str, object] = {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+            }
+            if stop:
+                payload["stop"] = stop
+            try:
+                async with httpx.AsyncClient() as client:
                     response = await client.post(
-                        endpoint,
+                        f"{self.base_url}/chat/completions",
                         json=payload,
                         # A header, not "?key=": httpx logs every request URL.
-                        headers={"x-goog-api-key": self.api_key},
+                        headers={"Authorization": f"Bearer {self.api_key}"},
                         timeout=self.timeout_seconds,
                     )
-                    response.raise_for_status()
-                    data = response.json()
+                response.raise_for_status()
+                data = response.json()
+                choice = data["choices"][0]
+                content = choice["message"].get("content") or ""
+                finish_reason = choice.get("finish_reason")
+                if not content and finish_reason != "length":
+                    raise KeyError(f"no text (finish reason: {finish_reason})")
+                usage = data["usage"]
+                tokens_prompt = usage["prompt_tokens"]
+                tokens_total = usage["total_tokens"]
+            except httpx.HTTPStatusError as e:
+                raise LLMProviderError(
+                    message=f"Google Gemini API error: {e.response.text[:500]}",
+                    provider="google",
+                    details={"status_code": e.response.status_code, "model": model},
+                ) from e
+            except httpx.RequestError as e:
+                raise LLMProviderError(
+                    message=f"Google Gemini request failed: {e!s}",
+                    provider="google",
+                    details={"model": model, "error": str(e)},
+                ) from e
+            except (KeyError, IndexError, TypeError, ValueError) as e:
+                raise LLMProviderError(
+                    message=f"Unexpected Google Gemini response format: {e}",
+                    provider="google",
+                    details={"model": model},
+                ) from e
 
-                    # Extract response data
-                    candidate = data["candidates"][0]
-                    content = candidate["content"]["parts"][0]["text"]
-
-                    # Token usage (Google provides this in usageMetadata)
-                    usage = data.get("usageMetadata", {})
-                    tokens_prompt = usage.get("promptTokenCount", 0)
-                    tokens_completion = usage.get("candidatesTokenCount", 0)
-                    tokens_total = usage.get(
-                        "totalTokenCount", tokens_prompt + tokens_completion
-                    )
-
-                    # Cost is always 0.0 (free tier)
-                    cost_usd = 0.0
-
-                    latency_ms = int((time.time() - start_time) * 1000)
-
-                    return LLMResponse(
-                        content=content,
-                        model=model,
-                        tokens_used=tokens_total,
-                        tokens_prompt=tokens_prompt,
-                        tokens_completion=tokens_completion,
-                        cost_usd=cost_usd,
-                        latency_ms=latency_ms,
-                        provider="google",
-                        finish_reason=candidate.get("finishReason"),
-                    )
-
-                except httpx.HTTPStatusError as e:
-                    raise LLMProviderError(
-                        message=f"Google Gemini API error: {e.response.text}",
-                        provider="google",
-                        details={
-                            "status_code": e.response.status_code,
-                            "model": model,
-                            "response": e.response.text[:500],
-                        },
-                    ) from e
-                except httpx.RequestError as e:
-                    raise LLMProviderError(
-                        message=f"Google Gemini request failed: {e!s}",
-                        provider="google",
-                        details={"model": model, "error": str(e)},
-                    ) from e
-                except (KeyError, IndexError) as e:
-                    raise LLMProviderError(
-                        message=f"Unexpected Google Gemini response format: {e}",
-                        provider="google",
-                        details={"model": model, "response": data},
-                    ) from e
+            # The total also counts thinking, which Google bills as output.
+            tokens_completion = tokens_total - tokens_prompt
+            return LLMResponse(
+                content=content,
+                model=model,
+                tokens_used=tokens_total,
+                tokens_prompt=tokens_prompt,
+                tokens_completion=tokens_completion,
+                cost_usd=self.calculate_cost(tokens_prompt, tokens_completion, model),
+                latency_ms=int((time.time() - started) * 1000),
+                provider="google",
+                finish_reason=finish_reason,
+            )
 
         return cast(
             LLMResponse,
@@ -157,27 +157,17 @@ class GoogleClient(BaseLLMClient):
         )
 
     def count_tokens(self, text: str) -> int:
-        """Count tokens using rough estimation.
-
-        Google tokenizer not available in free tier, so we use approximation.
-
-        Args:
-            text: Input text to tokenize
-
-        Returns:
-            Estimated token count (4 chars per token)
-        """
-        # Rough estimate: 4 characters per token
+        """Estimate tokens at four characters each."""
         return len(text) // 4
 
-    def calculate_cost(self, _tokens_prompt: int, _tokens_completion: int) -> float:
-        """Calculate cost in USD for token usage.
-
-        Args:
-            tokens_prompt: Input prompt tokens
-            tokens_completion: Generated completion tokens
-
-        Returns:
-            Always 0.0 (free tier)
-        """
-        return 0.0
+    def calculate_cost(
+        self, tokens_prompt: int, tokens_completion: int, model: str | None = None
+    ) -> float:
+        """Return the list price of these tokens in USD."""
+        model = model or self.default_model
+        if model not in self.PRICES:
+            logger.warning("model_price_unknown", model=model)
+        price_in, price_out = self.PRICES.get(model, self.UNKNOWN_PRICE)
+        return round(
+            (tokens_prompt * price_in + tokens_completion * price_out) / 1_000_000, 6
+        )

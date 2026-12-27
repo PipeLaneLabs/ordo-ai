@@ -26,6 +26,7 @@ class RequirementsStrategyAgent(BaseAgent):
     """
 
     default_token_budget: ClassVar[int] = 8000
+    output_document: ClassVar[str | None] = "REQUIREMENTS.md"
 
     async def _build_prompt(
         self,
@@ -187,7 +188,7 @@ Generate a REQUIREMENTS.md document with the following structure:
 3. **Be Complete:** Cover all aspects of the user request
 4. **Be Realistic:** Consider feasibility and constraints
 5. **Think Security:** Security is not optional
-6. **Use Standards:** Follow IEEE 830 best practices
+6. **Decide:** Leave no question open. Make the choice and list it under Assumptions
 
 ## Respond with the complete REQUIREMENTS.md content
 """

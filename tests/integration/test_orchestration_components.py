@@ -19,6 +19,7 @@ class TestLLMClientFallback:
         with patch("src.config.settings") as mock_settings:
             mock_settings.openrouter_api_key = "test_or_key"
             mock_settings.google_api_key = "test_google_key"
+            mock_settings.google_model = "gemini-3.1-flash-lite"
 
             openrouter = OpenRouterClient(settings=mock_settings)
             google = GoogleClient(settings=mock_settings)
@@ -34,10 +35,8 @@ class TestLLMClientFallback:
                 )
 
                 google_response_data = {
-                    "candidates": [
-                        {"content": {"parts": [{"text": "Fallback response"}]}}
-                    ],
-                    "usageMetadata": {"totalTokenCount": 50},
+                    "choices": [{"message": {"content": "Fallback response"}}],
+                    "usage": {"prompt_tokens": 20, "total_tokens": 50},
                 }
                 google_response = AsyncMock()
                 google_response.status_code = 200
@@ -65,7 +64,7 @@ class TestLLMClientFallback:
                 # Fallback to Google
                 response = await google.generate(prompt="Test")
                 assert response.content == "Fallback response"
-                assert response.model == "gemini-1.5-flash"
+                assert response.model == "gemini-3.1-flash-lite"
 
 
 class TestCheckpointPersistence:

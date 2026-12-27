@@ -45,6 +45,13 @@ class SoftwareEngineerAgent(BaseAgent):
 
     default_token_budget: ClassVar[int] = 16000
 
+    async def _previous_work(self, state: WorkflowState) -> str:
+        """Return the code files as they are now."""
+        return "\n\n".join(
+            f"```python:{path}\n{code}\n```"
+            for path, code in (state.get("code_files") or {}).items()
+        )
+
     async def _build_prompt(self, state: WorkflowState, **_kwargs: object) -> str:
         """Build prompt for code generation.
 

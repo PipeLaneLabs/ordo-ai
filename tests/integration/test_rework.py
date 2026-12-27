@@ -1,0 +1,137 @@
+"""Rejected and cut-off work, through the real graph and agents."""
+
+from pathlib import Path
+
+import pytest
+
+from src.config import settings
+from src.demo import USER_REQUEST, ScriptedLLM
+from src.llm.base_client import LLMResponse
+from src.orchestration.factory import build_controller
+from src.orchestration.state import WorkflowState
+
+REQUIREMENTS, CHECK = "# Requirements Analysis Task", "# Requirements Validation Task"
+ISSUE = "Choose what happens to non-English letters"
+REJECTED = (
+    "**Status:** REJECTED\n**Decision:** REJECTED\n**Blocking Issues:** 1\n\n"
+    f"### Must-Fix (Blocking Issues)\n1. {ISSUE}\n"
+)
+APPROVED = (
+    "**Status:** APPROVED\n**Decision:** APPROVED\n**Blocking Issues:** 0\n\n"
+    "### Must-Fix (Blocking Issues)\n1. **None.** The rest is ready.\n"
+)
+ROUTE = (
+    '{"root_cause": "An open choice", "target_agent": "RequirementsStrategy", '
+    '"reasoning": "r", "circular_routing_detected": false, '
+    '"escalate_to_human": false, "recommended_action": "a"}'
+)
+
+
+class Model(ScriptedLLM):
+    """The demo's script, with other replies for some agents; keeps every prompt."""
+
+    def __init__(self, replies: dict[str, list[tuple[str, str]]]) -> None:
+        super().__init__()
+        self.replies = replies
+        self.prompts: list[str] = []
+        self.limits: list[int] = []
+
+    async def generate(
+        self, prompt: str, max_tokens: int = 2000, *args: object, **kwargs: object
+    ) -> LLMResponse:
+        self.prompts.append(prompt)
+        self.limits.append(max_tokens)
+        response = await super().generate(prompt, max_tokens)
+        for marker, queue in self.replies.items():
+            if prompt.startswith(marker) and queue:
+                content, finish_reason = queue.pop(0)
+                return response.model_copy(
+                    update={"content": content, "finish_reason": finish_reason}
+                )
+        return response
+
+    def sent_to(self, marker: str) -> list[str]:
+        return [prompt for prompt in self.prompts if prompt.startswith(marker)]
+
+
+async def run(model: Model, tmp_path: Path) -> WorkflowState:
+    quiet = settings.model_copy(
+        update={
+            "workspace_dir": str(tmp_path),
+            "human_approval_tier_4": False,
+            "human_approval_final": False,
+        }
+    )
+    controller = build_controller(quiet, "rework", llm_client=model)
+    return await controller.execute_workflow(USER_REQUEST, "rework")
+
+
+@pytest.mark.asyncio
+async def test_rejected_requirements_are_redone_with_the_reasons(
+    tmp_path: Path,
+) -> None:
+    model = Model(
+        {
+            CHECK: [(REJECTED, "stop"), (APPROVED, "stop")],
+            "# ROOT CAUSE ANALYSIS": [(ROUTE, "stop")],
+        }
+    )
+
+    state = await run(model, tmp_path)
+
+    first, second = model.sent_to(REQUIREMENTS)
+    assert ISSUE not in first
+    assert ISSUE in second
+    assert "FR-001" in second, "the agent gets its previous version"
+    assert ISSUE not in model.sent_to("# System Architecture Design Task")[0]
+    assert state["current_phase"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_a_cut_off_reply_is_asked_for_again_with_more_room(
+    tmp_path: Path,
+) -> None:
+    model = Model({CHECK: [(REJECTED, "length"), (APPROVED, "stop")]})
+
+    state = await run(model, tmp_path)
+
+    checks = [
+        limit
+        for prompt, limit in zip(model.prompts, model.limits, strict=True)
+        if prompt.startswith(CHECK)
+    ]
+    assert checks == [6000, 12000]
+    assert state["current_phase"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_a_reply_cut_off_twice_is_rejected_even_if_it_approves(
+    tmp_path: Path,
+) -> None:
+    model = Model({CHECK: [(APPROVED, "length")] * 20})
+
+    state = await run(model, tmp_path)
+
+    assert state["current_phase"] == "failed"
+    assert "tier_1_validator" not in state["quality_gates_passed"]
+
+
+@pytest.mark.asyncio
+async def test_a_rejection_cannot_be_routed_past_its_gate(tmp_path: Path) -> None:
+    # The demo's script always sends rejected work to the engineer, a later stage.
+    model = Model({CHECK: [(REJECTED, "stop"), (APPROVED, "stop")]})
+
+    state = await run(model, tmp_path)
+
+    assert len(model.sent_to(CHECK)) == 2
+    assert len(model.sent_to("# System Architecture Design Task")) == 1
+    assert "tier_1_validator" in state["quality_gates_passed"]
+
+
+@pytest.mark.asyncio
+async def test_every_agent_knows_the_language(tmp_path: Path) -> None:
+    model = Model({})
+
+    await run(model, tmp_path)
+
+    assert all("The product is Python 3.12 code" in p for p in model.prompts)

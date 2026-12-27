@@ -15,7 +15,7 @@ import aiofiles
 import structlog
 
 from src.config import Settings
-from src.exceptions import WorkflowError
+from src.exceptions import AgentRejectionError, WorkflowError
 from src.llm.base_client import BaseLLMClient, LLMResponse
 from src.observability.metrics import llm_cost_usd_total, llm_tokens_consumed_total
 from src.orchestration.budget_guard import BudgetGuard
@@ -37,6 +37,23 @@ _DOCUMENT_FIELDS = (
     "acceptance_report",
 )
 _FILE_FIELDS = ("code_files", "test_files")
+
+# Every agent gets these with its prompt.
+PROJECT_RULES = """
+
+## Rules for this project
+
+- The product is Python 3.12 code, checked with Black, Ruff, mypy and pytest. Do not
+  choose another language, or leave the choice open.
+- Nobody can answer questions during the run. Where the request leaves something open,
+  make the simplest sensible choice and record it as an assumption.
+- Match the size of your answer to the request. A small function needs a short
+  document: leave out sections that do not apply, and add no features that were not
+  asked for.
+"""
+
+# The model ran out of room before it finished.
+_CUT_OFF = "length"
 
 logger = structlog.get_logger()
 
@@ -61,6 +78,8 @@ class BaseAgent(ABC):
     """
 
     default_token_budget: ClassVar[int] = 4000
+    # The document this agent writes, which it gets back when it must redo the work.
+    output_document: ClassVar[str | None] = None
 
     def __init__(
         self,
@@ -97,12 +116,10 @@ class BaseAgent(ABC):
     ) -> WorkflowState:
         """Execute agent workflow (template method).
 
-        1. Reserve budget for estimated token usage
-        2. Build agent-specific prompt
-        3. Call LLM provider
-        4. Record actual token usage
-        5. Parse LLM output
-        6. Update workflow state
+        1. Build agent-specific prompt, with the reasons for any rejection
+        2. Call the LLM within the budget
+        3. Parse LLM output
+        4. Update workflow state
 
         Args:
             state: Current workflow state
@@ -113,29 +130,61 @@ class BaseAgent(ABC):
 
         Raises:
             BudgetExhaustedError: If budget limits exceeded
-            AgentRejectionError: If agent rejects task
+            AgentRejectionError: If agent rejects task, or its reply is cut off twice
         """
-        # Step 1: Reserve budget
+        prompt = await self._build_prompt(state, **kwargs)
+        prompt += PROJECT_RULES + await self._rework_notes(state)
+
+        response, charged_state = await self._call_llm(prompt, self.token_budget, state)
+        if response.finish_reason == _CUT_OFF:
+            logger.warning("llm_reply_cut_off", agent=self.name)
+            response, charged_state = await self._call_llm(
+                f"{prompt}\n\nYour last answer was cut off because it was too long. "
+                "Give a complete and much shorter answer.",
+                self.token_budget * 2,
+                charged_state,
+            )
+
+        try:
+            if response.finish_reason == _CUT_OFF:
+                # Half an answer is not a verdict or a finished file.
+                raise AgentRejectionError(
+                    agent=self.name,
+                    validator=self.name,
+                    reason=f"The reply of {self.name} was cut off twice",
+                )
+            result = await self._parse_output(response, state)
+        except WorkflowError as e:
+            # The rejected work was still paid for.
+            e.charged_state = charged_state
+            raise
+
+        updated_state = self._update_state(charged_state, result)
+        updated_state["current_agent"] = self.name
+        updated_state["state_version"] = state.get("state_version", 1) + 1
+
+        return updated_state
+
+    async def _call_llm(
+        self, prompt: str, max_tokens: int, state: WorkflowState
+    ) -> tuple[LLMResponse, WorkflowState]:
+        """Call the LLM within the budget; return its reply and the charged state."""
         estimated_cost = self._estimate_cost()
         self.budget_guard.reserve_budget(
             operation_name=f"{self.name}.execute",
-            estimated_tokens=self.token_budget,
+            estimated_tokens=max_tokens,
             estimated_cost_usd=estimated_cost,
             workflow_state=state,
         )
 
-        # Step 2: Build prompt (agent-specific)
-        prompt = await self._build_prompt(state, **kwargs)
-
-        # Step 3: Call LLM
         response = await self.llm_client.generate(
             prompt=prompt,
-            max_tokens=self.token_budget,
+            max_tokens=max_tokens,
             temperature=self._get_temperature(),
             **self._get_llm_kwargs(),
         )
 
-        # Step 4: Record actual usage, before parsing can reject the output
+        # Record actual usage, before parsing can reject the output
         self.budget_guard.record_usage(
             operation_name=f"{self.name}.execute",
             tokens_used=response.tokens_used,
@@ -149,21 +198,31 @@ class BaseAgent(ABC):
             cost_usd=response.cost_usd,
             agent_name=self.name,
         )
+        return response, charged_state
 
-        # Step 5: Parse output (agent-specific)
-        try:
-            result = await self._parse_output(response, state)
-        except WorkflowError as e:
-            # The rejected work was still paid for.
-            e.charged_state = charged_state
-            raise
+    async def _rework_notes(self, state: WorkflowState) -> str:
+        """Tell an agent that must redo its work what was wrong with it."""
+        issues = state.get("blocking_issues")
+        if not issues:
+            return ""
+        cause = (state.get("routing_decision") or {}).get("root_cause", "")
+        notes = "\n\n## This work was rejected: fix these problems\n\n"
+        notes += "\n".join(f"- {issue}" for issue in issues)
+        if cause:
+            notes += f"\n\nCause: {cause}"
+        previous = await self._previous_work(state)
+        if previous:
+            notes += (
+                "\n\n### Your previous version\n\nChange what the problems need, and "
+                f"answer with the complete corrected version.\n\n{previous}"
+            )
+        return notes
 
-        # Step 6: Update state
-        updated_state = self._update_state(charged_state, result)
-        updated_state["current_agent"] = self.name
-        updated_state["state_version"] = state.get("state_version", 1) + 1
-
-        return updated_state
+    async def _previous_work(self, _state: WorkflowState) -> str:
+        """Return what this agent wrote before, if it is known."""
+        if self.output_document is None:
+            return ""
+        return await self._read_if_exists(self.output_document) or ""
 
     def _record_metrics(self, response: LLMResponse) -> None:
         """Export the token use and cost of one LLM call."""

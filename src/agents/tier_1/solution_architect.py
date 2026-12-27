@@ -26,6 +26,7 @@ class SolutionArchitectAgent(BaseAgent):
     """
 
     default_token_budget: ClassVar[int] = 8000
+    output_document: ClassVar[str | None] = "ARCHITECTURE.md"
 
     async def _build_prompt(
         self,

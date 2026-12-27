@@ -26,6 +26,7 @@ class DependencyResolverAgent(BaseAgent):
     """
 
     default_token_budget: ClassVar[int] = 2000
+    output_document: ClassVar[str | None] = "DEPENDENCIES.md"
 
     async def _build_prompt(
         self,
