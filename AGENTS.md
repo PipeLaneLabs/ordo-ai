@@ -33,6 +33,7 @@ npm --prefix web ci && npm --prefix web run build  # The web app; also: run form
 | `src/observability/trace.py` | The log of every model call and tool run |
 | `src/auth/dependencies.py` | `require("permission")` for every protected route |
 | `src/llm/factory.py` | Provider choice and fallback |
+| `benchmarks/` | Fixed tasks, our own checks of the products, and the runner behind `docs/results.md`. Real runs cost money |
 
 ## Rules that are easy to break
 
