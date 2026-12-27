@@ -535,7 +535,7 @@ sudo systemctl restart docker
 
 **Symptoms:**
 ```
-KeyError: 'OPENROUTER_API_KEY'
+GOOGLE_API_KEY is missing, and PRIMARY_LLM_PROVIDER is google
 ```
 
 **Solution:**
@@ -549,8 +549,8 @@ cat .env
 # Load environment variables
 export $(cat .env | xargs)
 
-# Verify variables are set
-echo $OPENROUTER_API_KEY
+# Check every variable, without showing any key
+poetry run python scripts/validate_env.py
 
 # In docker-compose, ensure env_file is set
 # docker-compose.yml should have:

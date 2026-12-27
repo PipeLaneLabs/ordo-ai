@@ -27,6 +27,7 @@ from src.chainlit_app.models import (
     controller_factory,
     key_problem,
     offer_models,
+    provider_name,
 )
 from src.config import settings
 from src.exceptions import WorkflowError
@@ -207,8 +208,8 @@ async def _handle_request(message: cl.Message) -> None:
     answer = await cl.AskActionMessage(
         content=(
             f"**Start a workflow for this request?**\n\n{message.content[:200]}\n\n"
-            f"It uses `{model}`, and `{code_model}` for code. OpenRouter charges for "
-            f"the tokens used, up to about {settings.max_tokens_per_workflow:,}."
+            f"It uses `{model}`, and `{code_model}` for code. {provider_name()} charges "
+            f"for the tokens used, up to about {settings.max_tokens_per_workflow:,}."
         ),
         actions=[
             cl.Action(name="start", payload={}, label="Start"),

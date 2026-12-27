@@ -33,7 +33,7 @@ Compose reads `.env`, the same file as local runs. Create it from `.env.example`
 
 - The key is checked with OpenRouter before a workflow starts. It stays in that user's browser and in the server's memory, and never goes into a chat message or a log.
 - Only that key is used. There is no Google fallback, and each workflow has its own budget.
-- `OPENROUTER_API_KEY` must still be set, because the REST API uses it. A placeholder works if you do not use that API.
+- The REST API still uses your own `GOOGLE_API_KEY`. You can leave it out if you do not use that API.
 - **Do not put it on the public internet yet.** Generated code runs without a sandbox (D-01), and everyone shares one login without a limit on attempts.
 
 ## GitHub Codespaces

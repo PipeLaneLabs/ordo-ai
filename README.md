@@ -35,7 +35,7 @@ Only the model's replies are scripted. The scripted engineer returns a list inst
   ||  approval gate before tier_5_deployment: demo approves
   ok  tier_5_deployment
 
-COMPLETED: coverage 100.0%, 1 rejection, 22,070 estimated tokens
+COMPLETED: coverage 100.0%, 1 rejection, 22,435 estimated tokens
 ```
 
 ## How it works
@@ -60,13 +60,13 @@ flowchart LR
 | [One workspace per workflow](docs/architecture/adr/0003-workspace-per-workflow.md) | Generated files cannot leave their directory, and tools never see API keys |
 | Budget limits on every model call | A loop between agents cannot spend without end |
 | The order of stages is data | Adding a stage is one entry in [`PIPELINE`](src/orchestration/nodes.py), not new routing code |
-| Provider fallback | If OpenRouter fails after its retries, Google Gemini takes over, if you set its key |
+| One provider unless you choose two | Google Gemini runs every agent. OpenRouter takes over after a failure only if you set `FALLBACK_LLM_PROVIDER=openrouter` and its key |
 
 ## Run it in the browser
 
 [Create a codespace](https://codespaces.new/PipeLaneLabs/ordo-ai?ref=dev) to run the chat interface on GitHub, with nothing installed on your computer. It works from a phone too.
 
-1. GitHub asks for `OPENROUTER_API_KEY` and `CHAINLIT_PASSWORD`. They are saved as your own [Codespaces secrets](https://github.com/settings/codespaces), which nobody else can use.
+1. GitHub asks for `GOOGLE_API_KEY`, from [Google AI Studio](https://aistudio.google.com/apikey), and `CHAINLIT_PASSWORD`. They are saved as your own [Codespaces secrets](https://github.com/settings/codespaces), which nobody else can use.
 2. When the terminal says that the app is available, open port 8080 from the **Ports** tab. Keep that port private.
 3. Sign in as `admin` with your password. If you did not set one, it is in the `.env` file of the codespace.
 
@@ -75,14 +75,14 @@ Codespaces uses the free hours of your own GitHub account, so stop the codespace
 ## Run it with a real model
 
 ```bash
-poetry run python scripts/create_env.py   # Then put your OpenRouter key in .env
+poetry run python scripts/create_env.py   # Then put your Google AI Studio key in .env
 poetry run uvicorn src.main:app --port 8000
 poetry run chainlit run src/chainlit_app/app.py --port 8080
 ```
 
 The first server is the REST API, with JWT authentication and three roles. The second is a chat interface, which asks for `CHAINLIT_USERNAME` (in the field that Chainlit labels "Email address") and `CHAINLIT_PASSWORD`. They are separate, and each runs its own workflows. See the [API reference](docs/API_REFERENCE.md) for tokens and routes.
 
-In the chat, the gear in the message box lists OpenRouter's models with their prices. You can pick one for planning and review, and another for code. `OPENROUTER_MODEL` sets the default.
+In the chat, the gear in the message box lists Gemini models with their prices per million tokens, in and out. You can pick one for planning and review, and another for code. `GOOGLE_MODEL` and `GOOGLE_CODE_MODEL` set the defaults. To use OpenRouter instead, set `PRIMARY_LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
 
 **Letting other people use it:** set `PLAYGROUND_MODE=true`. Each person then enters their own OpenRouter key, which pays for their workflows, and your keys are never used in the chat. Everyone shares one login, and generated code runs on your machine without a sandbox, so share it only with people you trust.
 

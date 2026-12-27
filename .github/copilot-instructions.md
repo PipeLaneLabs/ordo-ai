@@ -103,7 +103,7 @@ Commitizen is configured. Commits must follow Conventional Commits format (`feat
 Minimum 70% branch coverage enforced by `pytest-cov`. `@abstractmethod`, `pass`, `...`, `TYPE_CHECKING` blocks, and `__repr__` are excluded.
 
 ### LLM Providers
-OpenRouter is the primary provider; Google Gemini is the fallback. Both are accessed through the `BaseLLMClient` abstraction in `src/llm/`. Never call LLM providers directly in agent code.
+Google Gemini is the primary provider, with no fallback by default; OpenRouter is optional. Both are accessed through the `BaseLLMClient` abstraction in `src/llm/`. Never call LLM providers directly in agent code.
 
 ### Settings
 All configuration is managed via `src/config.py::Settings` (pydantic-settings). Never read environment variables directly with `os.environ`; inject `Settings` through constructors.
