@@ -7,21 +7,21 @@ The state of the project: it runs whole workflows for small Python tools with Go
 Someone describes a feature, watches the agents build it, reviews the changes and gets a GitHub pull request. All of it lands on `dev` first.
 
 1. **New web app** in React and TypeScript, in place of Chainlit: live pipeline, code viewer, side-by-side changes, and approval or sending back with comments. **Built** in `web/`. Chainlit stays until the owner decides to remove it.
-2. **Sandbox** for generated code (D-01).
+2. **Sandbox** for generated code. **Built** ([ADR-0005](../architecture/adr/0005-sandbox-for-generated-code.md)).
 3. **Saved workflows** in PostgreSQL that survive a restart (D-02, D-03).
 4. **A GitHub pull request** with the finished code (D-05).
 5. **Published results** for a fixed set of tasks on several real models: success rate, cost and time.
 
 ## Next
 
-1. Run generated code in a sandbox (D-01).
-2. Make workflows survive a restart (D-02).
+1. Make workflows survive a restart (D-02, D-03).
+2. Open a GitHub pull request with the finished code (D-05).
 
 ## Debt register
 
 | ID | Gap | Why it matters |
 |---|---|---|
-| D-01 | Generated tests run as the service's own user, without a sandbox | A hostile reply could read files or use the network |
+| D-01 | The sandbox does not limit the total disk space, or changes to the permissions of files that belong to the service's user | A hostile reply could fill the disk or disturb the service, but not read its files or connect |
 | D-02 | No durable checkpoints. `CheckpointManager` lacks `aget_tuple` and `aput_writes` and hides errors; `rollback_state` awaits a generator | A restart loses workflows; only one worker is possible |
 | D-03 | The schema is defined in `scripts/init_db.sql`, `migrations/` and the repository's SQL, and they disagree | The database layer cannot work as written |
 | D-04 | `DeviationHandler._check_circular_routing` compares an agent name with a node name, so it never matches | Only the rejection limit stops a loop |

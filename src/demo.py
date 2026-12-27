@@ -279,12 +279,19 @@ async def run_demo(
 
     from src.config import settings
     from src.orchestration.factory import build_controller
+    from src.storage import sandbox
+
+    # The demo runs only the code in this file, so it is safe without the sandbox.
+    reason = sandbox.problem()
+    if reason:
+        print(f"Running without the sandbox: {reason}")  # noqa: T201
 
     demo_settings = settings.model_copy(
         update={
             "workspace_dir": str(workspace_dir),
             "human_approval_tier_4": True,
             "human_approval_final": True,
+            "sandbox": "off" if reason else settings.sandbox,
         }
     )
     controller = build_controller(demo_settings, "demo", llm_client=ScriptedLLM())

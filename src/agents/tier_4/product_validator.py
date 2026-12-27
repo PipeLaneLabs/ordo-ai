@@ -171,6 +171,8 @@ Perform the following validation checks:
   requirements do not allow
 - If it has a command line, run it with `subprocess` and `sys.executable`, and check that
   it does the real work
+- The app runs it in a sandbox without sockets, localhost included, and without shared
+  memory or files outside the project. Use `tmp_path` for files
 - Import the product as its users do, by its package name
 - Test only behaviour that the request or the requirements ask for
 

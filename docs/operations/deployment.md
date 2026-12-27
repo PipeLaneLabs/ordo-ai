@@ -34,7 +34,13 @@ Compose reads `.env`, the same file as local runs. Create it from `.env.example`
 - The key is checked with OpenRouter before a workflow starts. It stays in that user's browser and in the server's memory, and never goes into a chat message or a log.
 - Only that key is used. There is no Google fallback, and each workflow has its own budget.
 - The REST API still uses your own `GOOGLE_API_KEY`. You can leave it out if you do not use that API.
-- **Do not put it on the public internet yet.** Generated code runs without a sandbox (D-01), and everyone shares one login without a limit on attempts.
+- **Do not put it on the public internet yet.** Everyone shares one login without a limit on attempts.
+
+## The sandbox
+
+Generated code runs in a [sandbox](../architecture/adr/0005-sandbox-for-generated-code.md). It needs Linux 6.2 or later and an x86-64 or ARM64 processor, but no root and no extra container rights: Docker's default settings work. The app does not start where the sandbox cannot run, and says why.
+
+On Windows and macOS, use Docker or a codespace. `SANDBOX=off` runs generated code without protection: it can then read your files and use your network. Production refuses that setting.
 
 ## GitHub Codespaces
 

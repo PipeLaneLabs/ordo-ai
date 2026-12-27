@@ -1,15 +1,18 @@
 """Isolated working directory for the files and tools of one workflow.
 
 Agents write model-generated content and run tools over it. Both are untrusted, so
-every path is confined to the workspace root and every process runs there without
-the application's secrets in its environment.
+every path is confined to the workspace root and every process runs in a sandbox,
+without the application's secrets in its environment.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
+import signal
 import sys
+import tempfile
 from pathlib import Path, PureWindowsPath
 from typing import TypedDict
 
@@ -17,6 +20,7 @@ import structlog
 
 from src.exceptions import FileGenerationError
 from src.observability.trace import LogKind, StageTrace, Trace
+from src.storage import sandbox
 from src.storage.project_files import GITIGNORE, pyproject
 
 logger = structlog.get_logger()
@@ -37,14 +41,11 @@ _SAFE_ENV_VARS = (
     "SYSTEMDRIVE",
     "COMSPEC",
     "PATHEXT",
-    "TEMP",
-    "TMP",
-    "TMPDIR",
-    "HOME",
-    "USERPROFILE",
     "LANG",
     "LC_ALL",
 )
+# A tool gets a folder of its own for these, which is deleted after its run.
+_PRIVATE_FOLDER_VARS = ("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP")
 
 
 class CommandResult(TypedDict):
@@ -64,15 +65,20 @@ class Workspace:
             on each use, so it follows the current directory.
     """
 
-    def __init__(self, root: Path, trace: StageTrace | None = None) -> None:
+    def __init__(
+        self, root: Path, trace: StageTrace | None = None, *, sandboxed: bool = True
+    ) -> None:
         """Use a directory that exists; ``create`` also makes and configures it.
 
         Args:
             root: Directory that holds the workflow's files.
             trace: Records the tool runs for people to read (default: kept nowhere).
+            sandboxed: Run every tool in the sandbox. A tool does not run at all if
+                the sandbox cannot be set up.
         """
         self.root = root
         self._trace = trace or Trace().for_stage("")
+        self._sandboxed = sandboxed
 
     @classmethod
     def create(cls, root: Path) -> Workspace:
@@ -152,7 +158,12 @@ class Workspace:
         with self._trace.record(
             LogKind.TOOL, command.replace(sys.executable, "python")
         ) as step:
-            result = await self._execute(command, args, timeout_seconds, import_src)
+            with tempfile.TemporaryDirectory(
+                prefix="ordo-", ignore_cleanup_errors=True
+            ) as private:
+                result = await self._execute(
+                    command, args, timeout_seconds, import_src, Path(private)
+                )
             step.finish(
                 "\n".join(filter(None, (result["stdout"], result["stderr"]))),
                 failed=result["return_code"] != 0,
@@ -161,17 +172,27 @@ class Workspace:
         return result
 
     async def _execute(
-        self, command: str, args: list[str], timeout_seconds: float, import_src: bool
+        self,
+        command: str,
+        args: list[str],
+        timeout_seconds: float,
+        import_src: bool,
+        private: Path,
     ) -> CommandResult:
         env = {k: os.environ[k] for k in _SAFE_ENV_VARS if k in os.environ}
+        env |= dict.fromkeys(_PRIVATE_FOLDER_VARS, str(private))
         env["PYTHONIOENCODING"] = "utf-8"
         if import_src:
             env["PYTHONPATH"] = str((self.root / "src").resolve())
+        if self._sandboxed:
+            args = sandbox.command(args, [self.root, private])
         try:
             process = await asyncio.create_subprocess_exec(
                 *args,
                 cwd=self.root,
                 env=env,
+                start_new_session=True,
+                stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
@@ -188,16 +209,33 @@ class Workspace:
             return _failed(command, f"Timed out after {timeout_seconds} seconds")
         finally:
             # Also when the workflow is stopped: the tool must not run on without it.
-            if process.returncode is None:
-                process.kill()
-                await process.wait()
+            _kill_group(process)
+            await process.wait()
 
+        code = process.returncode or 0
+        if self._sandboxed and code == sandbox.REFUSED:
+            logger.warning("tool_start_failed", command=command)
+            code = -1
         return {
             "command": command,
-            "return_code": process.returncode or 0,
-            "stdout": stdout.decode("utf-8", errors="replace"),
-            "stderr": stderr.decode("utf-8", errors="replace"),
+            "return_code": code,
+            "stdout": _text(stdout, private),
+            "stderr": _text(stderr, private),
         }
+
+
+def _text(output: bytes, private: Path) -> str:
+    return output.decode("utf-8", errors="replace").replace(str(private), "~")
+
+
+def _kill_group(process: asyncio.subprocess.Process) -> None:
+    """Stop the tool, and whatever it started and left running."""
+    if sys.platform == "win32":
+        if process.returncode is None:
+            process.kill()
+        return
+    with contextlib.suppress(ProcessLookupError):  # Nothing is left of it
+        os.killpg(process.pid, signal.SIGKILL)
 
 
 def _failed(command: str, reason: str) -> CommandResult:

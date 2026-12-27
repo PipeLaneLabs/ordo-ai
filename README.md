@@ -58,6 +58,7 @@ flowchart LR
 |---|---|
 | [Gates fail closed](docs/architecture/adr/0001-gates-fail-closed.md) | A missing or unclear verdict must never let work through |
 | [A web app served by the API](docs/architecture/adr/0004-web-app-beside-the-api.md) | One address and login, and a log of every model call and tool run |
+| [A sandbox for generated code](docs/architecture/adr/0005-sandbox-for-generated-code.md) | A hostile reply cannot read your files, use the network or reach the app. No sandbox, no run |
 | [One workspace per workflow](docs/architecture/adr/0003-workspace-per-workflow.md) | Generated files cannot leave their directory, and tools never see API keys |
 | Budget limits on every model call | A loop between agents cannot spend without end |
 | The order of stages is data | Adding a stage is one entry in [`PIPELINE`](src/orchestration/nodes.py), not new routing code |
@@ -87,9 +88,9 @@ Under your request you can pick one Gemini model for planning and another for co
 
 The older chat interface still works: `poetry run chainlit run src/chainlit_app/app.py --port 8080`. It is a separate process with its own workflows.
 
-**Letting other people use it:** in the chat interface, set `PLAYGROUND_MODE=true`. Each person then enters their own OpenRouter key, which pays for their workflows, and your keys are never used in the chat. Everyone shares one login, and generated code runs on your machine without a sandbox, so share it only with people you trust.
+**Letting other people use it:** in the chat interface, set `PLAYGROUND_MODE=true`. Each person then enters their own OpenRouter key, which pays for their workflows, and your keys are never used in the chat. Everyone shares one login, so share it only with people you trust.
 
-A real run costs money at your model provider, and it runs generated tests on your machine. Use a container or a machine without sensitive data.
+A real run costs money at your model provider. Generated code runs in a sandbox, without a network and with access to its own project folder only. That needs Linux: on Windows and macOS, use Docker or a codespace.
 
 `docker-compose.yml` also defines PostgreSQL, Redis, MinIO, Prometheus and Grafana. Workflows do not use PostgreSQL or MinIO yet ([ADR-0002](docs/architecture/adr/0002-in-memory-workflow-state.md)).
 

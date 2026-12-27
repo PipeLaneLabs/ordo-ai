@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import structlog
+
 from src.agents.base_agent import BaseAgent
 from src.agents.tier_0.deviation_handler import DeviationHandlerAgent
 from src.agents.tier_1.requirements_strategy import RequirementsStrategyAgent
@@ -21,13 +23,17 @@ from src.agents.tier_4.security_validator import SecurityValidatorAgent
 from src.agents.tier_5.deployment import DeploymentAgent
 from src.agents.tier_5.documentation import DocumentationAgent
 from src.config import Settings
+from src.exceptions import ConfigurationError
 from src.llm.base_client import BaseLLMClient
 from src.llm.factory import create_llm_client
 from src.observability.trace import Trace
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.controller import OrchestrationController
 from src.orchestration.nodes import DEVIATION_NODE
+from src.storage import sandbox
 from src.storage.workspace import Workspace
+
+logger = structlog.get_logger()
 
 _AGENTS: dict[str, type[BaseAgent]] = {
     "tier_1_requirements": RequirementsStrategyAgent,
@@ -59,6 +65,22 @@ _CODE_AGENTS = frozenset(
 )
 
 
+def require_sandbox(settings: Settings) -> None:
+    """Make sure that generated code cannot leave its workspace.
+
+    Raises:
+        ConfigurationError: If the sandbox is required and cannot run here.
+    """
+    if settings.sandbox == "off":
+        logger.warning("sandbox_off", risk="generated code can read files and connect")
+    elif reason := sandbox.problem():
+        raise ConfigurationError(
+            "SANDBOX",
+            f"generated code cannot run safely on this computer: {reason}. "
+            "Use Docker or a codespace, or set SANDBOX=off if you accept the risk",
+        )
+
+
 def build_controller(
     settings: Settings,
     workflow_id: str,
@@ -78,7 +100,11 @@ def build_controller(
         budget_guard: Shared guard, so the monthly limit spans workflows.
         code_llm_client: Client for the agents that write or judge code (default:
             ``llm_client``, or the configured code model).
+
+    Raises:
+        ConfigurationError: If the sandbox is required and cannot run here.
     """
+    require_sandbox(settings)
     root = Path(settings.workspace_dir) / workflow_id
     workspace = Workspace.create(root)
     trace = Trace(lambda text: settings.hide_secrets(workspace.hide_root(text)))
@@ -94,7 +120,9 @@ def build_controller(
             code_llm if node in _CODE_AGENTS else llm,
             guard,
             settings,
-            workspace=Workspace(root, recorder),
+            workspace=Workspace(
+                root, recorder, sandboxed=settings.sandbox == "required"
+            ),
             trace=recorder,
         )
     return OrchestrationController(settings, agents, trace=trace)
