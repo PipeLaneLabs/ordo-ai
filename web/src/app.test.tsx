@@ -1,12 +1,23 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { App } from "./App";
-import { firstFile, pairRows } from "./Code";
+import { pairRows } from "./Diff";
+import { firstFile } from "./FileList";
+import { Crash } from "./Crash";
+import { usePoll } from "./hooks";
 import { replay } from "./replay";
 import { toText } from "./Review";
 import { STAGES } from "./stages";
-import type { EventKind, Files, Run, RunEvent, Source } from "./types";
+import type { EventKind, Files, LogEntry, Run, RunEvent, Source } from "./types";
 
 const step = (
   number: number,
@@ -65,14 +76,46 @@ const FILES: Files = {
   ],
 };
 
+const entry = (number: number, more: Partial<LogEntry>): LogEntry => ({
+  number,
+  stage: "tier_3_engineer",
+  kind: "model",
+  title: "gemini-x",
+  at: "2025-12-31T23:59:59Z",
+  state: "done",
+  seconds: 2,
+  tokens_in: 1200,
+  tokens_out: 300,
+  cost_usd: 0.02,
+  exit_code: null,
+  note: "",
+  ...more,
+});
+const LOGS: LogEntry[] = [
+  entry(0, {}),
+  entry(1, {
+    stage: "tier_3_static_analysis",
+    kind: "tool",
+    title: "python -m mypy src/",
+    state: "failed",
+    tokens_in: null,
+    tokens_out: null,
+    cost_usd: null,
+    exit_code: 1,
+  }),
+];
+
+const nothing = async () => {};
+
 function fake(over: Partial<Source> = {}): Source {
-  const nothing = async () => {};
   return {
     recorded: false,
     list: async () => [],
     start: async () => "abc",
     run: async () => RUN,
     files: async () => FILES,
+    logs: async () => LOGS,
+    logText: async () => ({ given: "The prompt", result: "The reply" }),
     options: async () => ({
       provider: "google",
       model: "m",
@@ -229,4 +272,104 @@ test("a recording plays in order, waits for approval and shows only finished wor
   source.skip?.("abc");
   expect((await source.run("abc")).status).toBe("completed");
   await expect(source.stop("abc")).rejects.toThrow("recording");
+});
+
+const row = (name: RegExp) => screen.findByRole("button", { name });
+
+test("the logs open in a window of their own", async () => {
+  signedIn();
+  window.location.hash = "/run/abc";
+  const open = vi.spyOn(window, "open").mockReturnValue(window);
+  render(<App source={fake()} />);
+  fireEvent.click(await row(/^Logs$/));
+  expect(open.mock.calls[0]?.[0]).toBe("#/run/abc/logs");
+  expect(screen.queryByLabelText("Log")).toBeNull();
+
+  // A browser that blocks the window still shows them.
+  open.mockReturnValue(null);
+  fireEvent.click(await row(/^Logs$/));
+  await screen.findByLabelText("Log");
+  open.mockRestore();
+});
+
+test("the logs show what the model was asked and what it answered", async () => {
+  signedIn();
+  window.location.hash = "/run/abc/logs";
+  render(<App source={fake()} />);
+  fireEvent.click(await row(/gemini-x/));
+  await screen.findByText("The reply");
+  fireEvent.click(screen.getByText("What it was asked"));
+  await screen.findByText("The prompt");
+});
+
+test("the logs can be narrowed to failed tools and to decisions", async () => {
+  signedIn();
+  window.location.hash = "/run/abc/logs";
+  render(<App source={fake()} />);
+  expect((await row(/mypy src/)).textContent).toContain("exit code 1");
+  fireEvent.click(screen.getByText("Tool runs"));
+  expect(screen.queryByText("gemini-x")).toBeNull();
+  fireEvent.click(screen.getByText("Decisions"));
+  fireEvent.change(screen.getByLabelText("Find in the logs"), { target: { value: "wrong type" } });
+  fireEvent.click(await row(/Code checks.*Rejected/));
+  await screen.findByText("mypy: wrong type");
+  expect(screen.getByLabelText("Log").children).toHaveLength(1);
+});
+
+const every = () => 100;
+
+test("a slow server is asked again only after it has answered", async () => {
+  vi.useFakeTimers();
+  const answers: ((value: string) => void)[] = [];
+  const load = vi.fn(() => new Promise<string>((resolve) => void answers.push(resolve)));
+  const { result } = renderHook(() => usePoll(load, { every }));
+  await act(async () => answers[0]?.("first"));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(load).toHaveBeenCalledTimes(2);
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(load).toHaveBeenCalledTimes(2);
+  await act(async () => answers[1]?.("second"));
+  expect(result.current.data).toBe("second");
+  vi.useRealTimers();
+});
+
+function Broken(): never {
+  throw new Error("A broken part");
+}
+
+test("an error in the page is shown, not a blank screen", () => {
+  const silent = vi.spyOn(console, "error").mockImplementation(() => {});
+  render(
+    <Crash>
+      <Broken />
+    </Crash>,
+  );
+  expect(screen.getByRole("alert").textContent).toBe("A broken part");
+  silent.mockRestore();
+});
+
+test("a recording shows its logs only as far as it has played", async () => {
+  let time = 0;
+  const events = [
+    step(0, "passed", "tier_3_engineer"),
+    step(1, "passed", "tier_3_static_analysis", { at: "2026-01-01T00:01:00Z" }),
+  ];
+  const entries = [entry(0, {}), entry(1, { at: "2026-01-01T00:00:30Z" })];
+  const text = { given: "a", result: "b" };
+  const source = replay(
+    [
+      {
+        run: { ...RUN, status: "completed", events },
+        files: {},
+        logs: { entries, texts: [text, text] },
+      },
+    ],
+    () => time,
+  );
+  await source.start({ user_request: "" });
+  time = 2_100;
+  expect(await source.logs("abc")).toHaveLength(1);
+  time = 10_000;
+  expect(await source.logs("abc")).toHaveLength(2);
+  expect(await source.logText("abc", 1)).toEqual(text);
 });

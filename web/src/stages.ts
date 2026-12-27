@@ -1,3 +1,5 @@
+import type { Run } from "./types";
+
 export const PHASES = [
   { id: "plan", name: "Plan" },
   { id: "prepare", name: "Prepare" },
@@ -56,4 +58,9 @@ const DEVIATION: Stage = stage(
   "Finding out who has to fix this",
 );
 
+/** The stage of a node; the repair agent is not in the line. */
 export const stageOf = (node: string): Stage => STAGES.find((s) => s.node === node) ?? DEVIATION;
+
+/** Whether the agents are at work, so the page has to look for news. */
+export const isLive = (run: Run | null) =>
+  !run || run.status === "pending" || run.status === "in_progress";

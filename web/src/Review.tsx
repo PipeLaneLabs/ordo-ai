@@ -1,10 +1,10 @@
 import { Check, MessageSquareReply, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
-import type { Comment } from "./Code";
 import { useAction } from "./hooks";
 import { stageOf } from "./stages";
-import type { Run, Source, Target } from "./types";
+import { Switch } from "./Switch";
+import type { Comment, Run, Source, Target } from "./types";
 
 const TEXT: Record<string, [string, string, string]> = {
   tier_5_docs: [
@@ -80,14 +80,15 @@ export function Review({ run, source, comments, done }: Props) {
             }
           />
           {hasDocuments && (
-            <div className="switch" role="group" aria-label="Who should change it">
-              <button aria-pressed={target === "documents"} onClick={() => setTarget("documents")}>
-                Change the documents
-              </button>
-              <button aria-pressed={target === "code"} onClick={() => setTarget("code")}>
-                Change the code
-              </button>
-            </div>
+            <Switch
+              label="Who should change it"
+              value={target}
+              onChange={setTarget}
+              options={[
+                { value: "documents", label: "Change the documents" },
+                { value: "code", label: "Change the code" },
+              ]}
+            />
           )}
         </div>
       )}

@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** Load now, and again every `every` ms while it is set. An older answer never replaces a newer one. */
-export function usePoll<T>(load: () => Promise<T>, every: number | null) {
+interface PollOptions<T> {
+  /** How many ms to wait after an answer before the next question, or null to stop. */
+  every?: (data: T | null) => number | null;
+  /** Load again at once when this changes. */
+  version?: number;
+}
+
+/** Load now, and keep the data fresh. An older answer never replaces a newer one. */
+export function usePoll<T>(
+  load: () => Promise<T>,
+  { every = () => null, version = 0 }: PollOptions<T> = {},
+) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const turn = useRef(0);
@@ -17,14 +27,33 @@ export function usePoll<T>(load: () => Promise<T>, every: number | null) {
       if (mine === turn.current) setError(e instanceof Error ? e.message : String(e));
     }
   }, [load]);
+
   useEffect(() => {
+    // It sets the state only after the server has answered.
+    // oxlint-disable-next-line react/set-state-in-effect
     void refresh();
-  }, [refresh]);
+    // A new version is the reason to load again.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [refresh, version]);
+
+  const wait = every(data);
   useEffect(() => {
-    if (every === null) return;
-    const timer = setInterval(() => void refresh(), every);
-    return () => clearInterval(timer);
-  }, [refresh, every]);
+    if (wait === null) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    // The next question waits for the answer, however slow the connection is.
+    const next = () => {
+      timer = setTimeout(async () => {
+        await refresh();
+        if (!stopped) next();
+      }, wait);
+    };
+    next();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [refresh, wait]);
   return { data, error, refresh };
 }
 
@@ -49,6 +78,7 @@ export function useAction() {
   return { busy, error, act };
 }
 
+/** The current time, once a second while it is needed. */
 export function useNow(active: boolean) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

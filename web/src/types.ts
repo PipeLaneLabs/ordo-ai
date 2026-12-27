@@ -32,6 +32,35 @@ export interface RunEvent {
   files: string[];
 }
 
+/** What a person wants changed at one line of a file. */
+export interface Comment {
+  path: string;
+  line: number;
+  code: string;
+  text: string;
+}
+
+/** One model call or tool run. Its texts can be long, so they load on their own. */
+export interface LogEntry {
+  number: number;
+  stage: string;
+  kind: "model" | "tool";
+  title: string;
+  at: string;
+  state: "running" | "done" | "failed";
+  seconds: number | null;
+  tokens_in: number | null;
+  tokens_out: number | null;
+  cost_usd: number | null;
+  exit_code: number | null;
+  note: string;
+}
+
+export interface LogText {
+  given: string;
+  result: string;
+}
+
 interface RunBase {
   workflow_id: string;
   status: Status;
@@ -88,6 +117,8 @@ export interface Source {
   start(request: StartRequest): Promise<string>;
   run(id: string): Promise<Run>;
   files(id: string): Promise<Files>;
+  logs(id: string): Promise<LogEntry[]>;
+  logText(id: string, number: number): Promise<LogText>;
   approve(id: string): Promise<void>;
   sendBack(id: string, comments: string, target: Target): Promise<void>;
   stop(id: string): Promise<void>;

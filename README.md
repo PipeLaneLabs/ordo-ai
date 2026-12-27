@@ -57,6 +57,7 @@ flowchart LR
 | Design choice | Reason |
 |---|---|
 | [Gates fail closed](docs/architecture/adr/0001-gates-fail-closed.md) | A missing or unclear verdict must never let work through |
+| [A web app served by the API](docs/architecture/adr/0004-web-app-beside-the-api.md) | One address and login, and a log of every model call and tool run |
 | [One workspace per workflow](docs/architecture/adr/0003-workspace-per-workflow.md) | Generated files cannot leave their directory, and tools never see API keys |
 | Budget limits on every model call | A loop between agents cannot spend without end |
 | The order of stages is data | Adding a stage is one entry in [`PIPELINE`](src/orchestration/nodes.py), not new routing code |

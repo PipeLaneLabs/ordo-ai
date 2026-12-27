@@ -2,32 +2,63 @@ import { useEffect, useState } from "react";
 import { isSignedIn, whenSignedOut } from "./api";
 import { Home } from "./Home";
 import { Login } from "./Login";
+import { Logs } from "./Logs";
 import { RunPage } from "./RunPage";
 import type { Source } from "./types";
 
-const runInAddress = () => /^#\/run\/([\w-]+)$/.exec(window.location.hash)?.[1] ?? null;
+interface Place {
+  run: string | null;
+  logs: boolean;
+}
+
+const HOME: Place = { run: null, logs: false };
+
+function placeInAddress(): Place {
+  const match = /^#\/run\/([\w-]+)(\/logs)?$/.exec(window.location.hash);
+  return match ? { run: match[1] ?? null, logs: match[2] !== undefined } : HOME;
+}
+
+const toAddress = ({ run, logs }: Place) => (run ? `#/run/${run}${logs ? "/logs" : ""}` : "#/");
 
 export function App({ source }: { source: Source }) {
   const [signedIn, setSignedIn] = useState(source.recorded || isSignedIn());
-  const [run, setRun] = useState(runInAddress);
+  const [place, setPlace] = useState(placeInAddress);
   useEffect(() => whenSignedOut(() => setSignedIn(false)), []);
   useEffect(() => {
     const follow = () => {
-      setRun(runInAddress());
+      setPlace(placeInAddress());
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
-  const go = (id: string | null) => {
-    setRun(id);
+
+  const go = (next: Place) => {
+    setPlace(next);
     window.scrollTo(0, 0);
-    if (!source.recorded) window.location.hash = id ? `/run/${id}` : "/";
+    if (!source.recorded) window.location.hash = toAddress(next);
   };
+  const openLogs = (run: string) => {
+    const logs = { run, logs: true };
+    // A recording plays inside this page, so another window could not follow it.
+    const opened =
+      !source.recorded &&
+      window.open(toAddress(logs), `ordo-logs-${run}`, "popup,width=1240,height=860");
+    if (!opened) go(logs);
+  };
+
   if (!signedIn) return <Login onDone={() => setSignedIn(true)} />;
-  return run ? (
-    <RunPage key={run} source={source} id={run} back={() => go(null)} />
-  ) : (
-    <Home source={source} open={go} />
+  const { run, logs } = place;
+  if (!run) return <Home source={source} open={(id) => go({ run: id, logs: false })} />;
+  if (logs)
+    return <Logs key={run} source={source} id={run} back={() => go({ run, logs: false })} />;
+  return (
+    <RunPage
+      key={run}
+      source={source}
+      id={run}
+      back={() => go(HOME)}
+      openLogs={() => openLogs(run)}
+    />
   );
 }

@@ -1,57 +1,12 @@
-import {
-  Check as CheckIcon,
-  CircleAlert,
-  CircleStop,
-  CornerDownLeft,
-  Hand,
-  MessageSquareReply,
-  Wrench,
-  X,
-} from "lucide-react";
+import { Check as CheckIcon, CornerDownLeft, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { duration, money, tokens } from "./format";
 import { useNow } from "./hooks";
+import { EVENT_ICONS, eventTitle } from "./events";
 import { stageOf } from "./stages";
-import type { EventKind, Run, RunEvent } from "./types";
+import type { Run } from "./types";
 
-const ICONS: Record<EventKind, typeof CheckIcon> = {
-  passed: CheckIcon,
-  rejected: X,
-  returned: Wrench,
-  gave_up: CircleAlert,
-  approval_needed: Hand,
-  approved: CheckIcon,
-  sent_back: MessageSquareReply,
-  stopped: CircleStop,
-  failed: CircleAlert,
-};
-
-function title(event: RunEvent): string {
-  const { name } = stageOf(event.stage);
-  switch (event.kind) {
-    case "passed":
-      return name;
-    case "rejected":
-      return `${name} said no`;
-    case "returned":
-      return `Sent back to ${stageOf(event.target ?? "").name}`;
-    case "gave_up":
-      return "The agents could not fix this";
-    case "approval_needed":
-      return event.stage === "tier_5_docs"
-        ? "Waiting for you to review the code"
-        : `Waiting for your approval before ${name.toLowerCase()}`;
-    case "approved":
-      return "You approved";
-    case "sent_back":
-      return `You sent it back to ${stageOf(event.target ?? "").name}`;
-    case "stopped":
-      return "You stopped the run";
-    case "failed":
-      return "The run failed";
-  }
-}
-
+/** What happened in the run, the newest first. */
 export function Feed({
   run,
   recorded,
@@ -73,7 +28,7 @@ export function Feed({
           <Running key={`running-${run.running_stage}`} run={run} recorded={recorded} />
         )}
         {events.map((event) => {
-          const Icon = ICONS[event.kind];
+          const Icon = EVENT_ICONS[event.kind];
           return (
             <motion.li
               key={event.number}
@@ -88,7 +43,7 @@ export function Feed({
                 <Icon />
               </span>
               <div>
-                <h3>{title(event)}</h3>
+                <h3>{eventTitle(event)}</h3>
                 {event.issues.map((issue, i) => (
                   <Issue key={i} text={issue} />
                 ))}

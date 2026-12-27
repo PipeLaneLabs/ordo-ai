@@ -1,21 +1,24 @@
-import type { Files, Run, RunEvent, Source } from "./types";
+import type { Files, LogEntry, LogText, Run, RunEvent, Source } from "./types";
 
 export interface Recording {
   run: Run;
   files: Files;
+  /** Missing in a recording that was made before the app kept logs. */
+  logs?: { entries: LogEntry[]; texts: LogText[] };
 }
 
 const SPEED = 5;
 const wait = (event: RunEvent) => Math.min(9000, Math.max(900, (event.seconds * 1000) / SPEED));
+
+async function refuse(): Promise<never> {
+  throw new Error("This is a recording, so nothing can change. Run Ordo yourself to do this.");
+}
 
 /** Plays recorded runs as if they were happening now, about five times as fast. */
 export function replay(recordings: Recording[], now: () => number = Date.now): Source {
   const players = recordings.map((recording) => player(recording, now));
   const of = (id: string) =>
     players[recordings.findIndex((r) => r.run.workflow_id === id)] ?? players[0]!;
-  const refuse = async () => {
-    throw new Error("This is a recording, so nothing can change. Run Ordo yourself to do this.");
-  };
   const first = recordings[0]!.run;
   return {
     recorded: true,
@@ -41,6 +44,8 @@ export function replay(recordings: Recording[], now: () => number = Date.now): S
     },
     run: async (id) => of(id).view(),
     files: async (id) => of(id).files(),
+    logs: async (id) => of(id).logs(),
+    logText: async (id, number) => of(id).logText(number),
     approve: async (id) => of(id).approve(),
     skip: (id) => of(id).skip(),
     sendBack: refuse,
@@ -49,7 +54,7 @@ export function replay(recordings: Recording[], now: () => number = Date.now): S
   };
 }
 
-function player({ run, files }: Recording, now: () => number) {
+function player({ run, files, logs }: Recording, now: () => number) {
   const plan = run.events.filter((event) => event.kind !== "approved");
   let started: number | null = null;
   let shown = 0;
@@ -109,6 +114,11 @@ function player({ run, files }: Recording, now: () => number) {
       if (gate) approved.add(gate.number);
       since = now();
     },
+    logs: () => {
+      const end = started === null ? Infinity : Date.parse(view().events.at(-1)?.at ?? "");
+      return (logs?.entries ?? []).filter((entry) => Date.parse(entry.at) <= end);
+    },
+    logText: (number: number): LogText => logs?.texts[number] ?? { given: "", result: "" },
     files: () => {
       const seen = started === null ? Infinity : (view().events.at(-1)?.number ?? -1);
       return Object.fromEntries(

@@ -25,18 +25,16 @@ const IDEAS = [
   ],
 ] as const;
 
+/** Where a person asks for something new, or opens an earlier run. */
 export function Home({ source, open }: { source: Source; open: (id: string) => void }) {
   const [text, setText] = useState("");
   const [model, setModel] = useState<string>();
   const [codeModel, setCodeModel] = useState<string>();
   const { busy, error, act } = useAction();
-  const { data: options } = usePoll(
-    useCallback(() => source.options(), [source]),
-    null,
-  );
+  const { data: options } = usePoll(useCallback(() => source.options(), [source]));
   const { data: runs, error: listError } = usePoll(
     useCallback(() => source.list(), [source]),
-    3000,
+    { every: () => 3000 },
   );
   const ready = text.trim().length >= 10;
 
@@ -83,7 +81,6 @@ export function Home({ source, open }: { source: Source; open: (id: string) => v
                 <textarea
                   id="request"
                   aria-label="Your request"
-                  autoFocus
                   rows={3}
                   maxLength={4000}
                   value={text}
@@ -225,11 +222,10 @@ function RunRow({ run, open }: { run: RunSummary; open: () => void }) {
   return (
     <button className="run-row" onClick={open}>
       <span className="run-title">{run.user_request}</span>
-      <span
-        className="strip"
-        role="img"
-        aria-label={`${run.passed_stages.length} of ${STAGES.length} stages passed`}
-      >
+      <span className="strip">
+        <span className="unseen">
+          {run.passed_stages.length} of {STAGES.length} stages passed
+        </span>
         {STAGES.map((s) => (
           <i key={s.node} data-phase={s.phase} data-on={run.passed_stages.includes(s.node)} />
         ))}

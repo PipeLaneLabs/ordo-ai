@@ -1,0 +1,220 @@
+/* Logs */
+.logs {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto;
+  grid-auto-rows: auto;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.logs:has(.banner) {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+.logs:not(:has(.banner)) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.log-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 2px max(12px, 1.6vw) 12px;
+}
+.log-search {
+  flex: 0 1 300px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 11px;
+  background: var(--panel);
+  color: var(--soft);
+}
+.log-search:focus-within {
+  outline: 2px solid var(--ink);
+}
+.log-search input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 15px;
+}
+.log-totals {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 14px;
+}
+.log-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 max(12px, 1.6vw) 12px;
+}
+.log-list,
+.log-detail {
+  overflow: auto;
+  background: var(--panel);
+  border-radius: 18px;
+}
+.log-list {
+  padding: 8px;
+}
+.log-row {
+  width: 100%;
+  min-height: 38px;
+  display: grid;
+  grid-template-columns: 44px 18px 136px minmax(0, 1fr) auto;
+  align-items: center;
+  justify-content: start;
+  gap: 10px;
+  padding: 4px 12px 4px 8px;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 14px;
+}
+.log-row:hover {
+  background: var(--raised);
+}
+.log-row[aria-pressed="true"] {
+  background: var(--line);
+}
+.log-row time {
+  color: var(--soft);
+  font: 13px var(--mono);
+  text-align: right;
+}
+.log-row svg.lucide {
+  width: 16px;
+  height: 16px;
+  color: var(--hue);
+}
+.log-row[data-bad="true"] {
+  --hue: var(--bad);
+}
+.log-stage {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-title {
+  color: #cfcbc0;
+  font: 13px var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-row[data-kind="decision"] .log-title {
+  color: var(--hue);
+  font:
+    500 14px "Geist Variable",
+    system-ui,
+    sans-serif;
+}
+.log-facts {
+  color: var(--soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.log-row[data-bad="true"] .log-facts,
+.log-row[data-running="true"] .log-facts {
+  color: var(--hue);
+}
+.log-row[data-running="true"] svg.lucide {
+  animation: blink 1.4s ease-in-out infinite;
+}
+.log-hint {
+  align-self: center;
+  justify-self: center;
+  text-align: center;
+  max-width: 40ch;
+}
+.log-detail > header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 10px 10px 20px;
+  background: var(--panel);
+}
+.log-detail h2 {
+  font: 500 15px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.log-detail header p {
+  color: var(--soft);
+  font-size: 14px;
+}
+.log-detail .log-tools {
+  padding: 0 10px 10px 20px;
+  justify-content: space-between;
+}
+.log-detail > .error {
+  margin: 0 20px 12px;
+}
+.log-detail pre {
+  margin: 0;
+  padding: 14px 20px 40px;
+  font: 13px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.log-decision {
+  padding: 0 20px 24px;
+  font-size: 15px;
+}
+.log-decision h3 {
+  font-size: 15px;
+  margin: 16px 0 6px;
+}
+.log-decision li {
+  color: #dcd8cd;
+  padding: 2px 0;
+}
+.log-decision code {
+  font: 13px var(--mono);
+}
+.log-decision pre {
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+@media (max-width: 860px) {
+  .log-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .log-hint,
+  .logs[data-open="true"] .log-list {
+    display: none;
+  }
+  .log-row {
+    grid-template-columns: 40px 18px minmax(0, 1fr) auto;
+  }
+  .log-title {
+    grid-column: 3 / -1;
+    grid-row: 2;
+  }
+  .log-facts {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .log-search {
+    flex: 1 1 100%;
+  }
+  .log-totals {
+    margin-left: 0;
+  }
+  .log-tools .switch {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .log-tools .switch button {
+    flex: none;
+  }
+}

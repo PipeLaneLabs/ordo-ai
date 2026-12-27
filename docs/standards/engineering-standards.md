@@ -28,6 +28,20 @@ These bind all code, tests, configuration and documentation here, whoever writes
 - Every `noqa` and `type: ignore` names its rule. Add the reason if it is not obvious.
 - No commented-out code, and no TODO without an entry in the [roadmap](../plan/roadmap.md).
 
+### The web app
+
+| Rule | Checked by |
+|---|---|
+| Prettier, 100 columns | CI |
+| Oxlint without warnings: correctness, React, accessibility | CI |
+| TypeScript strict | CI |
+| One component per purpose, with a sentence that says what it is for | Review |
+
+- A lint rule is switched off for one line only, with the reason.
+- Only `api.ts` talks to the server. Components get a `Source`, so tests and recordings need no network.
+- Use real buttons, labels and headings. Everything works with a keyboard and at 390 pixels wide.
+- Text from a model is untrusted: it may not load or run anything.
+
 ## 3. Structure
 
 - Inject collaborators through constructors: LLM client, budget guard, settings, workspace. A class does not create its own.

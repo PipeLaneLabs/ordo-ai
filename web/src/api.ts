@@ -1,5 +1,6 @@
-import type { Files, Options, Run, RunSummary, Source } from "./types";
+import type { Files, LogEntry, LogText, Options, Run, RunSummary, Source } from "./types";
 
+const TIMEOUT_MS = 30_000;
 const KEY = "ordo-token";
 let onSignOut = () => {};
 
@@ -24,6 +25,7 @@ async function send(
   try {
     response = await fetch(new URL(path, import.meta.env.DEV ? window.location.origin : root), {
       method,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
         Authorization: `Bearer ${sessionStorage.getItem(KEY) ?? ""}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -58,6 +60,8 @@ export const server: Source = {
   start: async (request) => (await (await send("workflow/start", request)).json()).workflow_id,
   run: (id) => read<Run>(`workflow/${id}`),
   files: (id) => read<Files>(`workflow/${id}/files`),
+  logs: (id) => read<LogEntry[]>(`workflow/${id}/logs`),
+  logText: (id, number) => read<LogText>(`workflow/${id}/logs/${number}`),
   approve: (id) => act(`workflow/${id}/approve`, { decision: "approve" }),
   sendBack: (id, comments, target) => act(`workflow/${id}/send-back`, { comments, target }),
   stop: (id) => act(`workflow/${id}/stop`),
