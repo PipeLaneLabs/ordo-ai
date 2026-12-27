@@ -50,6 +50,8 @@ allow-dependencies-licenses:
   - pkg:pypi/distlib            # Python-2.0.1
   - pkg:pypi/typing-extensions  # Python-2.0.1
   - pkg:pypi/regex              # Apache-2.0 AND CNRI-Python
+  - pkg:npm/%40fontsource-variable/geist       # OFL-1.1, a font of the web app
+  - pkg:npm/%40fontsource-variable/geist-mono  # OFL-1.1, a font of the web app
   - pkg:github/trufflesecurity/trufflehog
 
 warn-on-openssf-scorecard-level: 3

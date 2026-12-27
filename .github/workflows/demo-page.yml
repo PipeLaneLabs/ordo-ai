@@ -1,4 +1,4 @@
-# Records a new offline demo run and publishes it with docs/demo on GitHub Pages.
+# Publishes the web app with a recorded run on GitHub Pages, where it needs no server.
 # Pages serves gh-pages, which also holds the benchmark results in dev/bench.
 name: Demo Page
 
@@ -6,8 +6,7 @@ on:
   push:
     branches: [dev]
     paths:
-      - 'docs/demo/**'
-      - 'src/**'
+      - 'web/**'
       - '.github/workflows/demo-page.yml'
   workflow_dispatch:
 
@@ -20,7 +19,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Record and Publish
+    name: Build and Publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -28,21 +27,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Poetry
-        run: |
-          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v6
         with:
-          python-version: '3.12'
-          cache: 'poetry'
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
 
-      - name: Install dependencies
-        run: poetry install --with dev
-
-      - name: Record a run
-        run: poetry run python -m src.demo --record "$RUNNER_TEMP/run.json"
+      - name: Build the page
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:replay
+          node scripts/replay.mjs demo/recording.json "$RUNNER_TEMP/index.html"
 
       - uses: actions/checkout@v7
         with:
@@ -51,10 +47,11 @@ jobs:
 
       - name: Publish the page
         run: |
-          cp docs/demo/index.html "$RUNNER_TEMP/run.json" pages/
+          cp "$RUNNER_TEMP/index.html" pages/
           cd pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html run.json
-          git commit -m "docs(demo): publish a new recording"
+          git add index.html
+          git diff --cached --quiet && exit 0
+          git commit -m "docs(demo): publish the web app"
           git push

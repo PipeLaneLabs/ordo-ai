@@ -88,7 +88,7 @@ def test_rbac_developer_permissions(api_client_factory):
 
         # This should fail
         response = client.delete(f"/workflow/{workflow_id}")
-        assert response.status_code == 404  # 404 because the endpoint does not exist
+        assert response.status_code == 405  # Workflows cannot be deleted
     finally:
         app.dependency_overrides = {}
 

@@ -2,6 +2,17 @@
 # Supports both development (hot reload) and production builds
 
 # ============================================================================
+# WEB STAGE - Build the web app
+# ============================================================================
+FROM node:22-slim AS web
+
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+# ============================================================================
 # BASE STAGE - Common dependencies
 # ============================================================================
 FROM python:3.12-slim AS base
@@ -67,6 +78,7 @@ RUN poetry install --no-root --with dev
 
 # Copy application code
 COPY src/ /app/src/
+COPY --from=web /web/dist /app/web/dist
 
 # Expose port
 EXPOSE 8000
@@ -88,6 +100,7 @@ RUN poetry install --no-root --with dev
 
 # Copy application code
 COPY src/ /app/src/
+COPY --from=web /web/dist /app/web/dist
 
 # Create non-root user
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app

@@ -59,7 +59,7 @@ def agents(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     given: dict[str, Any] = {}
     monkeypatch.setattr(
         "src.orchestration.factory.OrchestrationController",
-        lambda _settings, agents: given.update(agents),
+        lambda _settings, agents, **_options: given.update(agents),
     )
     return given
 

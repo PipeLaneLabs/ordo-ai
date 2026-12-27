@@ -4,13 +4,13 @@ A LangGraph pipeline that takes a feature request through planning, coding, chec
 
 **The idea:** a model is good at writing code and poor at judging its own work. So Black, Ruff, mypy and pytest decide what passes, and the model cannot overrule them.
 
-> **Status: alpha.** The whole pipeline runs with real tools and a scripted model. It has not been validated against a live model, and it is not ready for production. The [roadmap](docs/plan/roadmap.md) lists the known gaps.
+> **Status: alpha.** It builds small Python tools with Google Gemini, but not every run succeeds, and it is not ready for production. The [roadmap](docs/plan/roadmap.md) lists the known gaps.
 
 ## See it run
 
-**[Watch a recorded run](https://pipelanelabs.github.io/ordo-ai/)** in your browser, with nothing to install.
+**[Watch a recorded run](https://pipelanelabs.github.io/ordo-ai/)** in the web app, with nothing to install.
 
-To run it yourself, you need Python 3.12 and [Poetry](https://python-poetry.org/), but no API key and no services.
+To run the offline demo yourself, you need Python 3.12 and [Poetry](https://python-poetry.org/), but no API key and no services.
 
 ```bash
 git clone https://github.com/PipeLaneLabs/ordo-ai.git
@@ -57,6 +57,7 @@ flowchart LR
 | Design choice | Reason |
 |---|---|
 | [Gates fail closed](docs/architecture/adr/0001-gates-fail-closed.md) | A missing or unclear verdict must never let work through |
+| [A web app served by the API](docs/architecture/adr/0004-web-app-beside-the-api.md) | One address and login, and a log of every model call and tool run |
 | [One workspace per workflow](docs/architecture/adr/0003-workspace-per-workflow.md) | Generated files cannot leave their directory, and tools never see API keys |
 | Budget limits on every model call | A loop between agents cannot spend without end |
 | The order of stages is data | Adding a stage is one entry in [`PIPELINE`](src/orchestration/nodes.py), not new routing code |
@@ -64,10 +65,10 @@ flowchart LR
 
 ## Run it in the browser
 
-[Create a codespace](https://codespaces.new/PipeLaneLabs/ordo-ai?ref=dev) to run the chat interface on GitHub, with nothing installed on your computer. It works from a phone too.
+[Create a codespace](https://codespaces.new/PipeLaneLabs/ordo-ai?ref=dev) to run the web app on GitHub, with nothing installed on your computer. It works from a phone too.
 
 1. GitHub asks for `GOOGLE_API_KEY`, from [Google AI Studio](https://aistudio.google.com/apikey), and `CHAINLIT_PASSWORD`. They are saved as your own [Codespaces secrets](https://github.com/settings/codespaces), which nobody else can use.
-2. When the terminal says that the app is available, open port 8080 from the **Ports** tab. Keep that port private.
+2. When the terminal says that the app is available, open port 8000 from the **Ports** tab. Keep that port private.
 3. Sign in as `admin` with your password. If you did not set one, it is in the `.env` file of the codespace.
 
 Codespaces uses the free hours of your own GitHub account, so stop the codespace when you finish. The model provider charges for real runs.
@@ -76,15 +77,17 @@ Codespaces uses the free hours of your own GitHub account, so stop the codespace
 
 ```bash
 poetry run python scripts/create_env.py   # Then put your Google AI Studio key in .env
+npm --prefix web ci && npm --prefix web run build   # Needs Node.js 22
 poetry run uvicorn src.main:app --port 8000
-poetry run chainlit run src/chainlit_app/app.py --port 8080
 ```
 
-The first server is the REST API, with JWT authentication and three roles. The second is a chat interface, which asks for `CHAINLIT_USERNAME` (in the field that Chainlit labels "Email address") and `CHAINLIT_PASSWORD`. They are separate, and each runs its own workflows. See the [API reference](docs/API_REFERENCE.md) for tokens and routes.
+Open `http://localhost:8000` and sign in with `CHAINLIT_USERNAME` and `CHAINLIT_PASSWORD` from `.env`. You see each stage as it runs, every file and what changed between attempts. At each approval you can comment on lines and send the work back. The same server has the [REST API](docs/API_REFERENCE.md).
 
-In the chat, the gear in the message box lists Gemini models with their prices per million tokens, in and out. You can pick one for planning and review, and another for code. `GOOGLE_MODEL` and `GOOGLE_CODE_MODEL` set the defaults. To use OpenRouter instead, set `PRIMARY_LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
+Under your request you can pick one Gemini model for planning and another for code. The list shows their prices. `GOOGLE_MODEL` and `GOOGLE_CODE_MODEL` set the defaults. To use OpenRouter instead, set `PRIMARY_LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
 
-**Letting other people use it:** set `PLAYGROUND_MODE=true`. Each person then enters their own OpenRouter key, which pays for their workflows, and your keys are never used in the chat. Everyone shares one login, and generated code runs on your machine without a sandbox, so share it only with people you trust.
+The older chat interface still works: `poetry run chainlit run src/chainlit_app/app.py --port 8080`. It is a separate process with its own workflows.
+
+**Letting other people use it:** in the chat interface, set `PLAYGROUND_MODE=true`. Each person then enters their own OpenRouter key, which pays for their workflows, and your keys are never used in the chat. Everyone shares one login, and generated code runs on your machine without a sandbox, so share it only with people you trust.
 
 A real run costs money at your model provider, and it runs generated tests on your machine. Use a container or a machine without sensitive data.
 
@@ -99,7 +102,7 @@ poetry run black --check . && poetry run ruff check . && poetry run mypy
 
 The unit tests cover 87% of `src`, branches included. The integration tests run the real graph and agents, and the API tests use real tokens. CI also builds both Docker images and runs the offline demo inside one, and runs CodeQL, dependency review and secret scanning.
 
-**Built with** Python 3.12, LangGraph, FastAPI, Chainlit, Pydantic, structlog and Prometheus.
+**Built with** Python 3.12, LangGraph, FastAPI, React, TypeScript, Chainlit, Pydantic, structlog and Prometheus.
 
 ## Documentation
 

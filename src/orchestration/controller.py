@@ -14,6 +14,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from src.config import Settings
 from src.exceptions import BudgetExhaustedError, InfiniteLoopDetectedError
+from src.observability.trace import Trace
 from src.orchestration.nodes import (
     DEVIATION_NODE,
     PIPELINE,
@@ -36,6 +37,7 @@ class OrchestrationController:
     Attributes:
         graph: The compiled LangGraph graph.
         max_iterations: Stages one ``stream`` or ``resume`` call may run.
+        trace: Every model call and tool run of the agents.
     """
 
     def __init__(
@@ -44,6 +46,7 @@ class OrchestrationController:
         agents: Mapping[str, Agent],
         checkpointer: BaseCheckpointSaver[Any] | None = None,
         max_iterations: int = 50,
+        trace: Trace | None = None,
     ) -> None:
         """Build the graph.
 
@@ -53,6 +56,7 @@ class OrchestrationController:
             checkpointer: Stores paused workflows (default: in memory, so a paused
                 workflow does not survive a restart).
             max_iterations: Stage limit that stops a workflow going in circles.
+            trace: Where the agents record their model calls and tool runs.
 
         Raises:
             ValueError: If a node has no agent.
@@ -63,6 +67,7 @@ class OrchestrationController:
             raise ValueError(f"No agent for: {', '.join(missing)}")
         self.settings = settings
         self.max_iterations = max_iterations
+        self.trace = trace or Trace()
         self.graph = self._build_graph(agents, checkpointer or InMemorySaver())
 
     async def stream(
@@ -92,6 +97,43 @@ class OrchestrationController:
         snapshot = await self.graph.aget_state(self._config(workflow_id))
         if not snapshot.next:
             raise ValueError(f"Workflow {workflow_id} is not waiting for approval")
+        async for update in self._run(None, workflow_id):
+            yield update
+
+    async def send_back(
+        self, workflow_id: str, target: str, comments: str
+    ) -> AsyncIterator[WorkflowState]:
+        """Return a paused workflow to an earlier stage, with a person's comments.
+
+        Everything from that stage on runs again, and the same gates apply.
+
+        Raises:
+            ValueError: If the workflow is not paused, or ``target`` is not a stage
+                that has already run.
+        """
+        config = self._config(workflow_id)
+        snapshot = await self.graph.aget_state(config)
+        nodes = [stage.node for stage in PIPELINE]
+        if not snapshot.next:
+            raise ValueError(f"Workflow {workflow_id} is not waiting for approval")
+        if target not in nodes[: nodes.index(snapshot.next[0])]:
+            raise ValueError(f"{target} has not run yet")
+        state = snapshot.values
+        redo = nodes[nodes.index(target) :]
+        await self.graph.aupdate_state(
+            config,
+            {
+                "blocking_issues": [f"A person asked for a change: {comments}"],
+                "routing_decision": {"target_agent": target},
+                # Later stages judge the work by the request, so it must say this too.
+                "user_request": f"{state['user_request']}\n\n"
+                f"Changes that the user asked for after a review:\n{comments}",
+                "quality_gates_passed": [
+                    node for node in state["quality_gates_passed"] if node not in redo
+                ],
+            },
+            as_node=DEVIATION_NODE,
+        )
         async for update in self._run(None, workflow_id):
             yield update
 

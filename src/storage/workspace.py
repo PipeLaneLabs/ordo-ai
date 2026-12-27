@@ -9,19 +9,28 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 from pathlib import Path, PureWindowsPath
 from typing import TypedDict
 
 import structlog
 
 from src.exceptions import FileGenerationError
+from src.observability.trace import LogKind, StageTrace, Trace
 from src.storage.project_files import GITIGNORE, pyproject
 
 logger = structlog.get_logger()
 
 TOOL_TIMEOUT_SECONDS = 120
 
+_SKIPPED_FOLDERS = frozenset(
+    {".git", ".venv", "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache"}
+)
+_SKIPPED_FILES = frozenset({".coverage", "coverage.xml", "coverage.json"})
+
 # Everything else, API keys and passwords included, is withheld from tools.
+_MAX_TEXT_BYTES = 200_000
+
 _SAFE_ENV_VARS = (
     "PATH",
     "SYSTEMROOT",
@@ -55,8 +64,15 @@ class Workspace:
             on each use, so it follows the current directory.
     """
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, trace: StageTrace | None = None) -> None:
+        """Use a directory that exists; ``create`` also makes and configures it.
+
+        Args:
+            root: Directory that holds the workflow's files.
+            trace: Records the tool runs for people to read (default: kept nowhere).
+        """
         self.root = root
+        self._trace = trace or Trace().for_stage("")
 
     @classmethod
     def create(cls, root: Path) -> Workspace:
@@ -86,6 +102,34 @@ class Workspace:
             raise FileGenerationError(name, "path is outside the workspace")
         return candidate
 
+    def text_files(self) -> dict[str, str]:
+        """Return every readable text file by its path, without caches and links."""
+        found = {}
+        for folder, folders, names in os.walk(self.root):
+            folders[:] = [
+                name
+                for name in sorted(folders)
+                if name not in _SKIPPED_FOLDERS and not name.endswith(".egg-info")
+            ]
+            for name in sorted(names):
+                path = Path(folder, name)
+                if name in _SKIPPED_FILES or path.is_symlink():
+                    continue
+                try:
+                    if path.stat().st_size > _MAX_TEXT_BYTES:
+                        continue
+                    text = path.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                found[path.relative_to(self.root).as_posix()] = self.hide_root(text)
+        return found
+
+    def hide_root(self, text: str) -> str:
+        """Remove this computer's own directories from a text."""
+        for root in {str(self.root.resolve()), str(self.root)} - {"."}:
+            text = text.replace(root, ".")
+        return text.replace(str(Path.home()), "~")
+
     async def run(
         self,
         args: list[str],
@@ -105,6 +149,20 @@ class Workspace:
                 a checking tool imports.
         """
         command = " ".join(args)
+        with self._trace.record(
+            LogKind.TOOL, command.replace(sys.executable, "python")
+        ) as step:
+            result = await self._execute(command, args, timeout_seconds, import_src)
+            step.finish(
+                "\n".join(filter(None, (result["stdout"], result["stderr"]))),
+                failed=result["return_code"] != 0,
+                exit_code=result["return_code"],
+            )
+        return result
+
+    async def _execute(
+        self, command: str, args: list[str], timeout_seconds: float, import_src: bool
+    ) -> CommandResult:
         env = {k: os.environ[k] for k in _SAFE_ENV_VARS if k in os.environ}
         env["PYTHONIOENCODING"] = "utf-8"
         if import_src:
@@ -126,10 +184,13 @@ class Workspace:
                 process.communicate(), timeout=timeout_seconds
             )
         except TimeoutError:
-            process.kill()
-            await process.wait()
             logger.warning("tool_timed_out", command=command, seconds=timeout_seconds)
             return _failed(command, f"Timed out after {timeout_seconds} seconds")
+        finally:
+            # Also when the workflow is stopped: the tool must not run on without it.
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
 
         return {
             "command": command,

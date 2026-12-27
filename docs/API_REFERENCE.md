@@ -10,7 +10,9 @@ Send an access token with every `/workflow` request:
 Authorization: Bearer <access token>
 ```
 
-There is no login endpoint yet. For development, create a token with the same `JWT_SECRET_KEY` that the server uses:
+`POST /auth/login` takes `{"username": "...", "password": "..."}`, with `CHAINLIT_USERNAME` and `CHAINLIT_PASSWORD` from the settings, and returns `{"access_token": "...", "expires_in": 43200}` with the `developer` role. Five wrong passwords lock an address for a minute.
+
+For another role, create a token with the same `JWT_SECRET_KEY` that the server uses:
 
 ```bash
 poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_service.create_access_token('me', ['developer']))"
@@ -30,8 +32,17 @@ poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_se
 | `GET /workflow/{id}/status` | Phase, last agent, progress and spending | 200 |
 | `POST /workflow/{id}/approve` | Approve or reject at an approval gate | 200 |
 | `GET /workflow/{id}/budget` | Tokens and cost, used and remaining | 200 |
+| `GET /workflow` | Every workflow since the server started | 200 |
+| `GET /workflow/options` | The models on offer, with list prices | 200 |
+| `GET /workflow/{id}` | The status, and every step with its reasons and tool results | 200 |
+| `GET /workflow/{id}/files` | Every version of every file | 200 |
+| `GET /workflow/{id}/logs` | Every model call and tool run, also those that still run | 200 |
+| `GET /workflow/{id}/logs/{number}` | The full prompt and answer, or what the tool printed | 200 |
+| `GET /workflow/{id}/download` | The newest files as a ZIP | 200 |
+| `POST /workflow/{id}/send-back` | Return the work to an agent with comments | 200 |
+| `POST /workflow/{id}/stop` | Stop it, so that it spends no more | 200 |
 
-**Start** takes `{"user_request": "Create a function that ..."}` and returns the status object.
+**Start** takes `{"user_request": "Create a function that ..."}` and returns the status object. Add `model` and `code_model` to choose models, or `"demo": true` for the scripted example, which is free and ignores your request.
 
 **Status** returns:
 
@@ -56,6 +67,8 @@ poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_se
 `status` is one of `pending`, `in_progress`, `approval_needed`, `completed`, `failed`, `rejected` or `cancelled`.
 
 **Approve** takes `{"decision": "approve"}` or `{"decision": "reject", "reason": "..."}`. A rejection needs a reason and ends the workflow.
+
+**Send back** takes `{"comments": "...", "target": "code"}`. The target `documents` works once they exist. Everything from there on runs again.
 
 ## Errors
 

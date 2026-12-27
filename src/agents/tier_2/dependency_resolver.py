@@ -15,9 +15,13 @@ from src.agents.base_agent import BaseAgent, unfence
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
 
-# Text that says there is no GPL package: "NO GPL", or a summary row with a count of 0.
+# Text that says there is no GPL package: "NO GPL", or a summary row that has a count
+# of 0 or names no package in its last cell.
 _GPL_DENIED = re.compile(
-    r"\bno(?:n-| )(?:[AL]?GPL)|\|[ *]*[AL]?GPL[^|\n]*\|[ *]*0[ *]*\|", re.IGNORECASE
+    r"\bno(?:n-| )(?:[AL]?GPL)"
+    r"|^\|[ *`]*[AL]?GPL[^|\n]*\|(?:[ *]*0[ *]*\|.*"
+    r"|(?:[^|\n]*\|)*[ *`]*(?:(?:-|n/a|none|0)[ *`]*)?\|[ ]*)$",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 

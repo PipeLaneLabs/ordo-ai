@@ -215,6 +215,21 @@ class Settings(BaseSettings):
         default=None, description="Sentry DSN for error tracking (optional)"
     )
 
+    def hide_secrets(self, text: str) -> str:
+        """Return a text without the values of the secrets in these settings."""
+        for name, value in self:
+            is_secret = name.endswith(("_key", "_secret", "_password"))
+            # A short value, or the public default, would also match ordinary words.
+            is_default = value == type(self).model_fields[name].default
+            if (
+                is_secret
+                and isinstance(value, str)
+                and len(value) > 7
+                and not is_default
+            ):
+                text = text.replace(value, f"[{name.upper()}]")
+        return text
+
     @field_validator("google_api_key", "openrouter_api_key", mode="before")
     @classmethod
     def empty_key_means_none(cls, v: str | None) -> str | None:

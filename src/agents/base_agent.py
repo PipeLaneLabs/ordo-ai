@@ -21,6 +21,7 @@ from src.config import Settings
 from src.exceptions import AgentRejectionError, WorkflowError
 from src.llm.base_client import BaseLLMClient, LLMResponse
 from src.observability.metrics import llm_cost_usd_total, llm_tokens_consumed_total
+from src.observability.trace import LogKind, StageTrace, Trace
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.state import WorkflowState, update_budget
 from src.storage.workspace import Workspace
@@ -108,6 +109,7 @@ class BaseAgent(ABC):
         name: str | None = None,
         token_budget: int | None = None,
         workspace: Workspace | None = None,
+        trace: StageTrace | None = None,
     ) -> None:
         """Initialize the agent.
 
@@ -119,6 +121,7 @@ class BaseAgent(ABC):
             token_budget: Maximum tokens per execution (default: the class default)
             workspace: Where the agent reads and writes files (default: the
                 current directory)
+            trace: Records the model calls for people to read (default: kept nowhere)
         """
         self.name = name or type(self).__name__
         self.llm_client = llm_client
@@ -126,6 +129,7 @@ class BaseAgent(ABC):
         self.settings = settings
         self.token_budget = token_budget or self.default_token_budget
         self.workspace = workspace or Workspace(Path())
+        self.trace = trace or Trace().for_stage(self.name)
 
     async def execute(
         self,
@@ -196,12 +200,22 @@ class BaseAgent(ABC):
             workflow_state=state,
         )
 
-        response = await self.llm_client.generate(
-            prompt=prompt,
-            max_tokens=max_tokens,
-            temperature=self._get_temperature(),
-            **self._get_llm_kwargs(),
-        )
+        with self.trace.record(
+            LogKind.MODEL, self.llm_client.default_model, prompt
+        ) as step:
+            response = await self.llm_client.generate(
+                prompt=prompt,
+                max_tokens=max_tokens,
+                temperature=self._get_temperature(),
+                **self._get_llm_kwargs(),
+            )
+            cut_off = response.finish_reason == _CUT_OFF
+            step.finish(
+                response.content,
+                note="The reply was cut off: it was too long" if cut_off else "",
+                tokens=(response.tokens_prompt, response.tokens_completion),
+                cost_usd=response.cost_usd,
+            )
 
         # Record actual usage, before parsing can reject the output
         self.budget_guard.record_usage(

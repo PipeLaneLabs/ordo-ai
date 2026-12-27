@@ -12,6 +12,7 @@ poetry run python -m src.demo                      # A whole workflow, offline
 poetry run pytest                                  # All tests, no services needed
 poetry run black . && poetry run ruff check .      # Format and lint
 poetry run mypy                                    # Strict types
+npm --prefix web ci && npm --prefix web run build  # The web app; also: run format, lint, test
 ```
 
 ## Where things are
@@ -23,7 +24,10 @@ poetry run mypy                                    # Strict types
 | `src/orchestration/factory.py` | Builds the agents and controller for one workflow |
 | `src/agents/` | One class per agent, all on `BaseAgent` |
 | `src/storage/workspace.py` | The only place that runs tools or resolves generated file paths |
+| `web/` | The web app (React, TypeScript). The API serves its build at `/app/` |
 | `src/api/workflow_service.py` | Runs workflows for both the API and the chat UI |
+| `src/api/run_log.py` | The steps, checks and file versions that the web app shows |
+| `src/observability/trace.py` | The log of every model call and tool run |
 | `src/auth/dependencies.py` | `require("permission")` for every protected route |
 | `src/llm/factory.py` | Provider choice and fallback |
 

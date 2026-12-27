@@ -1,0 +1,350 @@
+"""The routes that the web app uses, with the real graph and real tokens."""
+
+from __future__ import annotations
+
+import io
+import time
+import zipfile
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from src.api import workflows
+from src.api.login import get_login_limit
+from src.api.web import web_app
+from src.api.workflow_service import WorkflowService, get_workflow_service
+from src.auth.jwt_handler import jwt_service
+from src.auth.password import LoginLimit
+from src.config import settings as app_settings
+from src.demo import ScriptedLLM
+from src.exceptions import LLMProviderError
+from src.main import app
+from src.orchestration.factory import build_controller
+from tests.mocks.scripted_agents import make_controller, make_settings, route_to
+
+PASSWORD = "a-password-for-the-tests"
+REQUEST = {"user_request": "Build a REST API for notes"}
+
+
+@pytest.fixture
+def make_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., TestClient]]:
+    """Build a signed-in client whose workflows run on the given agents."""
+    monkeypatch.setattr(app_settings, "chainlit_username", "admin")
+    monkeypatch.setattr(app_settings, "chainlit_password", PASSWORD)
+    limit = LoginLimit()
+    app.dependency_overrides[get_login_limit] = lambda: limit
+    clients = []
+
+    def make(factory: Any = None, **agents: Any) -> TestClient:
+        settings = make_settings()
+        service = WorkflowService(
+            settings, factory or (lambda _id: make_controller(settings, agents)[0])
+        )
+        app.dependency_overrides[get_workflow_service] = lambda: service
+        client = TestClient(app).__enter__()
+        clients.append(client)
+        token = sign_in(client).json()["access_token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        return client
+
+    yield make
+    for client in clients:
+        client.__exit__(None, None, None)
+    app.dependency_overrides.clear()
+
+
+def sign_in(client: TestClient, password: str = PASSWORD) -> Any:
+    return client.post("/auth/login", json={"username": "admin", "password": password})
+
+
+def start(client: TestClient, **request: Any) -> str:
+    response = client.post("/workflow/start", json={**REQUEST, **request})
+    assert response.status_code == 202, response.text
+    return str(response.json()["workflow_id"])
+
+
+def wait(client: TestClient, run_id: str, *statuses: str) -> dict[str, Any]:
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        run = client.get(f"/workflow/{run_id}").json()
+        if run["status"] in statuses:
+            return dict(run)
+        time.sleep(0.02)
+    raise AssertionError(run)
+
+
+def kinds(run: dict[str, Any]) -> list[tuple[str, str]]:
+    return [(event["kind"], event["stage"]) for event in run["events"]]
+
+
+def test_a_wrong_password_is_refused_and_then_locked(
+    make_client: Callable[..., TestClient],
+) -> None:
+    client = make_client()
+
+    answers = [sign_in(client, "wrong").status_code for _ in range(6)]
+
+    assert answers == [401] * 5 + [429]
+    assert sign_in(client).status_code == 429
+
+
+@pytest.mark.parametrize("password", [None, "change-this-to-your-own-password"])
+def test_nobody_signs_in_without_a_password_of_their_own(
+    make_client: Callable[..., TestClient],
+    monkeypatch: pytest.MonkeyPatch,
+    password: str | None,
+) -> None:
+    client = make_client()
+    monkeypatch.setattr(app_settings, "chainlit_password", password)
+
+    assert sign_in(client, password or "").status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/workflow"),
+        ("GET", "/workflow/options"),
+        ("GET", "/workflow/{id}"),
+        ("GET", "/workflow/{id}/files"),
+        ("GET", "/workflow/{id}/logs"),
+        ("GET", "/workflow/{id}/logs/0"),
+        ("GET", "/workflow/{id}/download"),
+        ("POST", "/workflow/{id}/send-back"),
+        ("POST", "/workflow/{id}/stop"),
+    ],
+)
+def test_routes_need_a_token_and_a_known_run(
+    make_client: Callable[..., TestClient], method: str, path: str
+) -> None:
+    client = make_client()
+    path = path.replace("{id}", "00000000-0000-0000-0000-000000000000")
+    body = {"comments": "Change it"}
+
+    if path.count("/") > 1 and "options" not in path:
+        assert client.request(method, path, json=body).status_code == 404
+    del client.headers["Authorization"]
+    assert client.request(method, path, json=body).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("role", "path"),
+    [
+        ("nobody", "/workflow/{id}/logs"),
+        ("nobody", "/workflow/{id}/logs/0"),
+        ("nobody", "/workflow/{id}/files"),
+        ("nobody", "/workflow/{id}/download"),
+        ("viewer", "/workflow/{id}/send-back"),
+        ("viewer", "/workflow/{id}/stop"),
+    ],
+)
+def test_a_role_without_the_permission_is_refused(
+    make_client: Callable[..., TestClient], role: str, path: str
+) -> None:
+    client = make_client()
+    token = jwt_service.create_access_token("user-1", [role])
+    path = path.replace("{id}", "00000000-0000-0000-0000-000000000000")
+    method = "POST" if role == "viewer" else "GET"
+
+    response = client.request(
+        method,
+        path,
+        json={"comments": "Change it"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_the_logs_show_every_model_call_and_tool_run(
+    make_client: Callable[..., TestClient],
+) -> None:
+    settings = make_settings()
+    client = make_client(
+        lambda run_id: build_controller(settings, run_id, llm_client=ScriptedLLM())
+    )
+    run_id = start(client)
+    run = wait(client, run_id, "approval_needed")
+
+    logs = client.get(f"/workflow/{run_id}/logs").json()
+
+    models = [entry for entry in logs if entry["kind"] == "model"]
+    tools = [entry for entry in logs if entry["kind"] == "tool"]
+    # Every token that was charged belongs to a call in the log.
+    charged = sum(entry["tokens_in"] + entry["tokens_out"] for entry in models)
+    assert charged == run["budget_used_tokens"]
+    assert {entry["title"] for entry in models} == {"scripted"}
+    assert all(entry["state"] != "running" for entry in logs)
+    # The script makes a mistake first, which mypy finds.
+    runs = [entry for entry in tools if entry["title"].startswith("python -m mypy")]
+    assert [entry["exit_code"] for entry in runs] == [1, 0]
+    assert [entry["state"] for entry in runs] == ["failed", "done"]
+    mypy = runs[-1]
+
+    first = client.get(f"/workflow/{run_id}/logs/{models[0]['number']}").json()
+    assert REQUEST["user_request"] in first["given"]
+    assert first["result"].strip()
+    output = client.get(f"/workflow/{run_id}/logs/{mypy['number']}").json()["result"]
+    assert "Success: no issues found" in output
+    for number in (len(logs), -1):
+        assert client.get(f"/workflow/{run_id}/logs/{number}").status_code == 404
+
+
+def test_a_run_shows_its_steps_and_what_runs_now(
+    make_client: Callable[..., TestClient],
+) -> None:
+    blocked = {"security_status": "REJECTED", "security_findings": ["bandit: B602"]}
+    passed = {"security_status": "APPROVED", "security_findings": []}
+    client = make_client(
+        tier_4_security=[blocked, passed],
+        tier_0_deviation=[route_to("tier_3_quality")],
+    )
+
+    run = wait(client, start(client), "approval_needed", "failed")
+
+    steps = kinds(run)
+    rejected = steps.index(("rejected", "tier_4_security"))
+    assert steps[rejected + 1] == ("returned", "tier_4_security")
+    assert run["events"][rejected + 1]["target"] == "tier_3_quality"
+    assert run["events"][rejected]["checks"] == [
+        {"name": "bandit", "passed": False, "detail": ""}
+    ]
+    assert steps[-1] == ("approval_needed", "tier_5_docs")
+    assert run["running_stage"] is None
+    listed = client.get("/workflow").json()[0]
+    assert listed["rejections"] == 1
+    assert "tier_4_product" in listed["passed_stages"]
+
+
+def test_a_person_can_send_work_back_and_the_agents_hear_why(
+    make_client: Callable[..., TestClient],
+) -> None:
+    settings = make_settings()
+    prompts: list[str] = []
+
+    class Listening(ScriptedLLM):
+        async def generate(self, prompt: str, *args: Any, **kwargs: Any) -> Any:
+            prompts.append(prompt)
+            return await super().generate(prompt, *args, **kwargs)
+
+    client = make_client(
+        lambda run_id: build_controller(settings, run_id, llm_client=Listening())
+    )
+    run_id = start(client)
+    wait(client, run_id, "approval_needed")
+    first = client.get(f"/workflow/{run_id}/files").json()
+    prompts.clear()
+
+    response = client.post(
+        f"/workflow/{run_id}/send-back", json={"comments": "Keep the accents"}
+    )
+
+    assert response.json()["status"] == "in_progress"
+    run = wait(client, run_id, "approval_needed", "failed")
+    assert run["status"] == "approval_needed"
+    steps = kinds(run)
+    sent = steps.index(("sent_back", "tier_5_docs"))
+    assert steps[sent + 1] == ("passed", "tier_3_engineer")
+    assert steps[-1] == ("approval_needed", "tier_5_docs")
+    assert "Software Engineer" in prompts[0][:100]
+    assert "A person asked for a change: Keep the accents" in prompts[0]
+    # The product check judges by the request, so it has to know as well.
+    assert all("Keep the accents" in p for p in prompts if "# Product" in p[:40])
+
+    # The scripted engineer's first try was wrong, so its file has two versions.
+    assert [r["event"] for r in first["src/slug.py"]] == sorted(
+        r["event"] for r in first["src/slug.py"]
+    )
+    assert len(first["src/slug.py"]) == 2
+    archive = zipfile.ZipFile(
+        io.BytesIO(client.get(f"/workflow/{run_id}/download").content)
+    )
+    assert "src/slug.py" in archive.namelist()
+    assert not [name for name in archive.namelist() if "cache" in name]
+
+
+def test_documents_can_be_sent_back_only_once_they_exist(
+    make_client: Callable[..., TestClient],
+) -> None:
+    client = make_client()
+    run_id = start(client)
+    body = {"comments": "Add an example", "target": "documents"}
+    wait(client, run_id, "approval_needed")
+    assert client.post(f"/workflow/{run_id}/send-back", json=body).status_code == 409
+
+    client.post(f"/workflow/{run_id}/approve", json={"decision": "approve"})
+    run = wait(client, run_id, "approval_needed")
+    assert kinds(run)[-1] == ("approval_needed", "tier_5_deployment")
+    assert client.post(f"/workflow/{run_id}/send-back", json=body).status_code == 200
+    run = wait(client, run_id, "approval_needed", "completed")
+    assert kinds(run)[-3:] == [
+        ("sent_back", "tier_5_deployment"),
+        ("passed", "tier_5_docs"),
+        ("approval_needed", "tier_5_deployment"),
+    ]
+
+
+def test_a_stopped_run_stays_stopped(make_client: Callable[..., TestClient]) -> None:
+    client = make_client()
+    run_id = start(client)
+    wait(client, run_id, "approval_needed")
+
+    assert client.post(f"/workflow/{run_id}/stop").json()["status"] == "cancelled"
+    assert client.post(f"/workflow/{run_id}/stop").json()["status"] == "cancelled"
+
+    run = client.get(f"/workflow/{run_id}").json()
+    assert kinds(run)[-1][0] == "stopped"
+    assert kinds(run)[-2][0] != "stopped"
+    body = {"decision": "approve"}
+    assert client.post(f"/workflow/{run_id}/approve", json=body).status_code == 409
+
+
+def test_a_failed_run_says_why_without_leaking_the_error(
+    make_client: Callable[..., TestClient],
+) -> None:
+    error = LLMProviderError("secret details", "google", {"status_code": 429})
+    client = make_client(tier_1_architect=[error])
+
+    run = wait(client, start(client), "failed")
+
+    assert "credit" in run["failure"]
+    assert "secret" not in str(run)
+
+
+def test_the_demo_run_never_asks_a_model(
+    make_client: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(workflows, "create_llm_client", None)
+    client = make_client()
+
+    run = wait(client, start(client, demo=True), "approval_needed", "failed")
+
+    assert run["status"] == "approval_needed"
+    assert run["demo"]
+    assert run["budget_used_cost"] == 0
+
+
+def test_only_offered_models_can_run(make_client: Callable[..., TestClient]) -> None:
+    client = make_client()
+    options = client.get("/workflow/options").json()
+    assert options["model"] in [model["id"] for model in options["models"]]
+
+    response = client.post("/workflow/start", json={**REQUEST, "model": "expensive"})
+
+    assert response.status_code == 422
+
+
+def test_the_web_app_loads_nothing_from_elsewhere(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<h1>Ordo</h1>")
+    server = FastAPI()
+    server.mount("/app", web_app(tmp_path))
+
+    response = TestClient(server).get("/app/")
+
+    assert response.text == "<h1>Ordo</h1>"
+    assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+    assert response.headers["Cache-Control"] == "no-cache"

@@ -20,6 +20,7 @@ from src.agents.base_agent import BaseAgent, unfence
 from src.config import Settings
 from src.exceptions import HumanApprovalTimeoutError, WorkflowError
 from src.llm.base_client import BaseLLMClient, LLMResponse
+from src.observability.trace import StageTrace
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.state import WorkflowState
 from src.storage.workspace import Workspace
@@ -47,6 +48,7 @@ class DeviationHandlerAgent(BaseAgent):
         max_routing_iterations: int = 3,
         max_log_entries: int = 100,
         workspace: Workspace | None = None,
+        trace: StageTrace | None = None,
     ) -> None:
         """Initialize Deviation Handler Agent.
 
@@ -57,6 +59,7 @@ class DeviationHandlerAgent(BaseAgent):
             max_routing_iterations: Max times same agent can be re-invoked
             max_log_entries: Max entries in DEVIATION_LOG.md before archive
             workspace: Where DEVIATION_LOG.md is kept (default: current directory)
+            trace: Records the model calls (default: kept nowhere)
         """
         super().__init__(
             name="DeviationHandler",
@@ -65,6 +68,7 @@ class DeviationHandlerAgent(BaseAgent):
             settings=settings,
             token_budget=8000,
             workspace=workspace,
+            trace=trace,
         )
         self.max_routing_iterations = max_routing_iterations
         self.deviation_log_path = Path("DEVIATION_LOG.md")
