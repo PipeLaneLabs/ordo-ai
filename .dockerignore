@@ -7,7 +7,6 @@
 
 **/.env*
 **/__pycache__/
-**/.files/
 **/node_modules/
 web/dist*/
 web/demo/

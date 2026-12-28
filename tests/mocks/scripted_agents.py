@@ -42,7 +42,7 @@ class ScriptedAgent:
         self.calls += 1
         if isinstance(result, Exception):
             raise result
-        updated = update_budget(state, TOKENS_PER_CALL, 0.01, self.node)
+        updated = update_budget(state, TOKENS_PER_CALL, 0.01)
         updated["partial_artifacts"] = result
         updated["current_agent"] = self.node
         return updated
@@ -69,3 +69,11 @@ def make_controller(
         OrchestrationController(settings, agents, max_iterations=max_iterations),
         agents,
     )
+
+
+async def run_to_pause(
+    controller: OrchestrationController, workflow_id: str = "wf", request: str = "Go"
+) -> WorkflowState:
+    """Run until the workflow pauses or ends, and return its last state."""
+    states = [state async for state in controller.stream(request, workflow_id)]
+    return states[-1]

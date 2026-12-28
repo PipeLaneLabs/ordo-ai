@@ -1,39 +1,29 @@
+"""What every test needs: settings without real keys, no network, a folder of its own."""
+
 import os
-import sys
 from pathlib import Path
 
 import pytest
 
-project_root = Path(__file__).parent.parent
-sys.path.insert(0, str(project_root))
-
-os.environ.setdefault("OPENROUTER_API_KEY", "test-openrouter-key-12345")
-os.environ.setdefault("GOOGLE_API_KEY", "test-google-key-12345")
-os.environ.setdefault("JWT_SECRET_KEY", "test-jwt-secret-key-min-32-chars-long-12345")
-os.environ.setdefault("POSTGRES_PASSWORD", "test-pass-123")
-os.environ.setdefault("MINIO_SECRET_KEY", "test-minio-secret-123")
-# The developer's own .env may turn this on
-os.environ["PLAYGROUND_MODE"] = "false"
-# The chat UI does not import without these
-os.environ.setdefault("CHAINLIT_PASSWORD", "test-chat-pass-123")
-os.environ.setdefault(
-    "CHAINLIT_AUTH_SECRET", "test-chat-secret-min-32-chars-long-12345"
-)
-os.environ.setdefault("CHAINLIT_APP_ROOT", str(project_root / "src" / "chainlit_app"))
+ENVIRONMENT = {
+    "OPENROUTER_API_KEY": "test-openrouter-key-12345",
+    "GOOGLE_API_KEY": "test-google-key-12345",
+    "JWT_SECRET_KEY": "test-jwt-secret-key-min-32-chars-long-12345",
+}
+# The settings are read when a test file imports the app, before any fixture runs. Not
+# "setdefault": a test must never use a real key that the developer has set.
+os.environ.update(ENVIRONMENT)
 
 
 @pytest.fixture(autouse=True)
 def _set_required_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter-key-12345")
-    monkeypatch.setenv("GOOGLE_API_KEY", "test-google-key-12345")
-    monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-key-min-32-chars-long-12345")
-    monkeypatch.setenv("POSTGRES_PASSWORD", "test-pass-123")
-    monkeypatch.setenv("MINIO_SECRET_KEY", "test-minio-secret-123")
+    for name, value in ENVIRONMENT.items():
+        monkeypatch.setenv(name, value)
 
 
 @pytest.fixture(autouse=True)
 def _no_model_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the chat UI's tests off the network."""
+    """Keep the list of OpenRouter's models off the network."""
 
     async def nothing() -> list[object]:
         return []

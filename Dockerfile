@@ -1,5 +1,4 @@
-# Multi-stage Dockerfile for Multi-Tier Agent Ecosystem
-# Supports both development (hot reload) and production builds
+# The app: a stage with reload for development, and one for production
 
 # ============================================================================
 # WEB STAGE - Build the web app
@@ -42,8 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install Poetry (System-wide)
 RUN curl -sSL https://install.python-poetry.org | python3 -
 
-# --- CHANGE 1: Install the Dynamic Versioning Plugin ---
-# This allows Poetry to understand the [tool.poetry-dynamic-versioning] section
+# Reads the [tool.poetry-dynamic-versioning] section
 RUN poetry self add "poetry-dynamic-versioning[plugin]"
 
 # Create app directory
@@ -57,9 +55,7 @@ FROM base AS dependencies
 # Copy Poetry configuration files
 COPY pyproject.toml poetry.lock ./
 
-# --- CHANGE 2: Accept the version from GitHub Actions ---
-# We use this variable to tell the plugin "Here is the version" 
-# since it cannot find .git tags inside the container.
+# The version comes from the build, because there are no Git tags in here
 ARG POETRY_DYNAMIC_VERSIONING_BYPASS=0.0.0
 ENV POETRY_DYNAMIC_VERSIONING_BYPASS=${POETRY_DYNAMIC_VERSIONING_BYPASS}
 

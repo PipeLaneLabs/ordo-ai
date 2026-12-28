@@ -87,7 +87,7 @@ class ProductValidatorAgent(BaseAgent):
 deviations have been addressed.
 """
 
-        prompt = f"""# Product Validation Task
+        return f"""# Product Validation Task
 
 You are a product manager performing acceptance testing to verify that the
 implementation meets the user's original intent and all acceptance criteria.
@@ -222,8 +222,6 @@ First the checks, then a short report:
 Write the checks and the report now.
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -280,17 +278,12 @@ Write the checks and the report now.
         Returns:
             List of Path objects for code files
         """
-        code_files = []
-        src_dir = self.workspace.root / "src"
-
-        if src_dir.exists():
-            # Scan for Python files
-            for py_file in src_dir.rglob("*.py"):
-                # Skip test files and migrations
-                if "test_" not in py_file.name and "migrations" not in str(py_file):
-                    code_files.append(py_file)
-
-        return code_files
+        # rglob finds nothing if the folder does not exist
+        return [
+            path
+            for path in (self.workspace.root / "src").rglob("*.py")
+            if "test_" not in path.name and "migrations" not in path.parts
+        ]
 
     def _collect_test_files(self) -> list[Path]:
         """Collect all test files for validation.
@@ -298,15 +291,7 @@ Write the checks and the report now.
         Returns:
             List of Path objects for test files
         """
-        test_files = []
-        tests_dir = self.workspace.root / "tests"
-
-        if tests_dir.exists():
-            # Scan for test files
-            for test_file in tests_dir.rglob("test_*.py"):
-                test_files.append(test_file)
-
-        return test_files
+        return list((self.workspace.root / "tests").rglob("test_*.py"))
 
     def _summarize_code_files(self, code_files: list[Path]) -> str:
         """Summarize code files for validation.

@@ -1,9 +1,4 @@
-"""
-FastAPI Application Entry Point
-
-Main application with health checks, metrics endpoint, and CORS middleware.
-Integrates structured logging and Prometheus metrics collection.
-"""
+"""The FastAPI application: the API, the web app under /app/, and the metrics."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -11,7 +6,6 @@ from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Request, Response
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from prometheus_client import make_asgi_app
 
@@ -33,11 +27,7 @@ logger = structlog.get_logger()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """
-    Application lifespan context manager.
-    Handles startup and shutdown events.
-    """
-    # Startup
+    """Open the saved runs at the start, and close them at the end."""
     logger.info(
         "application_starting",
         environment=settings.environment,
@@ -48,6 +38,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Say at the start, and not in the middle of a paid run, that code cannot run.
     require_sandbox(settings)
 
+    if not settings.app_password:
+        logger.warning("sign_in_disabled", reason="APP_PASSWORD is not set")
+
     service = get_workflow_service()
     service.open(RunStore(Path(settings.runs_database)))
     # The monthly limit must also hold for what was spent before a restart.
@@ -55,7 +48,6 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
     yield
 
-    # Shutdown
     logger.info("application_shutting_down")
 
     await service.shutdown()
@@ -63,25 +55,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 # Create FastAPI app
 app = FastAPI(
-    title="Multi-Tier Agent Ecosystem",
-    description="LangGraph-native multi-agent system for automated SDLC",
+    title="Ordo AI",
+    description="From a request to checked code, with a person at the gates",
     version=__version__,
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
-)
-
-# CORS middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:8080",
-        "https://localhost:8080",
-        "http://localhost:3000",  # Grafana
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
 )
 
 # Mount Prometheus metrics endpoint
@@ -99,7 +78,7 @@ async def root(request: Request) -> Response | dict[str, str]:
     if WEB_DIR.is_dir() and "text/html" in request.headers.get("accept", ""):
         return RedirectResponse("app/")
     return {
-        "name": "Multi-Tier Agent Ecosystem API",
+        "name": "Ordo AI",
         "version": __version__,
         "docs": "/docs",
         "health": "/health",

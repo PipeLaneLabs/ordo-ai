@@ -19,6 +19,9 @@ from src.orchestration.state import WorkflowState
 
 logger = logging.getLogger(__name__)
 
+# More would use up the tokens
+_MAX_FILES = 20
+
 
 class SecurityValidatorAgent(BaseAgent):
     """Security Validator Agent (Tier 4).
@@ -75,7 +78,7 @@ class SecurityValidatorAgent(BaseAgent):
 issues have been properly remediated.
 """
 
-        prompt = f"""# Security Validation Task
+        return f"""# Security Validation Task
 
 You are a security expert performing a comprehensive security audit of generated code.
 
@@ -229,8 +232,6 @@ Generate a SECURITY_REPORT.md with the following structure:
 Generate the complete SECURITY_REPORT.md now.
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -293,17 +294,12 @@ Generate the complete SECURITY_REPORT.md now.
         Returns:
             List of Path objects for code files
         """
-        code_files = []
-        src_dir = self.workspace.root / "src"
-
-        if src_dir.exists():
-            # Scan for Python files
-            for py_file in src_dir.rglob("*.py"):
-                # Skip test files and migrations
-                if "test_" not in py_file.name and "migrations" not in str(py_file):
-                    code_files.append(py_file)
-
-        return code_files
+        # rglob finds nothing if the folder does not exist
+        return [
+            path
+            for path in (self.workspace.root / "src").rglob("*.py")
+            if "test_" not in path.name and "migrations" not in path.parts
+        ]
 
     def _format_code_files(self, code_files: list[Path]) -> str:
         """Format code files for inclusion in prompt.
@@ -318,7 +314,7 @@ Generate the complete SECURITY_REPORT.md now.
             return "No code files found to validate."
 
         formatted = []
-        for file_path in code_files[:20]:  # Limit to 20 files to avoid token overflow
+        for file_path in code_files[:_MAX_FILES]:
             try:
                 content = file_path.read_text(encoding="utf-8")
                 formatted.append(f"""
@@ -332,9 +328,9 @@ Generate the complete SECURITY_REPORT.md now.
                 logger.warning("Skipped unreadable file %s: %s", file_path, e)
                 continue
 
-        if len(code_files) > 20:
+        if len(code_files) > _MAX_FILES:
             formatted.append(
-                f"\n**Note:** Showing 20 of {len(code_files)} files. "
+                f"\n**Note:** Showing {_MAX_FILES} of {len(code_files)} files. "
                 "Additional files not shown to conserve tokens.\n"
             )
 
@@ -365,8 +361,7 @@ Generate the complete SECURITY_REPORT.md now.
             )
             if section_match:
                 section_text = section_match.group(0)
-                issue_count = len(re.findall(r"###\s*Issue\s*#\d+", section_text))
-                return issue_count
+                return len(re.findall(r"###\s*Issue\s*#\d+", section_text))
 
         return 0
 

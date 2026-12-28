@@ -1,14 +1,14 @@
-"""
-Configuration Management
-
-Pydantic Settings-based configuration with environment variable validation.
-All secrets and configuration loaded from .env or environment variables.
-"""
+"""The settings, read from the environment and from ``.env``, and checked at once."""
 
 from typing import Any, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# HS256 signs with 256 bits
+_JWT_LENGTH = 32
+# A shorter value would also match ordinary words in a log
+_SHORTEST_SECRET = 8
 
 # Parts of the example secrets that this public repository has shown, now or before
 _EXAMPLE_MARKS = ("change-this", "change-in-prod")
@@ -20,8 +20,7 @@ def is_example_secret(value: str) -> bool:
 
 
 class Settings(BaseSettings):
-    """
-    Application settings loaded from environment variables.
+    """Application settings loaded from environment variables.
 
     Environment variables are loaded from .env file or system environment.
     All secrets must be provided via environment variables.
@@ -58,23 +57,6 @@ class Settings(BaseSettings):
         default="required",
         description="Run generated code in a sandbox, or not at all. Needs Linux. "
         "'off' lets it read your files and use the network",
-    )
-
-    # Feature Flags
-    enable_deviation_handler: bool = Field(
-        default=True, description="Enable Deviation Handler Agent"
-    )
-    enable_strategy_validator: bool = Field(
-        default=True, description="Enable Strategy Validator Agent"
-    )
-    enable_static_analysis: bool = Field(
-        default=True, description="Enable Static Analysis Agent"
-    )
-    enable_observability_agent: bool = Field(
-        default=True, description="Enable Observability Agent"
-    )
-    enable_documentation_agent: bool = Field(
-        default=True, description="Enable Documentation Agent"
     )
 
     # Human Approval Gates
@@ -134,65 +116,19 @@ class Settings(BaseSettings):
         description="GPT model for the agents that write or judge code",
         min_length=3,
     )
-    playground_mode: bool = Field(
-        default=False,
-        description="Chat UI users bring their own OpenRouter key; yours is not used",
-    )
 
     # Security
     jwt_secret_key: str = Field(
-        ..., description="JWT signing secret (min 32 characters)", min_length=32
+        ...,
+        description="JWT signing secret (min 32 characters)",
+        min_length=_JWT_LENGTH,
     )
-    encryption_key: str | None = Field(
+    app_username: str = Field(default="admin", description="Name to sign in with")
+    app_password: str | None = Field(
         default=None,
-        description="Encryption key for sensitive data (optional)",
-        min_length=32,
-    )
-    chainlit_auth_secret: str | None = Field(
-        default=None,
-        description="Signs the chat UI's logins (min 32 characters)",
-        min_length=32,
-    )
-    chainlit_username: str = Field(default="admin", description="Chat UI user name")
-    chainlit_password: str | None = Field(
-        default=None,
-        description="Chat UI password. The UI does not start without it",
+        description="Password to sign in with. Nobody can sign in without it",
         min_length=12,
     )
-
-    # Database (PostgreSQL)
-    postgres_host: str = Field(default="localhost", description="PostgreSQL host")
-    postgres_port: int = Field(default=5432, description="PostgreSQL port")
-    postgres_db: str = Field(default="agent_ecosystem", description="Database name")
-    postgres_user: str = Field(default="agent_user", description="Database user")
-    postgres_password: str = Field(..., description="Database password", min_length=8)
-
-    @property
-    def postgres_url(self) -> str:
-        """Construct PostgreSQL connection URL."""
-        return (
-            f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
-            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
-        )
-
-    # Redis
-    redis_host: str = Field(default="localhost", description="Redis host")
-    redis_port: int = Field(default=6379, description="Redis port")
-    redis_db: int = Field(default=0, description="Redis database number")
-
-    @property
-    def redis_url(self) -> str:
-        """Construct Redis connection URL."""
-        return f"redis://{self.redis_host}:{self.redis_port}/{self.redis_db}"
-
-    # MinIO (S3-compatible storage)
-    minio_endpoint: str = Field(default="localhost:9000", description="MinIO endpoint")
-    minio_access_key: str = Field(default="minioadmin", description="MinIO access key")
-    minio_secret_key: str = Field(..., description="MinIO secret key", min_length=8)
-    minio_bucket: str = Field(
-        default="agent-artifacts", description="MinIO bucket name"
-    )
-    minio_secure: bool = Field(default=False, description="Use HTTPS for MinIO")
 
     # Budget Limits
     max_tokens_per_workflow: int = Field(
@@ -204,12 +140,6 @@ class Settings(BaseSettings):
     budget_alert_threshold_pct: float = Field(
         default=75.0, description="Budget warning threshold percentage", ge=0, le=100
     )
-    total_budget_tokens: int = Field(
-        default=1_000_000, description="Total token budget for workflow"
-    )
-    human_approval_timeout: int = Field(
-        default=3600, description="Human approval timeout in seconds (default: 1 hour)"
-    )
 
     # LLM Model Selection
     primary_llm_provider: Literal["google", "openai", "openrouter"] = Field(
@@ -218,14 +148,6 @@ class Settings(BaseSettings):
     )
     fallback_llm_provider: Literal["google", "openai", "openrouter"] | None = Field(
         default=None, description="Used if the primary fails. Not set: no fallback"
-    )
-
-    # Observability (Optional)
-    langsmith_api_key: str | None = Field(
-        default=None, description="LangSmith API key for tracing (optional)"
-    )
-    langsmith_project: str = Field(
-        default="multi-tier-agent-ecosystem", description="LangSmith project name"
     )
 
     # Pull requests with finished code (optional). GitHub sets GITHUB_TOKEN and
@@ -237,11 +159,6 @@ class Settings(BaseSettings):
     )
     pull_request_token: str | None = Field(
         default=None, description="GitHub token that may write to that repository"
-    )
-
-    # Sentry (Optional)
-    sentry_dsn: str | None = Field(
-        default=None, description="Sentry DSN for error tracking (optional)"
     )
 
     @model_validator(mode="after")
@@ -260,7 +177,7 @@ class Settings(BaseSettings):
             if (
                 is_secret
                 and isinstance(value, str)
-                and len(value) > 7
+                and len(value) >= _SHORTEST_SECRET
                 and not is_default
             ):
                 text = text.replace(value, f"[{name.upper()}]")
@@ -270,12 +187,13 @@ class Settings(BaseSettings):
         "google_api_key",
         "openai_api_key",
         "openrouter_api_key",
+        "app_password",
         "pull_request_repository",
         "pull_request_token",
         mode="before",
     )
     @classmethod
-    def empty_key_means_none(cls, v: str | None) -> str | None:
+    def empty_means_none(cls, v: str | None) -> str | None:
         """Read an empty value, such as ``GOOGLE_API_KEY=``, as not set."""
         return v or None
 
@@ -291,9 +209,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def require_a_key(self) -> Self:
         """Refuse to start without a key that pays for the workflows."""
-        if self.playground_mode or getattr(
-            self, f"{self.primary_llm_provider}_api_key"
-        ):
+        if getattr(self, f"{self.primary_llm_provider}_api_key"):
             return self
         if "primary_llm_provider" in self.model_fields_set:
             raise ValueError(
@@ -315,52 +231,16 @@ class Settings(BaseSettings):
     @classmethod
     def validate_jwt_secret(cls, v: str) -> str:
         """Refuse a signing secret that is short or public."""
-        if len(v) < 32:
-            raise ValueError("JWT secret key must be at least 32 characters")
+        if len(v) < _JWT_LENGTH:
+            raise ValueError(
+                f"JWT secret key must be at least {_JWT_LENGTH} characters"
+            )
         if is_example_secret(v):
             raise ValueError(
                 "JWT_SECRET_KEY is an example value. "
                 "Generate your own with: openssl rand -hex 32"
             )
         return v
-
-    @field_validator("postgres_password")
-    @classmethod
-    def validate_postgres_password(cls, v: str) -> str:
-        """Validate PostgreSQL password strength."""
-        if len(v) < 8:
-            raise ValueError("PostgreSQL password must be at least 8 characters")
-        return v
-
-    # Observability Settings
-    prometheus_enabled: bool = Field(
-        default=True, description="Enable Prometheus metrics"
-    )
-    prometheus_port: int = Field(default=9090, description="Prometheus metrics port")
-
-    # Retention Settings
-    checkpoint_retention_days: int = Field(
-        default=2, description="Days to retain workflow checkpoints"
-    )
-    max_checkpoints_per_workflow: int = Field(
-        default=10, description="Maximum checkpoints per workflow"
-    )
-    log_retention_days: int = Field(default=30, description="Days to retain logs")
-    artifact_retention_days: int = Field(
-        default=90, description="Days to retain artifacts (MinIO)"
-    )
-
-    # Versioning
-    version: str = Field(default="0.0.0", description="Application version")
-
-    @field_validator("version", mode="before")
-    @classmethod
-    def load_version(cls, v: str) -> str:
-        # Pydantic will auto-load "VERSION" from env if it exists,
-        # otherwise we can fallback to the module version
-        from src import __version__
-
-        return v or __version__
 
 
 # Global settings instance

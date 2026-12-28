@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -103,7 +103,7 @@ async def test_nothing_runs_on_after_the_tool(tmp_path: Path) -> None:
     )
 
     assert result["return_code"] == 0
-    time.sleep(1.5)
+    await asyncio.sleep(1.5)
     assert not (tmp_path / "late").exists()
 
 

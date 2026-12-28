@@ -32,9 +32,9 @@ _SKIPPED_FOLDERS = frozenset(
 )
 _SKIPPED_FILES = frozenset({".coverage", "coverage.xml", "coverage.json"})
 
-# Everything else, API keys and passwords included, is withheld from tools.
 _MAX_TEXT_BYTES = 200_000
 
+# Everything else, API keys and passwords included, is withheld from tools.
 _SAFE_ENV_VARS = (
     "PATH",
     "SYSTEMROOT",
@@ -140,6 +140,7 @@ class Workspace:
         self,
         args: list[str],
         timeout_seconds: float = TOOL_TIMEOUT_SECONDS,
+        *,
         import_src: bool = False,
     ) -> CommandResult:
         """Run a tool in the workspace, without a shell, and capture its output.
@@ -162,7 +163,7 @@ class Workspace:
                 prefix="ordo-", ignore_cleanup_errors=True
             ) as private:
                 result = await self._execute(
-                    command, args, timeout_seconds, import_src, Path(private)
+                    command, args, timeout_seconds, Path(private), import_src=import_src
                 )
             step.finish(
                 "\n".join(filter(None, (result["stdout"], result["stderr"]))),
@@ -176,8 +177,9 @@ class Workspace:
         command: str,
         args: list[str],
         timeout_seconds: float,
-        import_src: bool,
         private: Path,
+        *,
+        import_src: bool,
     ) -> CommandResult:
         env = {k: os.environ[k] for k in _SAFE_ENV_VARS if k in os.environ}
         env |= dict.fromkeys(_PRIVATE_FOLDER_VARS, str(private))

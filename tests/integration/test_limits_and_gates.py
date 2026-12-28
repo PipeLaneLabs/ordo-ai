@@ -6,7 +6,12 @@ import pytest
 
 from src.exceptions import BudgetExhaustedError, InfiniteLoopDetectedError
 from src.orchestration.nodes import DEVIATION_NODE, PIPELINE
-from tests.mocks.scripted_agents import make_controller, make_settings, route_to
+from tests.mocks.scripted_agents import (
+    make_controller,
+    make_settings,
+    route_to,
+    run_to_pause,
+)
 
 NO_GATES = {"human_approval_tier_4": False, "human_approval_final": False}
 
@@ -26,7 +31,7 @@ async def test_gate_pauses_before_its_stage_until_resumed(
 ) -> None:
     controller, agents = make_controller(make_settings(**{**NO_GATES, setting: True}))
 
-    paused = await controller.execute_workflow("Build it", "wf")
+    paused = await run_to_pause(controller, "wf", "Build it")
 
     assert paused["current_phase"] == "paused"
     assert paused["approval_gate"] == node
@@ -40,7 +45,7 @@ async def test_gate_pauses_before_its_stage_until_resumed(
 
 async def test_finished_workflow_cannot_be_resumed() -> None:
     controller, _ = make_controller(make_settings(**NO_GATES))
-    await controller.execute_workflow("Build it", "wf")
+    await run_to_pause(controller, "wf", "Build it")
 
     with pytest.raises(ValueError, match="not waiting"):
         await anext(controller.resume("wf"))
@@ -48,8 +53,8 @@ async def test_finished_workflow_cannot_be_resumed() -> None:
 
 async def test_workflows_do_not_share_state() -> None:
     controller, _ = make_controller(make_settings(human_approval_final=True))
-    await controller.execute_workflow("First", "one")
-    await controller.execute_workflow("Second", "two")
+    await run_to_pause(controller, "one", "First")
+    await run_to_pause(controller, "two", "Second")
 
     state = await anext(controller.resume("one"))
 
@@ -62,7 +67,7 @@ async def test_used_up_budget_stops_the_workflow() -> None:
     )
 
     with pytest.raises(BudgetExhaustedError):
-        await controller.execute_workflow("Build it", "wf")
+        await run_to_pause(controller, "wf", "Build it")
 
     assert agents["tier_1_architect"].calls == 1  # Third call: 30 of 25 tokens
     assert agents["tier_2_planner"].calls == 0
@@ -79,4 +84,4 @@ async def test_endless_rejections_hit_the_iteration_limit() -> None:
     )
 
     with pytest.raises(InfiniteLoopDetectedError):
-        await controller.execute_workflow("Build it", "wf")
+        await run_to_pause(controller, "wf", "Build it")

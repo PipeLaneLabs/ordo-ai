@@ -60,7 +60,7 @@ class DependencyResolverAgent(BaseAgent):
                 "TASKS.md not found - Implementation Planner must run first"
             )
 
-        prompt = f"""# Dependency Resolution Task
+        return f"""# Dependency Resolution Task
 
 ## Workflow Context
 **Workflow ID:** {state['workflow_id']}
@@ -403,8 +403,6 @@ safety==3.3.0
 ## Respond with the complete DEPENDENCIES.md content
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -422,29 +420,11 @@ safety==3.3.0
         # Extract content
         content = unfence(response.content)
 
-        # Validate that essential sections exist
-        required_sections = [
-            "# Dependency Management",
-            "## Production Dependencies",
-            "## Security Scan Results",
-            "## License Compatibility",
-        ]
-
-        missing_sections = [
-            section for section in required_sections if section not in content
-        ]
-
-        if missing_sections:
-            # Log warning but don't fail
-            pass
-
         # Write DEPENDENCIES.md file
         await self._write_file("DEPENDENCIES.md", content)
 
         return {
             "dependencies": content,
-            "dependencies_generated": True,
-            "dependencies_token_count": response.tokens_used,
             "has_security_issues": "Critical Issues: 0" not in content,
             "has_license_issues": "GPL" in _GPL_DENIED.sub("", content),
         }

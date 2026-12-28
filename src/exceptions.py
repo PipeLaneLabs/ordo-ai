@@ -1,9 +1,4 @@
-"""
-Custom Exception Classes
-
-Defines all custom exceptions used throughout the workflow system.
-Organized by error category for clear error handling and routing.
-"""
+"""The errors of the workflow, all of them ``WorkflowError``."""
 
 from typing import Any
 
@@ -52,39 +47,6 @@ class AgentRejectionError(WorkflowError):
         super().__init__(f"Agent '{agent}' rejected by '{validator}': {reason}")
 
 
-class ValidationError(WorkflowError):
-    """Raised when validation fails (requirements, architecture, tests, etc.)."""
-
-    def __init__(self, validation_type: str, failures: list[str]) -> None:
-        self.validation_type = validation_type
-        self.failures = failures
-        super().__init__(
-            f"{validation_type} validation failed: {len(failures)} issue(s)"
-        )
-
-
-class SecurityViolationError(WorkflowError):
-    """Raised when security vulnerabilities are detected."""
-
-    def __init__(self, vulnerabilities: list[str], severity: str = "HIGH") -> None:
-        self.vulnerabilities = vulnerabilities
-        self.severity = severity
-        super().__init__(
-            f"Security violations detected ({severity}): {', '.join(vulnerabilities)}"
-        )
-
-
-class CheckpointNotFoundError(WorkflowError):
-    """Raised when checkpoint ID not found."""
-
-    def __init__(
-        self, checkpoint_id: str, details: dict[str, Any] | None = None
-    ) -> None:
-        self.checkpoint_id = checkpoint_id
-        self.details = details or {}
-        super().__init__(f"Checkpoint not found: {checkpoint_id}")
-
-
 class LLMProviderError(WorkflowError):
     """Raised when LLM provider fails."""
 
@@ -97,32 +59,6 @@ class LLMProviderError(WorkflowError):
         self.message = message
         self.provider = provider
         self.details = details or {}
-        super().__init__(message)
-
-
-class InvalidTaskGraphError(WorkflowError):
-    """Raised when task dependency graph has cycles."""
-
-    def __init__(self, cycle: list[str]) -> None:
-        self.cycle = cycle
-        super().__init__(f"Circular task dependency: {' → '.join(cycle)}")
-
-
-class DatabaseConnectionError(WorkflowError):
-    """Raised when database connection fails."""
-
-    def __init__(
-        self,
-        database: str,
-        operation: str = "",
-        details: dict[str, Any] | None = None,
-    ) -> None:
-        self.database = database
-        self.operation = operation
-        self.details = details or {}
-        message = f"Database connection failed ({database})"
-        if operation:
-            message += f" during {operation}"
         super().__init__(message)
 
 
@@ -156,23 +92,12 @@ class InfiniteLoopDetectedError(WorkflowError):
         super().__init__(message)
 
 
-class HumanApprovalTimeoutError(WorkflowError):
-    """Raised when human approval times out."""
+class EscalatedError(WorkflowError):
+    """Raised when no agent can fix a rejection, so a person must look."""
 
-    def __init__(
-        self,
-        gate_name: str,
-        timeout_seconds: int,
-        details: dict[str, Any] | None = None,
-    ) -> None:
-        self.gate_name = gate_name
-        self.timeout_seconds = timeout_seconds
-        self.details = details or {}
-        timeout_hours = timeout_seconds / 3600
-        super().__init__(
-            f"Human approval timeout at '{gate_name}' "
-            f"(waited {timeout_hours:.1f} hours)"
-        )
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(f"A person must look at this: {reason}")
 
 
 class ConfigurationError(WorkflowError):
@@ -182,29 +107,3 @@ class ConfigurationError(WorkflowError):
         self.config_name = config_name
         self.reason = reason
         super().__init__(f"Configuration error in '{config_name}': {reason}")
-
-
-class ArtifactStorageError(WorkflowError):
-    """Raised when artifact storage operations fail."""
-
-    def __init__(self, operation: str, artifact_path: str, reason: str) -> None:
-        self.operation = operation
-        self.artifact_path = artifact_path
-        self.reason = reason
-        super().__init__(
-            f"Artifact storage '{operation}' failed for '{artifact_path}': {reason}"
-        )
-
-
-class StorageError(WorkflowError):
-    """Raised when MinIO storage operations fail."""
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-
-
-class CacheError(WorkflowError):
-    """Raised when Redis cache operations fail."""
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)

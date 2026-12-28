@@ -21,7 +21,7 @@
       "description": "Your OpenRouter key. Leave it empty if you do not use OpenRouter.",
       "documentationUrl": "https://openrouter.ai/keys"
     },
-    "CHAINLIT_PASSWORD": {
+    "APP_PASSWORD": {
       "description": "The password you want for the web app: 12 characters or more."
     }
   },

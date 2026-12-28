@@ -128,7 +128,7 @@ class DocumentationAgent(BaseAgent):
         code_structure = self._analyze_code_structure()
         source = await self._python_files("src")
 
-        prompt = f"""# Documentation Generation Task
+        return f"""# Documentation Generation Task
 
 You are a technical writer creating comprehensive documentation for a software project.
 
@@ -208,8 +208,6 @@ Leave out a file that the project does not need.
 Generate the documentation now.
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -259,8 +257,6 @@ Generate the documentation now.
         return {
             "example_problems": await self._failed_examples(files_created),
             "documentation_files": files_created,
-            "documentation_generated": True,
-            "documentation_token_count": response.tokens_used,
         }
 
     async def _failed_examples(self, files: list[str]) -> list[str]:

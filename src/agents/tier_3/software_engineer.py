@@ -7,6 +7,7 @@ Handles code generation, bug fixes, and migration management.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -27,6 +28,29 @@ _DOCUMENTS = frozenset(
         "TROUBLESHOOTING.md",
         "CONTRIBUTING.md",
     }
+)
+
+
+# What the code must follow, in the order of the prompt.
+_CONTEXT = (
+    "REQUIREMENTS.md",
+    "TASKS.md",
+    "ARCHITECTURE.md",
+    "DEPENDENCIES.md",
+    "OBSERVABILITY.md",
+)
+
+# Why earlier code was rejected: the report, and who wrote it.
+_FEEDBACK = {
+    "COMPLIANCE_LOG.md": "static analysis",
+    "QUALITY_REPORT.md": "quality",
+    "SECURITY_REPORT.md": "security",
+    "DEVIATION_LOG.md": "deviation",
+}
+
+# ```language:filename or ```filename, up to the closing fence
+_CODE_BLOCK = re.compile(
+    r"^```(?:(\w+):)?([^\n]+)\n(.*?)^```\s*$", re.DOTALL | re.MULTILINE
 )
 
 
@@ -79,41 +103,20 @@ class SoftwareEngineerAgent(BaseAgent):
         Returns:
             Formatted prompt string for LLM
         """
-        # Read project context files
-        requirements = (
-            await self._read_if_exists("REQUIREMENTS.md")
-            or "REQUIREMENTS.md not found."
-        )
-        review = await self._read_if_exists("VALIDATION_REPORT.md") or ""
-        notes = "\n".join(f"- {note}" for note in should_fix(review)) or "None."
-        tasks = await self._read_if_exists("TASKS.md") or "TASKS.md not found."
-        architecture = (
-            await self._read_if_exists("ARCHITECTURE.md")
-            or "ARCHITECTURE.md not found."
-        )
-        dependencies = (
-            await self._read_if_exists("DEPENDENCIES.md")
-            or "DEPENDENCIES.md not found."
-        )
-        observability = (
-            await self._read_if_exists("OBSERVABILITY.md")
-            or "OBSERVABILITY.md not found."
-        )
-
-        # Read rejection feedback if available
-        compliance_log = await self._read_if_exists("COMPLIANCE_LOG.md") or ""
-        quality_report = await self._read_if_exists("QUALITY_REPORT.md") or ""
-        security_report = await self._read_if_exists("SECURITY_REPORT.md") or ""
-        deviation_log = await self._read_if_exists("DEVIATION_LOG.md") or ""
-
-        # Extract state information
-        current_task_id = state.get("current_task_id")
-        feedback = state.get("feedback", "")
-        rejection_count = state.get("rejection_count", 0)
+        context = {
+            name: await self._read_if_exists(name) or f"{name} not found."
+            for name in _CONTEXT
+        }
+        review = should_fix(await self._read_if_exists("VALIDATION_REPORT.md") or "")
+        notes = "\n".join(f"- {note}" for note in review) or "None."
+        feedback = {
+            name: await self._read_if_exists(name) or f"No {source} feedback yet."
+            for name, source in _FEEDBACK.items()
+        }
         rejected_by = state.get("rejected_by", "")
 
         # Build context-aware prompt
-        prompt = f"""You are the Software Engineer Agent (Tier 3).
+        return f"""You are the Software Engineer Agent (Tier 3).
 
 Your mission is to implement production-quality code that passes all quality gates.
 
@@ -123,44 +126,44 @@ Your mission is to implement production-quality code that passes all quality gat
 {state.get("user_request", "Not available")}
 
 ### REQUIREMENTS.md
-{requirements}
+{context['REQUIREMENTS.md']}
 
 ### Points from the Review of the Requirements (follow them too)
 {notes}
 
 ### TASKS.md
-{tasks}
+{context['TASKS.md']}
 
 ### ARCHITECTURE.md (Coding Standards)
-{architecture}
+{context['ARCHITECTURE.md']}
 
 ### DEPENDENCIES.md
-{dependencies}
+{context['DEPENDENCIES.md']}
 
 ### OBSERVABILITY.md (Instrumentation Requirements)
-{observability}
+{context['OBSERVABILITY.md']}
 
 ## Current Task
-Task ID: {current_task_id if current_task_id else "Identify next pending task"}
-Rejection Count: {rejection_count}
+Task ID: {state.get("current_task_id") or "Identify next pending task"}
+Rejection Count: {state.get("rejection_count", 0)}
 {f"Rejected By: {rejected_by}" if rejected_by else ""}
 
 ## Rejection Feedback (if any)
 
 ### Static Analysis Feedback
-{compliance_log if compliance_log else "No static analysis feedback yet."}
+{feedback['COMPLIANCE_LOG.md']}
 
 ### Quality Engineer Feedback
-{quality_report if quality_report else "No quality feedback yet."}
+{feedback['QUALITY_REPORT.md']}
 
 ### Security Validator Feedback
-{security_report if security_report else "No security feedback yet."}
+{feedback['SECURITY_REPORT.md']}
 
 ### Deviation Handler Feedback
-{deviation_log if deviation_log else "No deviation feedback yet."}
+{feedback['DEVIATION_LOG.md']}
 
 ### General Feedback
-{feedback if feedback else "No general feedback."}
+{state.get("feedback") or "No general feedback."}
 
 ## Coding Standards (MANDATORY)
 
@@ -279,7 +282,6 @@ Escalate to Solution Architect (via Deviation Handler) if:
 
 Begin implementation now.
 """
-        return prompt
 
     async def _parse_output(
         self,
@@ -304,28 +306,9 @@ Begin implementation now.
         Raises:
             ValueError: If file path validation fails
         """
-        content = response.content
         code_files: dict[str, str] = {}
         errors: list[str] = []
-
-        # Regex to find code blocks with filenames
-        # Matches ```language:filename OR ```filename
-        pattern = r"^```(?:(\w+):)?([^\n]+)\n(.*?)^```\s*$"
-        matches = re.finditer(pattern, content, re.DOTALL | re.MULTILINE)
-
-        for match in matches:
-            filename = match.group(2).strip()
-            code_content = match.group(3)
-
-            # A block without a file name, such as "```python", is not a file.
-            if match.group(1) is None and not {".", "/"} & set(filename):
-                continue
-
-            # Another agent writes this once the code has passed.
-            if Path(filename).name in _DOCUMENTS:
-                continue
-
-            # Validate filename
+        for filename, code_content in _files_in(response.content):
             if not self._is_valid_code_file(filename):
                 errors.append(
                     f"Invalid filename: {filename} (path traversal or "
@@ -430,3 +413,14 @@ Begin implementation now.
             Temperature value: 0.2 (low for precision)
         """
         return 0.2
+
+
+def _files_in(reply: str) -> Iterator[tuple[str, str]]:
+    """Yield the name and the text of every file in a reply that is this agent's."""
+    for match in _CODE_BLOCK.finditer(reply):
+        filename = match.group(2).strip()
+        # A block without a file name, such as "```python", is not a file.
+        named = match.group(1) is not None or bool({".", "/"} & set(filename))
+        # Another agent writes the documents once the code has passed.
+        if named and Path(filename).name not in _DOCUMENTS:
+            yield filename, match.group(3)

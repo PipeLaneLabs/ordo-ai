@@ -9,7 +9,7 @@ from pathlib import Path
 from statistics import median
 from typing import TypedDict
 
-from benchmarks.tasks import NEW_TASKS, SETUPS, TASKS
+from benchmarks.tasks import NEW_TASKS, SETUPS, TASKS, Setup, Task
 
 # One file for each measured version
 RESULTS = Path(__file__).parent / "results"
@@ -108,15 +108,7 @@ def render(measured: list[Results]) -> str:
         "|---|---|---|---|---|",
         *(_setup_row(setup.name, runs) for setup in SETUPS),
         "",
-        *(
-            f"- **{s.name}:** "
-            + (
-                f"`{s.model}` for every agent."
-                if s.model == s.code_model
-                else f"`{s.model}` plans; `{s.code_model}` writes and judges code."
-            )
-            for s in SETUPS
-        ),
+        *(_models(setup) for setup in SETUPS),
         "",
         "Typical means the median. The cost is Google's list price for the tokens used.",
         "",
@@ -124,15 +116,7 @@ def render(measured: list[Results]) -> str:
         "",
         "| Task | " + " | ".join(setup.name for setup in SETUPS) + " |",
         "|---|" + "---|" * len(SETUPS),
-        *(
-            f"| {task.title} | "
-            + " | ".join(
-                _share(_only(runs, task=task.name, setup=setup.name))
-                for setup in SETUPS
-            )
-            + " |"
-            for task in TASKS
-        ),
+        *(_task_row(task, runs) for task in TASKS),
         "",
         "## Every run",
         "",
@@ -147,6 +131,20 @@ def render(measured: list[Results]) -> str:
         _METHOD.format(run_limit=results["run_limit_usd"]),
     ]
     return "\n".join(lines)
+
+
+def _models(setup: Setup) -> str:
+    if setup.model == setup.code_model:
+        return f"- **{setup.name}:** `{setup.model}` for every agent."
+    return (
+        f"- **{setup.name}:** `{setup.model}` plans; `{setup.code_model}` writes and "
+        "judges code."
+    )
+
+
+def _task_row(task: Task, runs: list[Result]) -> str:
+    shares = (_share(_only(runs, task=task.name, setup=s.name)) for s in SETUPS)
+    return f"| {task.title} | {' | '.join(shares)} |"
 
 
 def _unseen(results: Results) -> list[str]:

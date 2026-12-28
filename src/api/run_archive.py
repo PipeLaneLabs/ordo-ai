@@ -148,6 +148,10 @@ class RunArchive:
         self._saved[record.id].texts = set(texts)
         self._unread.remove(record.id)
 
+    def problem(self) -> str | None:
+        """Say why nothing can be saved, or None if it can."""
+        return self._store.problem()
+
     def close(self) -> None:
         """Close the file."""
         self._store.close()

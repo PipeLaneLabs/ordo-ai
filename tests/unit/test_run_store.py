@@ -6,6 +6,8 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from src.exceptions import ConfigurationError
 from src.storage import run_store
@@ -70,3 +72,19 @@ def test_a_directory_that_cannot_be_made_is_explained(tmp_path: Path) -> None:
     (tmp_path / "file").touch()
     with pytest.raises(ConfigurationError, match="cannot write the saved runs"):
         RunStore(tmp_path / "file" / "runs.db")
+
+
+# SQLite cannot store half of a surrogate pair, and no answer over HTTP holds one.
+TEXT = st.text(st.characters(exclude_categories=["Cs"]))
+
+
+@given(document=TEXT, texts=st.lists(st.tuples(TEXT, TEXT), max_size=5))
+def test_any_text_comes_back_as_it_was(
+    document: str, texts: list[tuple[str, str]]
+) -> None:
+    store = RunStore(Path(":memory:"))
+    steps = [(number, *pair) for number, pair in enumerate(texts)]
+    store.save("run", document, texts=steps)
+    assert store.documents() == [document]
+    assert store.texts("run") == steps
+    store.close()

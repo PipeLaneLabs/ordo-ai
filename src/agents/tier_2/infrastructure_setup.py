@@ -49,7 +49,7 @@ class InfrastructureSetupAgent(BaseAgent):
                 "ARCHITECTURE.md not found - Solution Architect must run first"
             )
 
-        prompt = f"""# Infrastructure Setup Task
+        return f"""# Infrastructure Setup Task
 
 ## Architecture Document
 {architecture}
@@ -103,8 +103,6 @@ The commands to install, run, test and lint.
 ## Respond with the complete INFRASTRUCTURE.md content
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -122,30 +120,11 @@ The commands to install, run, test and lint.
         # Extract content
         content = unfence(response.content)
 
-        # Validate that essential sections exist
-        required_sections = [
-            "# Infrastructure Setup",
-            "## Services",
-            "## Docker Compose Configuration",
-            "## Environment Variables",
-        ]
-
-        missing_sections = [
-            section for section in required_sections if section not in content
-        ]
-
-        if missing_sections:
-            # Log warning but don't fail
-            pass
-
         # Write INFRASTRUCTURE.md file
         await self._write_file("INFRASTRUCTURE.md", content)
 
         return {
             "infrastructure": content,
-            "infrastructure_generated": True,
-            "infrastructure_token_count": response.tokens_used,
-            "services_count": content.count("### "),  # Approximate service count
         }
 
     def _get_temperature(self) -> float:

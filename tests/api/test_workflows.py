@@ -64,12 +64,10 @@ def start(client: TestClient) -> str:
         ("GET", f"/workflow/{uuid4()}/budget"),
     ],
 )
-@pytest.mark.parametrize("token", ["", "Bearer not-a-token", "refresh"])
+@pytest.mark.parametrize("token", ["", "Bearer not-a-token", "Basic YTpi"])
 def test_every_route_needs_a_valid_access_token(
     client: TestClient, method: str, path: str, token: str
 ) -> None:
-    if token == "refresh":
-        token = f"Bearer {jwt_service.create_refresh_token('user-1')}"
     headers = {"Authorization": token} if token else {}
 
     response = client.request(method, path, headers=headers, json=REQUEST)

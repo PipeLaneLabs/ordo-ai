@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from src.config import Settings
-from src.exceptions import AgentRejectionError, HumanApprovalTimeoutError
+from src.exceptions import AgentRejectionError, EscalatedError
 from src.orchestration.controller import OrchestrationController
 from src.orchestration.nodes import DEVIATION_NODE, PIPELINE
 from src.orchestration.state import create_initial_state
@@ -15,6 +15,7 @@ from tests.mocks.scripted_agents import (
     make_controller,
     make_settings,
     route_to,
+    run_to_pause,
 )
 
 
@@ -55,7 +56,7 @@ async def test_rejected_stage_is_fixed_and_repeated(
         settings, {node: [bad_result, PASSING], DEVIATION_NODE: [route_to(target)]}
     )
 
-    final = await controller.execute_workflow("Build it", "wf")
+    final = await run_to_pause(controller, "wf", "Build it")
 
     assert final["current_phase"] == "completed"
     assert final["rejection_count"] == 1
@@ -85,7 +86,7 @@ async def test_rejection_raised_by_an_agent_is_charged_and_routed(
         "Requirements", "Validator", "unclear", {"blocking_issues": ["FR-001 vague"]}
     )
     rejection.charged_state = {
-        **create_initial_state("wf", "Build it", "wf"),
+        **create_initial_state("wf", "Build it"),
         "budget_used_tokens": 77,
     }
     controller, _ = make_controller(
@@ -108,15 +109,15 @@ async def test_escalation_stops_the_workflow_as_failed(settings: Settings) -> No
         settings,
         {
             "tier_4_security": [{"security_status": "REJECTED"}],
-            DEVIATION_NODE: [HumanApprovalTimeoutError("deviation", 1)],
+            DEVIATION_NODE: [EscalatedError("nobody can fix it")],
         },
     )
 
-    final = await controller.execute_workflow("Build it", "wf")
+    final = await run_to_pause(controller, "wf", "Build it")
 
     assert final["current_phase"] == "failed"
     assert final["escalation_flag"]
-    assert "Security validation" in (final["approval_reason"] or "")
+    assert "Security validation" in str(final["blocking_issues"])
     assert agents["tier_4_product"].calls == 0
 
 
@@ -124,7 +125,7 @@ async def test_agent_crash_fails_the_run(settings: Settings) -> None:
     controller, _ = make_controller(settings, {"tier_2_planner": [OSError("disk")]})
 
     with pytest.raises(OSError, match="disk"):
-        await controller.execute_workflow("Build it", "wf")
+        await run_to_pause(controller, "wf", "Build it")
 
 
 def test_missing_agent_is_named(settings: Settings) -> None:

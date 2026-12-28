@@ -3,12 +3,9 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from src.demo import Recorder, run_demo
 
 
-@pytest.mark.asyncio
 async def test_recording_shows_the_rejection_and_the_fix(tmp_path: Path) -> None:
     recorder = Recorder(tmp_path / "work" / "demo")
     final = await run_demo(tmp_path / "work", recorder)

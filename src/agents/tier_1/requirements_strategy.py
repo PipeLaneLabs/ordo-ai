@@ -43,7 +43,7 @@ class RequirementsStrategyAgent(BaseAgent):
         """
         user_request = state["user_request"]
 
-        prompt = f"""# Requirements Analysis Task
+        return f"""# Requirements Analysis Task
 
 ## User Request
 {user_request}
@@ -212,8 +212,6 @@ Generate a REQUIREMENTS.md document with the following structure:
 ## Respond with the complete REQUIREMENTS.md content
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -231,32 +229,11 @@ Generate a REQUIREMENTS.md document with the following structure:
         # Extract content
         content = unfence(response.content)
 
-        # Validate that essential sections exist
-        required_sections = [
-            "# Requirements Specification",
-            "## 2. Functional Requirements",
-            "## 3. Non-Functional Requirements",
-            "## 5. Security Requirements",
-        ]
-
-        missing_sections = [
-            section for section in required_sections if section not in content
-        ]
-
-        if missing_sections:
-            # Log warning but don't fail - LLM might use slightly different formatting
-            pass
-
         # Write REQUIREMENTS.md file
         await self._write_file("REQUIREMENTS.md", content)
 
         return {
             "requirements": content,
-            "requirements_generated": True,
-            "requirements_token_count": response.tokens_used,
-            "requirements_sections": len(
-                [line for line in content.split("\n") if line.startswith("##")]
-            ),
         }
 
     def _get_temperature(self) -> float:

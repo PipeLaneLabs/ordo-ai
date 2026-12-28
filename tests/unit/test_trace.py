@@ -15,7 +15,7 @@ from src.llm.base_client import LLMResponse
 from src.observability.trace import MAX_TEXT_LENGTH, LogKind, LogState, Trace
 from src.orchestration.factory import build_controller
 from src.storage.workspace import Workspace
-from tests.mocks.scripted_agents import make_settings
+from tests.mocks.scripted_agents import make_settings, run_to_pause
 
 
 def test_a_running_step_is_visible_before_it_ends() -> None:
@@ -100,11 +100,11 @@ async def test_a_secret_or_a_local_path_never_reaches_the_log(tmp_path: Path) ->
     class Leaking(ScriptedLLM):
         async def generate(self, *args: Any, **kwargs: Any) -> LLMResponse:
             reply = await super().generate(*args, **kwargs)
-            leak = f"a-very-secret-key {tmp_path}/w/src minioadmin"
+            leak = f"a-very-secret-key {tmp_path}/w/src admin"
             return reply.model_copy(update={"content": leak})
 
     controller = build_controller(settings, "w", llm_client=Leaking())
-    await controller.execute_workflow("Leak something", "w")
+    await run_to_pause(controller, "w", "Leak something")
 
     result = controller.trace.text(0).result
-    assert result == "[GOOGLE_API_KEY] ./src minioadmin"
+    assert result == "[GOOGLE_API_KEY] ./src admin"

@@ -1,117 +1,73 @@
-"""The settings template, the checker and Compose must agree on one .env file."""
+"""The settings template, the script that copies it and Compose agree on one file."""
 
+from __future__ import annotations
+
+import re
 from pathlib import Path
-from types import ModuleType
 
 import pytest
-from dotenv import dotenv_values
 
-from scripts import validate_env
 from scripts.create_env import create_env
 from src.config import Settings, is_example_secret
 
 ROOT = Path(__file__).parents[2]
-SECRETS = {
-    "OPENROUTER_API_KEY": "sk-or-v1-0123456789abcdef",
-    "GOOGLE_API_KEY": "AIza0123456789abcdef",
-    "JWT_SECRET_KEY": "0123456789abcdef" * 4,
-    "CHAINLIT_AUTH_SECRET": "fedcba9876543210" * 4,
-    "CHAINLIT_PASSWORD": "a-long-chat-password",
-}
+TEMPLATE = (ROOT / ".env.example").read_text("utf-8")
+COMPOSE = (ROOT / "docker-compose.yml").read_text("utf-8")
 
 
-@pytest.fixture
-def checker(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
-    """Point the checker at a copy of the template."""
-    env_file = tmp_path / ".env"
-    env_file.write_text((ROOT / ".env.example").read_text("utf-8"), "utf-8")
-    monkeypatch.setattr(validate_env, "ENV_PATH", env_file)
-    # The file decides, not the test environment. monkeypatch restores it after.
-    for name, value in dotenv_values(env_file).items():
-        monkeypatch.setenv(name, value or "")
-    return validate_env
+def values(text: str) -> dict[str, str]:
+    return dict(re.findall(r"(?m)^([A-Z_0-9]+)=(.*)$", text))
 
 
-def test_template_budget_reaches_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
-    values = dotenv_values(ROOT / ".env.example")
-    assert "MAX_MONTHLY_BUDGET_USD" in values
-
-    monkeypatch.setenv("MAX_MONTHLY_BUDGET_USD", "3.5")
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert settings.max_monthly_budget_usd == 3.5
+def test_every_setting_in_the_template_is_one_that_something_reads() -> None:
+    known = {name.upper() for name in Settings.model_fields}
+    for name in values(TEMPLATE):
+        assert name in known or f"${{{name}:-" in COMPOSE, f"{name} does nothing"
 
 
-def test_template_loads_once_the_secrets_are_set(
-    monkeypatch: pytest.MonkeyPatch,
+def test_the_template_shows_the_real_defaults() -> None:
+    fields = Settings.model_fields
+    for name, value in values(TEMPLATE).items():
+        field = fields.get(name.lower())
+        if field is None or not value or name == "JWT_SECRET_KEY":
+            continue
+        assert str(field.default).lower() in {value.lower(), f"{value}.0"}, name
+
+
+def test_a_created_file_works_and_has_secrets_of_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for name, value in SECRETS.items():
-        monkeypatch.setenv(name, value)
-
-    settings = Settings(_env_file=ROOT / ".env.example")  # type: ignore[call-arg]
-
-    assert settings.postgres_host == "localhost"
-    assert settings.redis_host == "localhost"
-    assert settings.minio_endpoint == "localhost:9000"
-
-
-def test_checker_refuses_the_untouched_template(
-    checker: ModuleType, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert checker.main() == 1
-    assert "Example value" in capsys.readouterr().out
-
-
-def test_checker_accepts_real_values_without_showing_them(
-    checker: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    for name, value in SECRETS.items():
-        monkeypatch.setenv(name, value)
-
-    assert checker.main() == 0
-
-    output = capsys.readouterr().out
-    assert not [name for name, value in SECRETS.items() if value[:8] in output]
-
-
-def test_checker_refuses_a_short_secret(
-    checker: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    for name, value in SECRETS.items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.setenv("JWT_SECRET_KEY", "short")
-
-    assert checker.main() == 1
-
-
-def test_compose_reads_the_same_file_and_keeps_its_own_hosts() -> None:
-    compose = (ROOT / "docker-compose.yml").read_text("utf-8")
-    services = compose.split("\n  agent-api:\n")[1].split("\n  prometheus:\n")[0]
-    api, ui = services.split("\n  agent-ui:\n")
-
-    for service in (api, ui):
-        assert "env_file:\n      - .env\n" in service
-        assert "POSTGRES_HOST: postgres\n" in service
-        assert "REDIS_HOST: redis\n" in service
-        assert "MINIO_ENDPOINT: minio:9000\n" in service
-
-
-def test_created_env_has_its_own_secrets_and_is_never_replaced(tmp_path: Path) -> None:
-    (tmp_path / ".env.example").write_text((ROOT / ".env.example").read_text("utf-8"))
+    (tmp_path / ".env.example").write_text(TEMPLATE, "utf-8")
+    monkeypatch.delenv("JWT_SECRET_KEY")
 
     assert create_env(tmp_path)
-    created = (tmp_path / ".env").read_text("utf-8")
+
+    created = values((tmp_path / ".env").read_text("utf-8"))
+    changed = {k for k, v in created.items() if v != values(TEMPLATE)[k]}
+    assert changed == {"JWT_SECRET_KEY", "APP_PASSWORD"}
+    settings = Settings(_env_file=tmp_path / ".env")  # type: ignore[call-arg]
+    assert settings.jwt_secret_key == created["JWT_SECRET_KEY"]
+    assert settings.app_password
+    assert not is_example_secret(settings.app_password)
+
+
+def test_an_existing_file_is_never_replaced(tmp_path: Path) -> None:
+    (tmp_path / ".env.example").write_text(TEMPLATE, "utf-8")
+    (tmp_path / ".env").write_text("MINE=1\n", "utf-8")
+
     assert not create_env(tmp_path)
 
-    assert (tmp_path / ".env").read_text("utf-8") == created
-    values, example = dotenv_values(tmp_path / ".env"), dotenv_values(
-        ROOT / ".env.example"
-    )
-    assert {name for name in values if values[name] != example[name]} == {
-        "JWT_SECRET_KEY",
-        "CHAINLIT_AUTH_SECRET",
-        "CHAINLIT_PASSWORD",
-    }
-    for name in ("JWT_SECRET_KEY", "CHAINLIT_AUTH_SECRET", "CHAINLIT_PASSWORD"):
-        assert not is_example_secret(values[name] or "")
+    assert (tmp_path / ".env").read_text("utf-8") == "MINE=1\n"
+
+
+def test_a_template_without_a_secret_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / ".env.example").write_text("APP_PASSWORD=\n", "utf-8")
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY exactly once"):
+        create_env(tmp_path)
+    assert not (tmp_path / ".env").exists()
+
+
+def test_compose_opens_every_port_to_this_computer_only() -> None:
+    ports = re.findall(r'- "([^"]*:\d+:\d+)"', COMPOSE)
+    assert len(ports) == 3
+    assert all(port.startswith("127.0.0.1:") for port in ports)

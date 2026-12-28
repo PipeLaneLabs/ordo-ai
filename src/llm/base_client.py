@@ -6,14 +6,17 @@ Implements retry logic with exponential backoff and standardized error handling.
 
 import asyncio
 from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable
+from http import HTTPStatus
 
 import structlog
 from pydantic import BaseModel, Field
 
-from src.exceptions import (
-    BudgetExhaustedError,
-    LLMProviderError,
-)
+from src.exceptions import LLMProviderError
+
+logger = structlog.get_logger()
+
+_LONGEST_DELAY = 60.0
 
 
 class LLMResponse(BaseModel):
@@ -25,7 +28,6 @@ class LLMResponse(BaseModel):
     tokens_prompt: int = Field(0, description="Tokens in prompt")
     tokens_completion: int = Field(0, description="Tokens in completion")
     cost_usd: float = Field(0.0, description="Cost in USD")
-    latency_ms: int = Field(..., description="Response time in milliseconds")
     provider: str = Field(..., description="Provider name (openrouter/google)")
     finish_reason: str | None = Field(
         None, description="Reason for completion (stop/length/error)"
@@ -85,7 +87,8 @@ class BaseLLMClient(ABC):
             max_tokens: Maximum tokens to generate
             temperature: Sampling temperature (0.0 = deterministic, 1.0 = creative)
             stop: Stop sequences to end generation
-            **kwargs: Provider-specific parameters
+            model: Model to use (default: the client's own)
+            **_kwargs: Provider-specific parameters
 
         Returns:
             LLMResponse with generated content and metadata
@@ -93,78 +96,6 @@ class BaseLLMClient(ABC):
         Raises:
             LLMProviderError: On provider API failures
             BudgetExhaustedError: If token/cost limits exceeded
-        """
-
-    async def generate_structured(
-        self,
-        prompt: str,
-        schema: type[BaseModel],
-        max_tokens: int = 4000,
-        temperature: float = 0.4,
-        **_kwargs: object,
-    ) -> BaseModel:
-        """Generate structured output conforming to a Pydantic schema.
-
-        Args:
-            prompt: Input text prompt
-            schema: Pydantic model class for structured output
-            max_tokens: Maximum tokens to generate
-            temperature: Sampling temperature (lower for structured outputs)
-            **kwargs: Provider-specific parameters
-
-        Returns:
-            Instance of schema class with parsed LLM response
-
-        Raises:
-            LLMProviderError: On provider API failures or parsing errors
-            BudgetExhaustedError: If token/cost limits exceeded
-        """
-        # Default implementation: generate text and parse
-        # Providers can override for native structured output support
-        import json
-
-        structured_prompt = (
-            f"{prompt}\n\n"
-            f"Respond with valid JSON matching this schema:\n"
-            f"{schema.model_json_schema()}\n\n"
-            f"JSON response:"
-        )
-
-        response = await self.generate(
-            prompt=structured_prompt,
-            max_tokens=max_tokens,
-            temperature=temperature,
-        )
-
-        try:
-            # Extract JSON from response (handles markdown code blocks)
-            content = response.content.strip()
-            if content.startswith("```json"):
-                content = content.split("```json")[1].split("```")[0].strip()
-            elif content.startswith("```"):
-                content = content.split("```")[1].split("```")[0].strip()
-
-            data = json.loads(content)
-            return schema.model_validate(data)
-        except (json.JSONDecodeError, ValueError) as e:
-            raise LLMProviderError(
-                message=f"Failed to parse structured output: {e}",
-                provider=response.provider,
-                details={
-                    "schema": schema.__name__,
-                    "response_content": response.content[:500],
-                },
-            ) from e
-
-    @abstractmethod
-    def count_tokens(self, text: str) -> int:
-        """Count tokens in text using provider-specific tokenizer.
-
-        Args:
-            text: Input text to tokenize
-
-        Returns:
-            Number of tokens
         """
 
     @abstractmethod
@@ -180,100 +111,56 @@ class BaseLLMClient(ABC):
         """
 
     async def _retry_with_backoff(
-        self,
-        operation: object,
-        operation_name: str,
-    ) -> object:
-        """Execute operation with exponential backoff retry logic.
+        self, operation: Callable[[], Awaitable[LLMResponse]], operation_name: str
+    ) -> LLMResponse:
+        """Call the provider, and try again later when the fault may pass.
 
         Args:
-            operation: Async callable to execute
-            operation_name: Description for error messages
-
-        Returns:
-            Operation result on success
+            operation: Makes the call once.
+            operation_name: Names the call in the error.
 
         Raises:
-            LLMProviderError: After max retries exceeded
+            LLMProviderError: At once if the provider refuses the request itself, or
+                else after ``max_retries`` tries.
         """
-        log = structlog.get_logger()
-        last_error: Exception | None = None
         delay = self.retry_delay
-
-        for attempt in range(self.max_retries):
+        last_error: Exception | None = None
+        for attempt in range(1, self.max_retries + 1):
             try:
-                # Execute with timeout
-                result = await asyncio.wait_for(
-                    operation(),  # type: ignore[operator]
-                    timeout=self.timeout_seconds,
-                )
-                return result
-            except TimeoutError as e:
-                last_error = e
-                log.warning(
-                    "llm_operation_timeout",
-                    timeout_seconds=self.timeout_seconds,
-                    attempt=attempt + 1,
-                )
-            except LLMProviderError as e:
-                last_error = e
-                # Don't retry on budget errors
-                if isinstance(e, BudgetExhaustedError):
-                    raise
-                # Retry on rate limits (429) or server errors (500+)
-                if e.details and isinstance(e.details.get("status_code"), int):
-                    status = e.details["status_code"]
-                    if status == 429:
-                        log.warning(
-                            "rate_limit_hit",
-                            attempt=attempt + 1,
-                            max_retries=self.max_retries,
-                        )
-                    elif status >= 500:
-                        log.warning(
-                            "server_error",
-                            status=status,
-                            attempt=attempt + 1,
-                            max_retries=self.max_retries,
-                        )
-                    else:
-                        # Client error (4xx), don't retry
-                        raise
-                else:
-                    log.warning(
-                        "llm_operation_failed", error=str(e), attempt=attempt + 1
-                    )
+                return await asyncio.wait_for(operation(), self.timeout_seconds)
             except Exception as e:
+                if _is_final(e):
+                    raise
                 last_error = e
-                log.warning("llm_operation_error", error=str(e), attempt=attempt + 1)
-
-            # Retry with backoff if not last attempt
-            if attempt < self.max_retries - 1:
+                # A timeout has no text of its own.
+                logger.warning(
+                    "llm_call_failed",
+                    operation=operation_name,
+                    error=str(e) or type(e).__name__,
+                    attempt=attempt,
+                    max_retries=self.max_retries,
+                )
+            if attempt < self.max_retries:
                 await asyncio.sleep(delay)
-                delay *= self.backoff_factor
-                # Cap delay at 60 seconds per TASKS.md
-                delay = min(delay, 60.0)
-
-        # All retries exhausted
+                delay = min(delay * self.backoff_factor, _LONGEST_DELAY)
         raise LLMProviderError(
             message=f"{operation_name} failed after {self.max_retries} retries",
             provider=self.__class__.__name__,
-            details={
-                "last_error": str(last_error),
-                "attempts": self.max_retries,
-            },
+            details={"last_error": str(last_error), "attempts": self.max_retries},
         ) from last_error
 
-    def _get_provider_name(self) -> str:
-        """Get provider name from class name.
 
-        Returns:
-            Provider name (e.g., 'openrouter', 'google')
-        """
-        class_name = self.__class__.__name__.lower()
-        if "openrouter" in class_name:
-            return "openrouter"
-        elif "google" in class_name:
-            return "google"
-        else:
-            return "unknown"
+def is_refusal(status: int) -> bool:
+    """Return whether an HTTP status blames the request, and not the moment."""
+    return (
+        HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR
+        and status not in (HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.REQUEST_TIMEOUT)
+    )
+
+
+def _is_final(error: Exception) -> bool:
+    """Return whether the same request would fail again, as with a wrong key."""
+    if not isinstance(error, LLMProviderError):
+        return False
+    status = error.details.get("status_code")
+    return isinstance(status, int) and is_refusal(status)

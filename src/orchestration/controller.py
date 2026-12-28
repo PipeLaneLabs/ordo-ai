@@ -82,7 +82,7 @@ class OrchestrationController:
             BudgetExhaustedError: If the workflow uses up its budget.
             InfiniteLoopDetectedError: If ``max_iterations`` is reached.
         """
-        state = create_initial_state(workflow_id, user_request, trace_id=workflow_id)
+        state = create_initial_state(workflow_id, user_request)
         state["budget_remaining_tokens"] = self.settings.max_tokens_per_workflow
         state["budget_remaining_usd"] = self.settings.max_monthly_budget_usd
         async for update in self._run(state, workflow_id):
@@ -93,8 +93,12 @@ class OrchestrationController:
 
         ``resume`` and ``send_back`` then work as if it had just paused there.
         """
+        # An older version may have saved fields that the state no longer has.
+        known = WorkflowState.__annotations__
         await self.graph.aupdate_state(
-            self._config(state["workflow_id"]), dict(state), as_node=node
+            self._config(state["workflow_id"]),
+            {name: value for name, value in state.items() if name in known},
+            as_node=node,
         )
 
     def needs_approval(self, node: str) -> bool:
@@ -150,15 +154,6 @@ class OrchestrationController:
         async for update in self._run(None, workflow_id):
             yield update
 
-    async def execute_workflow(
-        self, user_request: str, workflow_id: str
-    ) -> WorkflowState:
-        """Run ``stream`` to its end and return the last state."""
-        state = create_initial_state(workflow_id, user_request, trace_id=workflow_id)
-        async for update in self.stream(user_request, workflow_id):
-            state = update
-        return state
-
     async def _run(
         self, graph_input: WorkflowState | None, workflow_id: str
     ) -> AsyncIterator[WorkflowState]:
@@ -178,7 +173,6 @@ class OrchestrationController:
         if snapshot.next:
             paused: WorkflowState = snapshot.values.copy()  # type: ignore[assignment]
             paused["current_phase"] = "paused"
-            paused["awaiting_human_approval"] = True
             paused["approval_gate"] = snapshot.next[0]
             logger.info(
                 "workflow_paused", workflow_id=workflow_id, before=snapshot.next[0]

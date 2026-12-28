@@ -180,7 +180,8 @@ class ScriptedLLM(BaseLLMClient):
         call = self._calls.get(marker, 0)
         self._calls[marker] = call + 1
         content = replies[min(call, len(replies) - 1)]
-        tokens_in, tokens_out = self.count_tokens(prompt), self.count_tokens(content)
+        # About four characters are a token.
+        tokens_in, tokens_out = len(prompt) // 4, len(content) // 4
         return LLMResponse(
             content=content,
             model="scripted",
@@ -188,14 +189,9 @@ class ScriptedLLM(BaseLLMClient):
             tokens_prompt=tokens_in,
             tokens_completion=tokens_out,
             cost_usd=0.0,
-            latency_ms=0,
             provider="scripted",
             finish_reason="stop",
         )
-
-    def count_tokens(self, text: str) -> int:
-        """Estimate tokens at four characters each."""
-        return len(text) // 4
 
     def calculate_cost(
         self,
@@ -268,18 +264,13 @@ async def run_demo(
 ) -> WorkflowState:
     """Run the workflow, approving at each gate, and return the last state."""
     # Settings demands these at import time; the demo contacts none of the services.
-    for name in (
-        "OPENROUTER_API_KEY",
-        "GOOGLE_API_KEY",
-        "JWT_SECRET_KEY",
-        "POSTGRES_PASSWORD",
-        "MINIO_SECRET_KEY",
-    ):
+    for name in ("GOOGLE_API_KEY", "JWT_SECRET_KEY"):
         os.environ.setdefault(name, "unused-by-the-offline-demo-placeholder")
 
-    from src.config import settings
-    from src.orchestration.factory import build_controller
-    from src.storage import sandbox
+    # After the settings above, because these modules read them.
+    from src.config import settings  # noqa: PLC0415
+    from src.orchestration.factory import build_controller  # noqa: PLC0415
+    from src.storage import sandbox  # noqa: PLC0415
 
     # The demo runs only the code in this file, so it is safe without the sandbox.
     reason = sandbox.problem()

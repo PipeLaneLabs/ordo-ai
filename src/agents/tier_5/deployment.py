@@ -72,7 +72,7 @@ class DeploymentAgent(BaseAgent):
             and path.suffix != ".pyc"
         )
 
-        prompt = f"""# Deployment Configuration Task
+        return f"""# Deployment Configuration Task
 
 You are a DevOps engineer creating production-ready deployment configurations.
 
@@ -127,8 +127,6 @@ Use XML-like tags to separate the files:
 Generate the files now.
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -175,8 +173,6 @@ Generate the files now.
 
         return {
             "deployment_files": files_created,
-            "deployment_configured": True,
-            "deployment_token_count": response.tokens_used,
         }
 
     def _get_temperature(self) -> float:

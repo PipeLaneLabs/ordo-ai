@@ -29,36 +29,25 @@ uvicorn = {extras = ["standard"], version = "^0.58.0"}
 pydantic = "^2.10.0"
 pydantic-settings = "^2.14.2"
 
-# Frontend UI
-chainlit = "^2.12.0"
-
-# Database & Storage
-asyncpg = "^0.32.0"
-redis = {extras = ["hiredis"], version = "^8.2.1"}
-minio = "^7.2.0"
-
 # Authentication & Security
 pyjwt = "^2.15.0"
-python-multipart = "^0.0.37"  # Security floor; Chainlit allows older versions
 
 # Observability
 structlog = "^26.1.0"
 prometheus-client = "^0.27.0"
-protobuf = ">=6.33.5"  # Security fix for CVE-2026-0994
 
 # Utilities
-python-dotenv = "^1.2.2"
 aiofiles = ">=23.1.0"
 httpx = "^0.29.0"
-tiktoken = ">=0.12,<1.0"  # Token counts for OpenRouter models
+packaging = ">=24"
+starlette = ">=0.49"  # The types of FastAPI's own base
 
 [tool.poetry.group.dev.dependencies]
 # Testing
 pytest = "^9.0.3"
 pytest-asyncio = "^1.5.0"
 pytest-cov = "^7.1.0"
-pytest-mock = "^3.14.0"
-pytest-rerunfailures = "^16.7"
+hypothesis = "^6.140.0"
 freezegun = "^1.5.1"
 
 # Code Quality
@@ -66,17 +55,17 @@ black = "^26.3.1"
 ruff = "^0.17.8"
 mypy = "^2.5.0"
 radon = "^6.0.1"
+vulture = "^2.14"
+deptry = "^0.24.0"
 pre-commit = "^4.0.0"
 
 # Security Scanning
-pip = "^26.2"  # Security floor
 pip-audit = "^2.7.0"
 types-aiofiles = "^25.1.0.20251011"
 bandit = "^1.9.3"
 commitizen = "^4.13.7"
 pytest-benchmark = "^5.2.3"
 python-semantic-release = "^10.5.3"
-gitpython = ">=3.1.44"
 
 [build-system]
 requires = ["poetry-core>=1.0.0", "poetry-dynamic-versioning>=1.0.0,<2.0.0"]
@@ -124,11 +113,6 @@ exclude = [
     "__pycache__",
     "build",
     "dist",
-    "archived",
-    "examples",
-    "scripts",
-    "debug_imports.py",
-    "debug_regex.py",
 ]
 
 [tool.ruff.lint]
@@ -151,6 +135,20 @@ select = [
     "ARG", # flake8-unused-arguments
     "PTH", # flake8-use-pathlib
     "RUF", # Ruff-specific rules
+    "BLE", # No blind "except Exception"
+    "ERA", # No code in comments
+    "FBT", # No bare True or False as an argument
+    "G",   # Logging formats
+    "LOG", # Logging use
+    "PERF", # Slow patterns
+    "PIE", # Needless code
+    "PT",  # Pytest style
+    "RET", # Return statements
+    "SLF", # No use of another object's private parts
+    "TRY", # Exceptions
+    "ASYNC", # Blocking calls in async code
+    "D",   # Docstrings, in Google's style
+    "PLC", "PLE", "PLR", "PLW", # Pylint
 ]
 
 ignore = [
@@ -159,7 +157,18 @@ ignore = [
     "COM812",  # Trailing comma missing (Conflicts with Black formatter)
     "ISC001",  # Implicit string concatenation (Conflicts with Black formatter)
     "ANN401",  # Allow 'Any' type hints (Necessary for some dynamic Python patterns)
+    "D107",    # The docstring of the class says how to create it
+    "TRY003",  # Our messages stand where they are raised
 ]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 7
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = [
@@ -169,9 +178,20 @@ ignore = [
     "ANN",     # Tests don't need strict type return annotations
     "ARG",     # Allow unused arguments (Standard for Pytest fixtures)
     "E402",    # Allow imports not at top (Standard for mocking)
+    "D",       # The name of a test says what it checks
+    "FBT",     # Test cases are often plain values
+    "PLC0415", # A test may import late, to read changed settings
+    "PLR0913", # Fixtures are arguments too
+    "PLR0917",
+    "PLR2004", # The expected values are the point
+    "SLF001",  # What an agent makes of a reply is tested without a model call
+    "ASYNC110", # A test may wait for a file, which has no event
+    "ASYNC240", # A blocking read harms nobody in a test
+    "PLR0911", # A stand-in server answers each address in turn
 ]
 "src/agents/**/*.py" = ["S608"]  # LLM prompts that read like SQL; storage code is still checked
-"benchmarks/judges/*.py" = ["S", "PT011"]  # Pytest files that start the built tools
+"benchmarks/judges/*.py" = ["S", "PT011", "D103", "PLR2004"]  # Pytest files that start the built tools
+"scripts/*.py" = ["T201"]  # They talk to a person
 "__init__.py" = ["F401"]  # Allow unused imports in package initialization
 
 [tool.ruff.lint.isort]
@@ -181,52 +201,59 @@ lines-after-imports = -1  # Automatic: agrees with Black
 section-order = ["future", "standard-library", "third-party", "first-party", "local-folder"]
 
 [tool.mypy]
-# 1. Base Setup
 python_version = "3.12"
-files = ["src", "tests", "benchmarks"]
-strict = true            # Turns on ALL strict checks by default
-
-# 2. Strictness Refinements
-# These are redundant because 'strict=true' sets them, but keeping them
-# is good documentation for your team.
+files = ["src", "tests", "benchmarks", "scripts"]
+strict = true
+explicit_package_bases = true
 warn_unreachable = true
-warn_return_any = true
-warn_unused_configs = true
-no_implicit_reexport = true
-strict_equality = true
-strict_concatenate = true
+# Pydantic, FastAPI and LangGraph have base classes and decorators without types
+disallow_subclassing_any = false
+disallow_untyped_decorators = false
 
-# 3. Flexibility Configuration (FIXED KEYS)
-# strict=true sets these to 'true'. We force them to 'false' to allow flexibility.
-disallow_subclassing_any = false 
-disallow_untyped_decorators = false 
-
-# strict=true sets this to 'true'. We keep it 'true' to enforce strictness.
-disallow_untyped_calls = true
-
-# 4. Third-party packages without stubs
 [[tool.mypy.overrides]]
-module = [
-    "chainlit.*",
-    "minio.*",
-    "langgraph.*",
-    "prometheus_client.*",
-]
+module = ["langgraph.*", "prometheus_client.*"]
 ignore_missing_imports = true
-# Stop MyPy from complaining if these libs return 'Any'
-warn_return_any = false 
 
 # The packages that the agents build do not exist here
 [[tool.mypy.overrides]]
 module = ["slugs", "fairsplit", "calc", "freeslots"]
 ignore_missing_imports = true
 
-# 5. Test Suite Overrides (The "Tiered Strictness")
+# "def test_name():" needs no return type
 [[tool.mypy.overrides]]
 module = "tests.*"
-disallow_untyped_defs = false       # Allows: def test_logic():
-disallow_incomplete_defs = true    # Allows: def test_logic(fixture):
-warn_unreachable = true            # Tests often use intentionally unreachable paths
+disallow_untyped_defs = false
+disallow_incomplete_defs = true
+
+[tool.vulture]
+# Tests are left out on purpose: code that only a test uses is dead code too
+paths = ["src", "benchmarks", "scripts"]
+# Models and typed dictionaries: a client or a file uses their fields
+exclude = ["benchmarks/judges", "src/api/schemas.py", "src/orchestration/state.py"]
+ignore_decorators = ["@router.*", "@app.*", "@field_validator", "@model_validator"]
+ignore_names = [
+    "model_config",
+    "*_code_model", # Read by the name of the provider
+    "access_token",
+    "expires_in",
+    "return_code",
+    "correct",
+    "stopped_at",
+    "date",
+    "run_limit_usd",
+    "outages",
+]
+min_confidence = 60
+
+[tool.deptry]
+extend_exclude = ["benchmarks/judges", "tests"]
+
+[tool.deptry.per_rule_ignores]
+DEP002 = ["uvicorn"] # The command that starts the server
+
+[tool.codespell]
+skip = "./poetry.lock,./web/package-lock.json,./web/node_modules,./web/dist*,./web/coverage,./web/test-results,./web/demo,./benchmarks/results,./.git,*.svg,./generated_artifacts,./.hypothesis,./*_cache"
+ignore-words-list = "caf"
 
 [tool.pytest.ini_options]
 minversion = "8.0"
@@ -239,13 +266,6 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-
-markers = [
-    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-    "integration: marks tests as integration tests",
-    "unit: marks tests as unit tests",
-    "e2e: marks tests as end-to-end tests",
-]
 
 [tool.coverage.run]
 source = ["src"]
@@ -261,29 +281,16 @@ branch = true
 precision = 2
 show_missing = true
 skip_covered = false
-fail_under = 70
-exclude_lines = [
-    "pragma: no cover",
-    "def __repr__",
-    "raise AssertionError",
-    "raise NotImplementedError",
+# Of all tests together. CI adds up the parts before it compares.
+fail_under = 94
+exclude_also = [
     "if __name__ == .__main__.:",
     "if TYPE_CHECKING:",
     "@abstractmethod",
-    "pass",      # Added: useful for abstract classes
-    "\\.\\.\\.", # Added: captures '...' (Ellipsis)
 ]
 
 [tool.coverage.html]
 directory = "htmlcov"
-
-# ============================================================================
-# SECURITY SCANNING CONFIGURATION
-# ============================================================================
-
-[tool.bandit]
-# Skip B608 (hardcoded SQL expressions) as this project uses f-strings for LLM prompts, not SQL
-skips = ["B608"]
 
 # ============================================================================
 # RELEASE AUTOMATION CONFIGURATION (Tag-Only Strategy)

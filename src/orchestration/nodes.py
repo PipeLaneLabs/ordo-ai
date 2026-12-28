@@ -9,12 +9,11 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 import structlog
 
-from src.exceptions import AgentRejectionError, HumanApprovalTimeoutError
+from src.exceptions import AgentRejectionError, EscalatedError
 from src.observability.metrics import agent_execution_duration, agent_rejections_total
 from src.orchestration.state import WorkflowState, increment_rejection_count
 
@@ -170,7 +169,6 @@ def make_stage_node(stage: Stage, agent: Agent) -> Node:
         ]
         if stage is PIPELINE[-1]:
             updated["current_phase"] = "completed"
-            updated["completed_at"] = datetime.now(UTC).isoformat()
         log.info("stage_passed", tokens_used=updated["budget_used_tokens"])
         return updated
 
@@ -186,15 +184,13 @@ def make_deviation_node(agent: Agent) -> Node:
             updated = await agent.execute(
                 state, rejection_reason=reason, rejecting_agent=state["current_task"]
             )
-        except HumanApprovalTimeoutError as e:
+        except EscalatedError as e:
             # The handler gave up: stop here and leave the issues for a person.
             logger.warning(
                 "workflow_escalated", workflow_id=state["workflow_id"], reason=reason
             )
             escalated = (e.charged_state or state).copy()
             escalated["escalation_flag"] = True
-            escalated["escalation_details"] = e.details
-            escalated["approval_reason"] = reason
             escalated["current_phase"] = "failed"
             return escalated
 

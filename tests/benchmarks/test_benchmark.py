@@ -30,7 +30,6 @@ def reply(cost_usd: float) -> LLMResponse:
         tokens_prompt=1,
         tokens_completion=1,
         cost_usd=cost_usd,
-        latency_ms=1,
         provider="google",
         finish_reason="stop",
     )

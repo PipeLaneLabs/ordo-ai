@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Callable
 
 from src.exceptions import BudgetExhaustedError, LLMProviderError
-from src.llm.base_client import BaseLLMClient, LLMResponse
+from src.llm.base_client import BaseLLMClient, LLMResponse, is_refusal
 
 # English and code need about four characters for a token; this allows for more tokens.
 _CHARACTERS_PER_TOKEN = 2
@@ -84,7 +84,7 @@ class MeteredClient(BaseLLMClient):
                 # A refused call is free. Any other failure may have been charged.
                 if status is not None:
                     self._wallet.pay(-highest)
-                refused_for_good = status is not None and 400 <= status < 429
+                refused_for_good = status is not None and is_refusal(status)
                 if wait is None or refused_for_good:
                     raise error from e
                 await asyncio.sleep(wait)
@@ -92,10 +92,6 @@ class MeteredClient(BaseLLMClient):
             self._wallet.pay(response.cost_usd - highest)
             return response
         raise AssertionError("the last attempt returns or raises")
-
-    def count_tokens(self, text: str) -> int:
-        """Count as the model's own client does."""
-        return self._client.count_tokens(text)
 
     def calculate_cost(self, tokens_prompt: int, tokens_completion: int) -> float:
         """Price tokens as the model's own client does."""

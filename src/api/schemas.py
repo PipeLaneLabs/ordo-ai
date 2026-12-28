@@ -1,13 +1,8 @@
-"""
-API Schemas
-
-Pydantic models for API requests and responses.
-Defines data validation and serialization for all API endpoints.
-"""
+"""What the API accepts and answers."""
 
 from datetime import datetime
 from enum import Enum, StrEnum
-from typing import Any, Literal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -38,9 +33,7 @@ class AgentTier(int, Enum):
 
 
 class WorkflowStartRequest(BaseModel):
-    """
-    Request schema for starting a new workflow.
-    """
+    """Request schema for starting a new workflow."""
 
     user_request: str = Field(
         ...,
@@ -63,24 +56,10 @@ class WorkflowStartRequest(BaseModel):
         default_factory=dict,
         description="Other models for single roles, by the role's ID",
     )
-    priority: int = Field(
-        default=1,
-        ge=1,
-        le=10,
-        description="Workflow priority (1-10, higher is more urgent)",
-    )
-    tags: list[str] = Field(
-        default_factory=list, description="Optional tags for categorizing the workflow"
-    )
-    metadata: dict[str, Any] = Field(
-        default_factory=dict, description="Optional metadata for the workflow"
-    )
 
 
 class WorkflowStatusResponse(BaseModel):
-    """
-    Response schema for workflow status.
-    """
+    """Response schema for workflow status."""
 
     workflow_id: UUID = Field(..., description="Unique identifier for the workflow")
     status: WorkflowStatus = Field(..., description="Current status of the workflow")
@@ -242,9 +221,7 @@ class SendBackRequest(BaseModel):
 
 
 class ApprovalRequest(BaseModel):
-    """
-    Request schema for approving or rejecting a workflow step.
-    """
+    """Request schema for approving or rejecting a workflow step."""
 
     decision: str = Field(
         ...,
@@ -256,15 +233,10 @@ class ApprovalRequest(BaseModel):
         description="Reason for the decision (required for rejection)",
         max_length=500,
     )
-    metadata: dict[str, Any] = Field(
-        default_factory=dict, description="Optional metadata for the approval"
-    )
 
 
 class ApprovalResponse(BaseModel):
-    """
-    Response schema for approval actions.
-    """
+    """Response schema for approval actions."""
 
     workflow_id: UUID = Field(..., description="Unique identifier for the workflow")
     decision: str = Field(..., description="Approval decision that was recorded")
@@ -274,9 +246,7 @@ class ApprovalResponse(BaseModel):
 
 
 class BudgetSummaryResponse(BaseModel):
-    """
-    Response schema for budget summary.
-    """
+    """Response schema for budget summary."""
 
     workflow_id: UUID = Field(..., description="Unique identifier for the workflow")
     total_tokens: int = Field(
@@ -299,39 +269,15 @@ class BudgetSummaryResponse(BaseModel):
     )
 
 
-class HealthStatus(StrEnum):
-    """Health status values."""
+class HealthResponse(BaseModel):
+    """The server answers."""
 
-    HEALTHY = "healthy"
-    DEGRADED = "degraded"
-    UNHEALTHY = "unhealthy"
-
-
-class HealthCheckResponse(BaseModel):
-    """
-    Response schema for health check endpoints.
-    """
-
-    status: HealthStatus = Field(..., description="Overall health status")
-    timestamp: datetime = Field(..., description="Timestamp of the health check")
-    services: dict[str, HealthStatus] = Field(
-        ..., description="Health status of individual services"
-    )
-    details: dict[str, Any] = Field(
-        default_factory=dict, description="Additional health check details"
-    )
+    status: Literal["ok"] = "ok"
+    version: str
 
 
-class ReadinessCheckResponse(BaseModel):
-    """
-    Response schema for readiness check endpoints.
-    """
+class ReadinessResponse(BaseModel):
+    """Whether the server can run workflows, and what it tried."""
 
-    status: HealthStatus = Field(..., description="Overall readiness status")
-    timestamp: datetime = Field(..., description="Timestamp of the readiness check")
-    dependencies: dict[str, HealthStatus] = Field(
-        ..., description="Readiness status of dependencies"
-    )
-    details: dict[str, Any] = Field(
-        default_factory=dict, description="Additional readiness check details"
-    )
+    ready: bool
+    checks: dict[str, bool] = Field(..., description="What works, by name")

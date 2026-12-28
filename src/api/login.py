@@ -60,6 +60,6 @@ async def login(
         logger.warning("login_refused")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong name or password")
     token = jwt_service.create_access_token(
-        settings.chainlit_username, [Role.DEVELOPER.value], _LIFETIME
+        settings.app_username, [Role.DEVELOPER.value], _LIFETIME
     )
     return LoginResponse(access_token=token, expires_in=int(_LIFETIME.total_seconds()))

@@ -6,6 +6,7 @@ Generates unit, integration, and e2e tests with coverage analysis.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -22,6 +23,9 @@ from src.orchestration.state import WorkflowState
 from src.storage.workspace import CommandResult
 
 logger = logging.getLogger(__name__)
+
+# In percent
+_MINIMUM_COVERAGE = 70.0
 
 
 class QualityEngineerAgent(BaseAgent):
@@ -89,7 +93,7 @@ class QualityEngineerAgent(BaseAgent):
         current_phase = state.get("current_phase", "unknown")
         rejection_count = state.get("rejection_count", 0)
 
-        prompt = f"""You are the Quality Engineer Agent (Tier 3).
+        return f"""You are the Quality Engineer Agent (Tier 3).
 
 Your mission is to ensure code correctness through comprehensive testing.
 
@@ -156,7 +160,6 @@ without a path is not saved. Paths start with `tests/`:
 
 Begin test generation now.
 """
-        return prompt
 
     async def _parse_output(
         self,
@@ -177,7 +180,6 @@ Begin test generation now.
                 - files_created: List of test files created
                 - test_results: Pytest execution results
                 - coverage_percent: Code coverage percentage
-                - report_generated: Boolean
                 - status: "APPROVED" or "REJECTED"
         """
         content = response.content
@@ -226,7 +228,6 @@ Begin test generation now.
             "quality_report": report,
             "test_results": test_results,
             "coverage_percent": coverage_percent,
-            "report_generated": True,
             "status": status,
         }
 
@@ -296,8 +297,7 @@ Begin test generation now.
         """
         stdout = results.get("stdout", "")
 
-        # Try to parse from coverage report
-        # Format: "TOTAL    1234    567    54%"
+        # The last line of the report, such as "TOTAL    1234    567    54%"
         match = re.search(r"TOTAL\s+\d+\s+\d+\s+(\d+)%", stdout)
         if match:
             return float(match.group(1))
@@ -307,8 +307,6 @@ Begin test generation now.
 
         # Try JSON coverage report
         try:
-            import json
-
             with self.workspace.resolve("coverage.json").open() as f:
                 coverage_data = json.load(f)
                 return float(
@@ -327,7 +325,7 @@ Begin test generation now.
         problems = []
         if results["return_code"] != 0:
             problems.append(f"pytest failed:\n{explain(results)}")
-        if coverage < 70.0:
+        if coverage < _MINIMUM_COVERAGE:
             problems.append(f"Coverage is {coverage:.1f}%, below 70%")
         if problems and not new_tests:
             problems.append(
@@ -346,10 +344,7 @@ Begin test generation now.
         Returns:
             True if approved, False if rejected
         """
-        # Approve if:
-        # 1. All tests pass (return code 0)
-        # 2. Coverage >= 70%
-        return results["return_code"] == 0 and coverage >= 70.0
+        return results["return_code"] == 0 and coverage >= _MINIMUM_COVERAGE
 
     def _generate_quality_report(
         self,
@@ -368,7 +363,7 @@ Begin test generation now.
             Markdown report content
         """
         status = "✅ PASSED" if results["return_code"] == 0 else "❌ FAILED"
-        coverage_status = "✅ PASSED" if coverage >= 70.0 else "❌ FAILED"
+        coverage_status = "✅ PASSED" if coverage >= _MINIMUM_COVERAGE else "❌ FAILED"
 
         return f"""# Quality Report
 
@@ -401,7 +396,7 @@ Begin test generation now.
 
 - {'✅' if results['return_code'] == 0 else '❌'} Test pass rate: {
     '100%' if results['return_code'] == 0 else 'FAILED'}
-- {'✅' if coverage >= 70.0 else '❌'} Coverage threshold: {
+- {'✅' if coverage >= _MINIMUM_COVERAGE else '❌'} Coverage threshold: {
     coverage:.1f}% (target: 70%)
 
 **Overall:** {'✅ APPROVED' if self._is_approved(results, coverage) else '❌ REJECTED'}

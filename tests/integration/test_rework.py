@@ -2,13 +2,12 @@
 
 from pathlib import Path
 
-import pytest
-
 from src.config import settings
 from src.demo import USER_REQUEST, ScriptedLLM
 from src.llm.base_client import LLMResponse
 from src.orchestration.factory import build_controller
 from src.orchestration.state import WorkflowState
+from tests.mocks.scripted_agents import run_to_pause
 
 REQUIREMENTS, CHECK = "# Requirements Analysis Task", "# Requirements Validation Task"
 ISSUE = "Choose what happens to non-English letters"
@@ -63,10 +62,9 @@ async def run(model: Model, tmp_path: Path) -> WorkflowState:
         }
     )
     controller = build_controller(quiet, "rework", llm_client=model)
-    return await controller.execute_workflow(USER_REQUEST, "rework")
+    return await run_to_pause(controller, "rework", USER_REQUEST)
 
 
-@pytest.mark.asyncio
 async def test_rejected_requirements_are_redone_with_the_reasons(
     tmp_path: Path,
 ) -> None:
@@ -87,7 +85,6 @@ async def test_rejected_requirements_are_redone_with_the_reasons(
     assert state["current_phase"] == "completed"
 
 
-@pytest.mark.asyncio
 async def test_a_cut_off_reply_is_asked_for_again_with_more_room(
     tmp_path: Path,
 ) -> None:
@@ -104,7 +101,6 @@ async def test_a_cut_off_reply_is_asked_for_again_with_more_room(
     assert state["current_phase"] == "completed"
 
 
-@pytest.mark.asyncio
 async def test_a_reply_cut_off_twice_is_rejected_even_if_it_approves(
     tmp_path: Path,
 ) -> None:
@@ -116,7 +112,6 @@ async def test_a_reply_cut_off_twice_is_rejected_even_if_it_approves(
     assert "tier_1_validator" not in state["quality_gates_passed"]
 
 
-@pytest.mark.asyncio
 async def test_a_rejection_cannot_be_routed_past_its_gate(tmp_path: Path) -> None:
     # The demo's script always sends rejected work to the engineer, a later stage.
     model = Model({CHECK: [(REJECTED, "stop"), (APPROVED, "stop")]})
@@ -128,7 +123,6 @@ async def test_a_rejection_cannot_be_routed_past_its_gate(tmp_path: Path) -> Non
     assert "tier_1_validator" in state["quality_gates_passed"]
 
 
-@pytest.mark.asyncio
 async def test_every_agent_knows_the_language(tmp_path: Path) -> None:
     model = Model({})
 
@@ -137,7 +131,6 @@ async def test_every_agent_knows_the_language(tmp_path: Path) -> None:
     assert all("The product is Python 3.12 code" in p for p in model.prompts)
 
 
-@pytest.mark.asyncio
 async def test_layout_is_fixed_without_the_model(tmp_path: Path) -> None:
     # The first real Gemini run ended over a line one character too long.
     untidy = (
@@ -163,7 +156,6 @@ async def test_layout_is_fixed_without_the_model(tmp_path: Path) -> None:
     assert (tmp_path / "rework" / "src" / "slug.py").read_text() == code
 
 
-@pytest.mark.asyncio
 async def test_two_test_files_may_have_the_same_name(tmp_path: Path) -> None:
     test = (
         "from src.slug import slugify\n\n\n"
@@ -182,7 +174,6 @@ async def test_two_test_files_may_have_the_same_name(tmp_path: Path) -> None:
     assert state["current_phase"] == "completed"
 
 
-@pytest.mark.asyncio
 async def test_failing_tests_are_explained_to_the_agent_that_fixes_them(
     tmp_path: Path,
 ) -> None:
@@ -214,7 +205,6 @@ async def test_failing_tests_are_explained_to_the_agent_that_fixes_them(
     }
 
 
-@pytest.mark.asyncio
 async def test_modules_that_import_each_other_pass_the_type_check(
     tmp_path: Path,
 ) -> None:

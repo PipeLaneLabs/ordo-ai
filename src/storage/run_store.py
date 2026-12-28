@@ -88,6 +88,16 @@ class RunStore:
         """Close the file, so that another server can use it."""
         self._db.close()
 
+    def problem(self) -> str | None:
+        """Say why nothing can be saved, or None if it can."""
+        try:
+            # Taking the lock to write shows more than reading, and changes nothing.
+            self._db.execute("BEGIN IMMEDIATE")
+            self._db.execute("ROLLBACK")
+        except sqlite3.Error as e:
+            return str(e)
+        return None
+
     def save(
         self,
         run_id: str,

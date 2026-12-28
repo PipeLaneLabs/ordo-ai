@@ -109,6 +109,12 @@ class WorkflowService:
                 self._archive.read_texts(record)
                 self._interrupt(record, at=record.status.updated_at)
 
+    def storage_problem(self) -> str | None:
+        """Say why runs cannot be saved, or None if they can."""
+        if not self._archive:
+            return "the saved runs are not open"
+        return self._archive.problem()
+
     def spent_this_month(self) -> float:
         """Return what the runs that this server knows cost this month, in USD."""
         now = datetime.now(UTC)
@@ -241,15 +247,16 @@ class WorkflowService:
         before = next(
             (e for e in reversed(record.log.events) if e.kind not in _RESTARTS), None
         )
+        last = before.kind if before else None
         record.log.add(EventKind.CONTINUED, stage)
-        decided = before and before.kind in (EventKind.APPROVED, EventKind.SENT_BACK)
+        decided = last in (EventKind.APPROVED, EventKind.SENT_BACK)
         if controller.needs_approval(stage) and not decided:
             record.log.running = None
             record.log.add(EventKind.APPROVAL_NEEDED, stage)
             self._set(record, status=WorkflowStatus.APPROVAL_NEEDED)
             return record.status
         self._set(record, status=WorkflowStatus.IN_PROGRESS)
-        if before and before.kind is EventKind.SENT_BACK:
+        if before and last is EventKind.SENT_BACK:
             comments = "\n".join(before.issues)
             states = controller.send_back(record.id, stage, comments)
         elif record.state:

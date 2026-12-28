@@ -42,8 +42,8 @@ REQUEST = {"user_request": "Build a REST API for notes"}
 @pytest.fixture
 def make_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., TestClient]]:
     """Build a signed-in client whose workflows run on the given agents."""
-    monkeypatch.setattr(app_settings, "chainlit_username", "admin")
-    monkeypatch.setattr(app_settings, "chainlit_password", PASSWORD)
+    monkeypatch.setattr(app_settings, "app_username", "admin")
+    monkeypatch.setattr(app_settings, "app_password", PASSWORD)
     limit = LoginLimit()
     app.dependency_overrides[get_login_limit] = lambda: limit
     clients = []
@@ -108,7 +108,7 @@ def test_nobody_signs_in_without_a_password_of_their_own(
     password: str | None,
 ) -> None:
     client = make_client()
-    monkeypatch.setattr(app_settings, "chainlit_password", password)
+    monkeypatch.setattr(app_settings, "app_password", password)
 
     assert sign_in(client, password or "").status_code == 401
 
