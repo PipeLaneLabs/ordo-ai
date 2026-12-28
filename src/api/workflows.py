@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import io
 import zipfile
+from dataclasses import asdict
 from typing import Annotated, Any
 from uuid import UUID
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from src.api.controllers import default_models, demo_controller, with_models
+from src.api.controllers import demo_controller, with_models
 from src.api.github import GitHub, GitHubError
 from src.api.schemas import (
     ApprovalRequest,
@@ -18,7 +19,9 @@ from src.api.schemas import (
     BudgetSummaryResponse,
     FileRevision,
     ModelChoice,
+    ProviderChoice,
     PullRequestRequest,
+    RoleChoice,
     RunOptions,
     RunResponse,
     RunSummary,
@@ -35,8 +38,9 @@ from src.api.workflow_service import (
 from src.auth.dependencies import require
 from src.config import settings
 from src.demo import USER_REQUEST as DEMO_REQUEST
-from src.llm.google_client import GoogleClient
+from src.llm import catalog
 from src.observability.trace import LogEntry, LogText
+from src.orchestration.factory import CODE_ROLES, ROLES
 
 logger = structlog.get_logger()
 
@@ -59,9 +63,13 @@ async def start_workflow(
     if request.demo:
         started = service.start(DEMO_REQUEST, demo_controller, demo=True)
     else:
-        models = _chosen_models(request)
-        factory = with_models(models) if request.model or request.code_model else None
-        started = service.start(request.user_request, factory, models=models)
+        models = await _chosen_models(request)
+        roles = request.role_models
+        chosen = request.model or request.code_model or roles
+        factory = with_models(models, roles) if chosen else None
+        started = service.start(
+            request.user_request, factory, models=models, role_models=roles
+        )
     logger.info(
         "workflow_started",
         workflow_id=str(started.workflow_id),
@@ -79,17 +87,26 @@ async def list_workflows(service: Service) -> list[RunSummary]:
 
 @router.get("/options", dependencies=[Depends(require("workflow:view"))])
 async def get_options() -> RunOptions:
-    """Return the models that a workflow can use, with their list prices."""
-    model, code_model = default_models()
-    prices = GoogleClient.PRICES if settings.primary_llm_provider == "google" else {}
+    """Return the models that a workflow can use, with their list prices.
+
+    Only the providers whose key is set are in it.
+    """
+    with_key = [name for name in catalog.PROVIDERS if catalog.has_key(settings, name)]
+    with_key.sort(key=lambda name: name != settings.primary_llm_provider)
+    providers = []
+    for name in with_key:
+        model, code_model = catalog.default_choices(settings, name)
+        label = catalog.PROVIDERS[name].label
+        providers.append(
+            ProviderChoice(id=name, label=label, model=model, code_model=code_model)
+        )
     return RunOptions(
-        provider=settings.primary_llm_provider,
-        model=model,
-        code_model=code_model,
+        providers=providers,
         models=[
-            ModelChoice(id=name, price_in=price_in, price_out=price_out)
-            for name, (price_in, price_out) in prices.items()
+            ModelChoice(**asdict(offer)) for offer in await catalog.offers(settings)
         ],
+        roles=[RoleChoice(id=role, writes_code=role in CODE_ROLES) for role in ROLES],
+        measured=list(catalog.MEASURED),
         demo_request=DEMO_REQUEST,
         repository=(
             settings.pull_request_repository if settings.pull_request_token else None
@@ -312,15 +329,24 @@ async def get_workflow_budget(
     )
 
 
-def _chosen_models(request: WorkflowStartRequest) -> tuple[str, str]:
-    """Return the two models to use, and refuse one that is not on offer."""
-    default, code_default = default_models()
+async def _chosen_models(request: WorkflowStartRequest) -> tuple[str, str]:
+    """Return the two main models, and refuse a model or role that is not on offer."""
+    default, code_default = catalog.default_choices(settings)
     chosen = request.model or default, request.code_model or code_default
     offered = {default, code_default}
-    if settings.primary_llm_provider == "google":
-        offered |= set(GoogleClient.PRICES)
-    if not offered.issuperset(chosen):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown model")
+    wanted = {*chosen, *request.role_models.values()}
+    if not wanted <= offered:
+        offered |= {offer.id for offer in await catalog.offers(settings)}
+        for name in filter(lambda n: catalog.has_key(settings, n), catalog.PROVIDERS):
+            offered.update(catalog.default_choices(settings, name))
+    if unknown := sorted(wanted - offered):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown model: {unknown[0]}"
+        )
+    if unknown := sorted(set(request.role_models) - set(ROLES)):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown role: {unknown[0]}"
+        )
     return chosen
 
 

@@ -1,14 +1,15 @@
-import { ArrowUp, ChevronDown, CirclePlay, LogOut } from "lucide-react";
+import { ArrowUp, CirclePlay, LogOut, SlidersHorizontal } from "lucide-react";
 import { motion } from "motion/react";
 import { type KeyboardEvent, useCallback, useState } from "react";
 import { signOut } from "./api";
 import { ago, duration, money, plural } from "./format";
 import { useAction, usePoll } from "./hooks";
 import { Logo } from "./Logo";
+import { type Choice, defaults, MainModels, RoleModels } from "./Models";
 import { Silk } from "./Silk";
 import { STAGES } from "./stages";
 import { StatusPill } from "./StatusPill";
-import type { Options, RunSummary, Source } from "./types";
+import type { RunSummary, Source } from "./types";
 
 const IDEAS = [
   [
@@ -25,17 +26,24 @@ const IDEAS = [
   ],
 ] as const;
 
+const toRequest = ({ model, codeModel, roles }: Choice) => ({
+  model,
+  code_model: codeModel,
+  role_models: roles,
+});
+
 /** Where a person asks for something new, or opens an earlier run. */
 export function Home({ source, open }: { source: Source; open: (id: string) => void }) {
   const [text, setText] = useState("");
-  const [model, setModel] = useState<string>();
-  const [codeModel, setCodeModel] = useState<string>();
+  const [picked, setPicked] = useState<Choice>();
+  const [customizing, setCustomizing] = useState(false);
   const { busy, error, act } = useAction();
   const { data: options } = usePoll(useCallback(() => source.options(), [source]));
   const { data: runs, error: listError } = usePoll(
     useCallback(() => source.list(), [source]),
     { every: () => 3000 },
   );
+  const choice = picked ?? (options && defaults(options));
   const ready = text.trim().length >= 10;
 
   const start = (demo: boolean) =>
@@ -44,7 +52,7 @@ export function Home({ source, open }: { source: Source; open: (id: string) => v
         await source.start(
           demo
             ? { user_request: options?.demo_request ?? "The scripted demo run", demo }
-            : { user_request: text.trim(), model, code_model: codeModel },
+            : { user_request: text.trim(), ...(picked && toRequest(picked)) },
         ),
       ),
     );
@@ -89,22 +97,16 @@ export function Home({ source, open }: { source: Source; open: (id: string) => v
                   placeholder="Describe a Python tool or library in your own words"
                 />
                 <div className="composer-bar">
-                  {options && options.models.length > 0 && (
+                  {options && choice && (
                     <>
-                      <ModelMenu
-                        id="model"
-                        label="Plans"
-                        options={options}
-                        value={model ?? options.model}
-                        onChange={setModel}
-                      />
-                      <ModelMenu
-                        id="code-model"
-                        label="Codes"
-                        options={options}
-                        value={codeModel ?? options.code_model}
-                        onChange={setCodeModel}
-                      />
+                      <MainModels options={options} choice={choice} onChange={setPicked} />
+                      <button
+                        className="customize"
+                        aria-expanded={customizing}
+                        onClick={() => setCustomizing(!customizing)}
+                      >
+                        <SlidersHorizontal /> Customize
+                      </button>
                     </>
                   )}
                   <button
@@ -117,6 +119,9 @@ export function Home({ source, open }: { source: Source; open: (id: string) => v
                     <ArrowUp />
                   </button>
                 </div>
+                {customizing && options && choice && (
+                  <RoleModels options={options} choice={choice} onChange={setPicked} />
+                )}
               </div>
               {error && (
                 <p className="error" role="alert">
@@ -184,38 +189,6 @@ const RecordedStart = ({
       </div>
     </div>
   );
-
-function ModelMenu({
-  id,
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  options: Options;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="model" htmlFor={id}>
-      <span>{label}</span>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.models.some((m) => m.id === value) || <option value={value}>{value}</option>}
-        {options.models.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.id} (${m.price_in} in, ${m.price_out} out per million tokens)
-          </option>
-        ))}
-      </select>
-      <b>
-        {value.replace("gemini-", "Gemini ").replace("-flash", " Flash").replace("-lite", " Lite")}
-      </b>
-      <ChevronDown />
-    </label>
-  );
-}
 
 function RunRow({ run, open }: { run: RunSummary; open: () => void }) {
   const end = run.completed_at ? Date.parse(run.completed_at) : null;

@@ -11,7 +11,7 @@ flowchart TB
     UI[Chat UI<br/>src/chainlit_app, port 8080] --> S2[WorkflowService]
     S1 & S2 --> C[OrchestrationController<br/>LangGraph graph]
     C --> A[Agents, tiers 0 to 5]
-    A --> L[LLM clients<br/>Google Gemini, or OpenRouter]
+    A --> L[LLM clients<br/>Google Gemini, OpenAI, OpenRouter]
     A --> W[Workspace<br/>one directory per workflow]
     W --> T[Black, Ruff, mypy, pytest]
 ```

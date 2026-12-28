@@ -59,6 +59,10 @@ class WorkflowStartRequest(BaseModel):
     code_model: str | None = Field(
         default=None, description="Model for code and tests, from /workflow/options"
     )
+    role_models: dict[str, str] = Field(
+        default_factory=dict,
+        description="Other models for single roles, by the role's ID",
+    )
     priority: int = Field(
         default=1,
         ge=1,
@@ -162,6 +166,7 @@ class RunResponse(WorkflowStatusResponse):
     demo: bool
     model: str
     code_model: str
+    role_models: dict[str, str] = Field(description="Roles with a model of their own")
     running_stage: str | None
     failure: str | None = Field(None, description="Why the run failed")
     pull_request: str | None = Field(None, description="Address of the pull request")
@@ -180,9 +185,27 @@ class RunSummary(WorkflowStatusResponse):
 class ModelChoice(BaseModel):
     """A model and its list price in USD per million tokens."""
 
-    id: str
+    id: str = Field(description="What to send to start a run, such as google:gemini-x")
+    provider: str
+    name: str
     price_in: float
     price_out: float
+
+
+class ProviderChoice(BaseModel):
+    """A provider whose key is set, and its default models."""
+
+    id: str
+    label: str
+    model: str
+    code_model: str
+
+
+class RoleChoice(BaseModel):
+    """A role that can have a model of its own."""
+
+    id: str
+    writes_code: bool = Field(description="It uses code_model unless it has its own")
 
 
 class PullRequestRequest(BaseModel):
@@ -199,10 +222,12 @@ class PullRequestRequest(BaseModel):
 class RunOptions(BaseModel):
     """What the user can choose before a run."""
 
-    provider: str
-    model: str
-    code_model: str
+    providers: list[ProviderChoice] = Field(description="The default one is first")
     models: list[ModelChoice]
+    roles: list[RoleChoice]
+    measured: list[tuple[str, str]] = Field(
+        description="Pairs of model and code_model with published results"
+    )
     demo_request: str
     repository: str | None = Field(
         None, description="Repository that finished code can go to"

@@ -23,3 +23,6 @@ export function clock(seconds: number) {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** A model as people know it: without its provider. */
+export const modelName = (id: string) => id.replace(/^(google|openai|openrouter):/, "");

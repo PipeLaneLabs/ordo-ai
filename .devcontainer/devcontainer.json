@@ -6,11 +6,20 @@
     "ghcr.io/devcontainers/features/node:1": { "version": "22" }
   },
   // GitHub asks for these when you create the codespace, and keeps them as your own
-  // Codespaces secrets. They are never stored in the repository.
+  // Codespaces secrets. They are never stored in the repository. One of the three keys
+  // is enough: the app offers the models of every provider whose key is set.
   "secrets": {
     "GOOGLE_API_KEY": {
-      "description": "Your Google AI Studio key, for workflows with a real model.",
+      "description": "Your Google AI Studio key. Leave it empty if you do not use Google.",
       "documentationUrl": "https://aistudio.google.com/apikey"
+    },
+    "OPENAI_API_KEY": {
+      "description": "Your OpenAI key. Leave it empty if you do not use OpenAI.",
+      "documentationUrl": "https://platform.openai.com/api-keys"
+    },
+    "OPENROUTER_API_KEY": {
+      "description": "Your OpenRouter key. Leave it empty if you do not use OpenRouter.",
+      "documentationUrl": "https://openrouter.ai/keys"
     },
     "CHAINLIT_PASSWORD": {
       "description": "The password you want for the web app: 12 characters or more."

@@ -7,10 +7,13 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic import ValidationError
 
-from src.exceptions import LLMProviderError
+from src.exceptions import ConfigurationError, LLMProviderError
+from src.llm import catalog
 from src.llm.base_client import LLMResponse
 from src.llm.factory import FallbackClient, create_llm_client
 from src.llm.google_client import GoogleClient
+from src.llm.openai_client import OpenAIClient
+from src.llm.openrouter_account import Model
 from src.llm.openrouter_client import OpenRouterClient
 from tests.mocks.scripted_agents import make_settings
 
@@ -44,11 +47,74 @@ def test_the_app_does_not_start_without_the_key_that_pays(
     secret = "do-not-show-this-password"
     monkeypatch.setenv("POSTGRES_PASSWORD", secret)
     with pytest.raises(ValidationError, match="GOOGLE_API_KEY is missing") as error:
-        make_settings(google_api_key="")
+        make_settings(google_api_key="", primary_llm_provider="google")
     assert secret not in str(error.value)
     with pytest.raises(ValidationError, match="OPENROUTER_API_KEY is missing"):
         make_settings(openrouter_api_key="", primary_llm_provider="openrouter")
+    with pytest.raises(ValidationError, match="No model key is set"):
+        make_settings(google_api_key="", openrouter_api_key="")
     assert make_settings(openrouter_api_key="").openrouter_api_key is None
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        ({"openai_api_key": "test-openai-key"}, "google"),
+        ({"google_api_key": "", "openai_api_key": "test-openai-key"}, "openai"),
+        ({"google_api_key": ""}, "openrouter"),
+    ],
+)
+def test_the_first_provider_with_a_key_is_the_default(
+    keys: dict[str, str], expected: str
+) -> None:
+    # An empty line in .env must not count as a choice.
+    assert make_settings(primary_llm_provider="", **keys).primary_llm_provider == (
+        expected
+    )
+
+
+def test_a_choice_names_its_provider() -> None:
+    settings = make_settings(
+        openai_api_key="test-openai-key", fallback_llm_provider="openrouter"
+    )
+
+    client = create_llm_client(settings, model="openai:gpt-6-luna")
+    assert isinstance(client, OpenAIClient), "no fallback for a provider of one's own"
+    assert client.default_model == "gpt-6-luna"
+
+    # The colon at the end belongs to the model's name.
+    free = create_llm_client(settings, model="openrouter:some/model:free")
+    assert isinstance(free, OpenRouterClient)
+    assert free.default_model == "some/model:free"
+
+    with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
+        create_llm_client(make_settings(), model="openai:gpt-6-luna")
+
+
+async def test_only_providers_with_a_key_are_on_offer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    listed = AsyncMock(return_value=[Model("a/b", "B", 0.1, 0.2)])
+    monkeypatch.setattr("src.llm.openrouter_account.fetch_models", listed)
+    monkeypatch.setattr(catalog, "_openrouter", catalog._OpenRouterList())
+
+    only_google = await catalog.offers(make_settings(openrouter_api_key=""))
+    assert {offer.provider for offer in only_google} == {"google"}
+    listed.assert_not_called()
+
+    settings = make_settings(google_api_key="", openai_api_key="test-openai-key")
+    offers = await catalog.offers(settings)
+    assert {offer.provider for offer in offers} == {"openai", "openrouter"}
+    assert offers[-1] == catalog.Offer("openrouter:a/b", "openrouter", "a/b", 0.1, 0.2)
+    await catalog.offers(settings)
+    listed.assert_awaited_once()
+
+
+@pytest.mark.parametrize("provider", ["google", "openai"])
+@pytest.mark.parametrize("for_code", [False, True])
+def test_the_defaults_have_a_known_price(provider: str, for_code: bool) -> None:
+    model = catalog.default_model(make_settings(), provider, for_code=for_code)
+    assert model in catalog.PROVIDERS[provider].prices
 
 
 def test_a_chosen_model_is_for_the_primary_provider_only() -> None:

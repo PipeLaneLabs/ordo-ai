@@ -6,9 +6,8 @@ import structlog
 
 from src.config import Settings
 from src.exceptions import ConfigurationError, LLMProviderError
+from src.llm import catalog
 from src.llm.base_client import BaseLLMClient, LLMResponse
-from src.llm.google_client import GoogleClient
-from src.llm.openrouter_client import OpenRouterClient
 from src.observability.metrics import llm_fallback_triggered_total
 
 logger = structlog.get_logger()
@@ -62,37 +61,32 @@ class FallbackClient(BaseLLMClient):
 
 
 def _create(
-    provider: str, settings: Settings, model: str | None, for_code: bool
+    provider: str, settings: Settings, model: str | None, *, for_code: bool
 ) -> BaseLLMClient:
-    if provider == "google":
-        if settings.google_api_key is None:
-            raise ConfigurationError("GOOGLE_API_KEY", "the main provider needs a key")
-        code_model = settings.google_code_model if for_code else None
-        return GoogleClient(settings, default_model=model or code_model)
-    if settings.openrouter_api_key is None:
-        raise ConfigurationError("OPENROUTER_API_KEY", "the main provider needs a key")
-    return OpenRouterClient(settings, default_model=model)
+    if not catalog.has_key(settings, provider):
+        raise ConfigurationError(f"{provider.upper()}_API_KEY", "the model needs a key")
+    model = model or catalog.default_model(settings, provider, for_code=for_code)
+    return catalog.PROVIDERS[provider].client(settings, model)
 
 
 def create_llm_client(
-    settings: Settings, model: str | None = None, for_code: bool = False
+    settings: Settings, model: str | None = None, *, for_code: bool = False
 ) -> BaseLLMClient:
-    """Build the primary client, with the fallback behind it if there is one.
+    """Build the client for a model, with the fallback behind it if there is one.
 
     Args:
         settings: Names the providers and holds their keys.
-        model: The primary provider's model to use in place of the one in the settings.
-        for_code: On Google, use ``GOOGLE_CODE_MODEL``.
+        model: A choice such as ``openai:gpt-6-luna``. A name without a provider
+            belongs to the primary one (default: the model in the settings).
+        for_code: Use the default for the agents that write or judge code.
     """
-    primary = _create(settings.primary_llm_provider, settings, model, for_code)
-    second = settings.fallback_llm_provider
-    if second == settings.primary_llm_provider:
-        return primary
-    keys = {
-        "google": settings.google_api_key,
-        "openrouter": settings.openrouter_api_key,
-    }
-    if keys[second] is None:
-        return primary
+    main, second = settings.primary_llm_provider, settings.fallback_llm_provider
+    provider, name = catalog.split(settings, model) if model else (main, None)
+    client = _create(provider, settings, name, for_code=for_code)
+    # A person who chose another provider did not ask for the fallback of this one.
+    if second in (None, provider) or provider != main:
+        return client
+    if not catalog.has_key(settings, second):
+        return client
     # The model name means nothing to the other provider.
-    return FallbackClient(primary, _create(second, settings, None, for_code))
+    return FallbackClient(client, _create(second, settings, None, for_code=for_code))

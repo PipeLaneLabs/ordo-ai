@@ -91,7 +91,9 @@ class GitHub:
 
 
 async def _propose(client: httpx.AsyncClient, wanted: PullRequest) -> str:
-    base = (await _call(client, "GET", ""))["default_branch"]
+    # An empty path would end the address with a slash, which not every proxy accepts.
+    repository = await _call(client, "GET", str(client.base_url).rstrip("/"))
+    base = repository["default_branch"]
     head = (await _call(client, "GET", f"/git/ref/heads/{base}"))["object"]["sha"]
     parent = await _call(client, "GET", f"/git/commits/{head}")
     tree = await _call(

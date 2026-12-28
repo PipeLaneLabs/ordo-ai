@@ -8,6 +8,7 @@ import zipfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -26,6 +27,9 @@ from src.auth.password import LoginLimit
 from src.config import settings as app_settings
 from src.demo import ScriptedLLM
 from src.exceptions import LLMProviderError
+from src.llm import catalog
+from src.llm.factory import create_llm_client
+from src.llm.openrouter_account import Model
 from src.main import app
 from src.orchestration.factory import build_controller
 from tests.mocks.scripted_agents import make_controller, make_settings, route_to
@@ -336,11 +340,76 @@ def test_the_demo_run_never_asks_a_model(
 def test_only_offered_models_can_run(make_client: Callable[..., TestClient]) -> None:
     client = make_client()
     options = client.get("/workflow/options").json()
-    assert options["model"] in [model["id"] for model in options["models"]]
+    offered = [model["id"] for model in options["models"]]
+    assert options["providers"][0]["model"] in offered
 
-    response = client.post("/workflow/start", json={**REQUEST, "model": "expensive"})
+    for wrong in (
+        {"model": "expensive"},
+        {"role_models": {"tier_3_engineer": "expensive"}},
+        {"role_models": {"somebody": offered[0]}},
+        # Its key is not set.
+        {"model": "openai:gpt-6-luna"},
+    ):
+        response = client.post("/workflow/start", json={**REQUEST, **wrong})
+        assert response.status_code == 422, wrong
 
-    assert response.status_code == 422
+
+@pytest.mark.parametrize("provider", ["google", "openai", "openrouter"])
+def test_the_app_shows_only_the_provider_whose_key_is_set(
+    make_client: Callable[..., TestClient],
+    monkeypatch: pytest.MonkeyPatch,
+    provider: str,
+) -> None:
+    for name in ("google", "openai", "openrouter"):
+        key = "a-key-for-the-tests" if name == provider else None
+        monkeypatch.setattr(app_settings, f"{name}_api_key", key)
+    monkeypatch.setattr(app_settings, "primary_llm_provider", provider)
+    listed = AsyncMock(return_value=[Model("a/b", "B", 0.1, 0.2)])
+    monkeypatch.setattr("src.llm.openrouter_account.fetch_models", listed)
+    monkeypatch.setattr(catalog, "_openrouter", catalog._OpenRouterList())
+
+    options = make_client().get("/workflow/options").json()
+
+    assert [shown["id"] for shown in options["providers"]] == [provider]
+    assert {model["provider"] for model in options["models"]} == {provider}
+    assert "a-key-for-the-tests" not in str(options)
+
+
+def test_each_role_asks_the_model_that_was_chosen_for_it(
+    make_client: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(app_settings, "google_api_key", "a-key-for-the-tests")
+    monkeypatch.setattr(app_settings, "openai_api_key", "a-key-for-the-tests")
+    asked: dict[str, str] = {}
+
+    def without_network(settings: Any, model: str, **_: Any) -> Any:
+        client = create_llm_client(settings, model)
+        scripted = ScriptedLLM()
+        scripted.default_model = f"{type(client).__name__} {client.default_model}"
+        return scripted
+
+    monkeypatch.setattr(controllers, "create_llm_client", without_network)
+    client = make_client()
+    run_id = start(
+        client,
+        model="google:gemini-3.5-flash-lite",
+        code_model="openai:gpt-6.1-terra",
+        role_models={
+            "tier_1_architect": "openai:gpt-6.2-sol",
+            "tier_3_engineer": "google:gemini-3.8-flash",
+        },
+    )
+
+    run = wait(client, run_id, "approval_needed", "failed")
+
+    assert run["role_models"]["tier_3_engineer"] == "google:gemini-3.8-flash"
+    for entry in client.get(f"/workflow/{run_id}/logs").json():
+        if entry["kind"] == "model":
+            asked[entry["stage"]] = entry["title"]
+    assert asked["tier_1_requirements"] == "GoogleClient gemini-3.5-flash-lite"
+    assert asked["tier_1_validator"] == "OpenAIClient gpt-6.1-terra"
+    assert asked["tier_1_architect"] == "OpenAIClient gpt-6.2-sol"
+    assert asked["tier_3_engineer"] == "GoogleClient gemini-3.8-flash"
 
 
 def test_the_web_app_loads_nothing_from_elsewhere(tmp_path: Path) -> None:

@@ -1,13 +1,45 @@
 {
   "date": "2026-12-28",
-  "version": "v1.1.0-alpha.18-1-g8b2538b",
+  "version": "v1.1.0-alpha.18-1-g68c0852",
   "new_tasks": true,
   "limit_usd": 1.91,
   "run_limit_usd": 0.6,
-  "spent_usd": 0.504,
+  "spent_usd": 1.3396,
   "changes": [],
-  "findings": [],
-  "runs": [],
+  "findings": [
+    "Both runs repaired their own work: a check sent it back two or three times, for code that was too complex, and for tests that failed or covered too little.",
+    "Six runs were planned. The other four did not start, because less money was left than one run may cost. So the calculator and the to-do list have one run each, and the free-slots task has none."
+  ],
+  "runs": [
+    {
+      "task": "calc",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 1,
+      "finished": true,
+      "correct": true,
+      "stopped_at": "",
+      "reason": "",
+      "checks": "29 passed",
+      "rejections": 3,
+      "seconds": 311,
+      "tokens": 210112,
+      "cost_usd": 0.5391
+    },
+    {
+      "task": "todo",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 1,
+      "finished": true,
+      "correct": true,
+      "stopped_at": "",
+      "reason": "",
+      "checks": "9 passed",
+      "rejections": 2,
+      "seconds": 186,
+      "tokens": 134900,
+      "cost_usd": 0.2965
+    }
+  ],
   "outages": [
     {
       "task": "calc",

@@ -62,13 +62,13 @@ flowchart LR
 | [One workspace per workflow](docs/architecture/adr/0003-workspace-per-workflow.md) | Generated files cannot leave their directory, and tools never see API keys |
 | Budget limits on every model call | A loop between agents cannot spend without end |
 | The order of stages is data | Adding a stage is one entry in [`PIPELINE`](src/orchestration/nodes.py), not new routing code |
-| One provider unless you choose two | Google Gemini runs every agent. OpenRouter takes over after a failure only if you set `FALLBACK_LLM_PROVIDER=openrouter` and its key |
+| [A model for each role](docs/architecture/adr/0008-a-model-for-each-role.md) | Google Gemini, OpenAI and OpenRouter work side by side. The app offers only the providers whose key you set |
 
 ## Run it in the browser
 
 [Create a codespace](https://codespaces.new/PipeLaneLabs/ordo-ai?ref=dev) to run the web app on GitHub, with nothing installed on your computer. It works from a phone too.
 
-1. GitHub asks for `GOOGLE_API_KEY`, from [Google AI Studio](https://aistudio.google.com/apikey), and `CHAINLIT_PASSWORD`. They are saved as your own [Codespaces secrets](https://github.com/settings/codespaces), which nobody else can use.
+1. GitHub asks for three model keys and `CHAINLIT_PASSWORD`. One key is enough: from [Google AI Studio](https://aistudio.google.com/apikey), [OpenAI](https://platform.openai.com/api-keys) or [OpenRouter](https://openrouter.ai/keys). They are saved as your own [Codespaces secrets](https://github.com/settings/codespaces), which nobody else can use.
 2. When the terminal says that the app is available, open port 8000 from the **Ports** tab. Keep that port private.
 3. Sign in as `admin` with your password. If you did not set one, it is in the `.env` file of the codespace.
 
@@ -77,14 +77,14 @@ Codespaces uses the free hours of your own GitHub account, so stop the codespace
 ## Run it with a real model
 
 ```bash
-poetry run python scripts/create_env.py   # Then put your Google AI Studio key in .env
+poetry run python scripts/create_env.py   # Then put at least one model key in .env
 npm --prefix web ci && npm --prefix web run build   # Needs Node.js 22
 poetry run uvicorn src.main:app --port 8000
 ```
 
 Open `http://localhost:8000` and sign in with `CHAINLIT_USERNAME` and `CHAINLIT_PASSWORD` from `.env`. You see each stage as it runs, every file and what changed between attempts. At each approval you can comment on lines and send the work back. The same server has the [REST API](docs/API_REFERENCE.md).
 
-Under your request you can pick one Gemini model for planning and another for code. The list shows their prices. `GOOGLE_MODEL` and `GOOGLE_CODE_MODEL` set the defaults. To use OpenRouter instead, set `PRIMARY_LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
+Under your request you pick one model for planning and another for code, with their prices. The list has only the providers whose key is set. **Customize** gives any role, or a whole tier, a model of its own, also from another provider. Only two Gemini mixes have [published results](docs/results.md), and the app marks the others as not tested. `.env` sets the defaults.
 
 Runs and their logs survive a restart of the server. A run that was at work waits until you press **Continue**.
 

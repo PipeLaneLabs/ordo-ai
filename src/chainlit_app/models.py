@@ -8,34 +8,37 @@ from chainlit.input_widget import InputWidget, Select
 from src.api.controllers import ControllerFactory, shared_budget_guard
 from src.chainlit_app.access import KEY_NAME
 from src.config import settings
-from src.llm import openrouter_account
+from src.llm import catalog, openrouter_account
 from src.llm.base_client import BaseLLMClient
 from src.llm.factory import create_llm_client
-from src.llm.google_client import GoogleClient
 from src.llm.openrouter_client import OpenRouterClient
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.factory import build_controller
 
 
+def _provider() -> str:
+    # Playground users bring an OpenRouter key.
+    return "openrouter" if settings.playground_mode else settings.primary_llm_provider
+
+
 def provider_name() -> str:
     """Return who charges for this chat's workflows."""
-    # Playground users bring an OpenRouter key.
-    if settings.playground_mode or settings.primary_llm_provider == "openrouter":
-        return "OpenRouter"
-    return "Google"
+    return catalog.PROVIDERS[_provider()].label
 
 
 def _default_models() -> tuple[str, str]:
-    if provider_name() == "Google":
-        return settings.google_model, settings.google_code_model
-    return settings.openrouter_model, settings.openrouter_model
+    provider = _provider()
+    return (
+        catalog.default_model(settings, provider, for_code=False),
+        catalog.default_model(settings, provider, for_code=True),
+    )
 
 
 async def _model_items() -> dict[str, str]:
-    if provider_name() == "Google":
+    if prices := catalog.PROVIDERS[_provider()].prices:
         return {
             f"{model} (${price_in:.2f} / ${price_out:.2f})": model
-            for model, (price_in, price_out) in GoogleClient.PRICES.items()
+            for model, (price_in, price_out) in prices.items()
         }
     items: dict[str, str] = {}
     for model in await openrouter_account.fetch_models():

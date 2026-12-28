@@ -49,7 +49,9 @@ def make_record(root: Path, files: dict[str, str], request: str) -> RunRecord:
         budget_remaining_tokens=0,
         budget_remaining_cost=0,
     )
-    return RunRecord(status, request, log, Trace(), models=("lite", "flash"))
+    return RunRecord(
+        status, request, log, Trace(), models=("google:lite", "google:flash")
+    )
 
 
 FILES = {
