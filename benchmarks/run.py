@@ -23,7 +23,7 @@ from benchmarks.report import RESULTS, Result, Results
 from benchmarks.tasks import NEW_TASKS, SETUPS, TASKS, Setup, Task
 from benchmarks.wallet import MeteredClient, Wallet
 from src.api.schemas import EventKind, RunResponse, WorkflowStatus
-from src.api.workflow_service import WorkflowService
+from src.api.workflow_service import PROVIDER_SILENT, WorkflowService
 from src.config import Settings, settings
 from src.demo import ScriptedLLM
 from src.llm.base_client import BaseLLMClient
@@ -172,6 +172,7 @@ async def benchmark(
             changes=[],
             findings=[],
             runs=[],
+            outages=[],
         )
 
     def save(spent_usd: float) -> None:
@@ -202,7 +203,9 @@ async def benchmark(
                 result = await attempt(task, setup, number, place, wallet, demo=demo)
             finally:
                 held[0] -= _RUN_RESERVE_USD
-            results["runs"].append(result)
+            # An outage says nothing about the agents, so the next start repeats it.
+            outage = result["reason"].startswith(PROVIDER_SILENT)
+            results["outages" if outage else "runs"].append(result)
             save(wallet.spent_usd)
             _say(f"{name}: {result} | total ${wallet.spent_usd:.3f}")
 
