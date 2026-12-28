@@ -36,7 +36,9 @@ class FakeGitHub:
         self.requests.append(request)
         path = request.url.path.removeprefix("/repos/me/products")
         assert path != request.url.path
-        key = (request.method, path.rstrip("/"))
+        if path.endswith("/"):
+            return httpx.Response(400, json={"message": "no such address"})
+        key = (request.method, path)
         if status := self.fail.pop(key, None):
             return httpx.Response(status, json={"message": "no"})
         body = json.loads(request.content) if request.content else {}
