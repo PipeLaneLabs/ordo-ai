@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install Poetry
         run: |
@@ -40,12 +42,30 @@ jobs:
       - name: Black
         run: poetry run black --check .
 
-      # Includes the security rules (S), which cover most of what Bandit checks
+      # Includes the security rules (S) and a limit on complexity
       - name: Ruff
         run: poetry run ruff check .
 
       - name: mypy
         run: poetry run mypy
+
+      - name: Code that nothing uses
+        run: poetry run vulture
+
+      - name: Packages that are missing or not needed
+        run: poetry run deptry .
+
+      # In environments of their own: the project does not depend on them
+      - name: Spelling
+        run: pipx run codespell==2.4.1
+
+      - name: Workflow files
+        run: |
+          pipx run --spec actionlint-py==1.7.12.25 actionlint
+          pipx run zizmor==1.33.1 --offline .github/workflows
+
+      - name: Known holes in the Python packages
+        run: poetry run pip-audit --progress-spinner off
 
   web:
     name: Web App
@@ -56,6 +76,8 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v6
         with:
@@ -72,6 +94,54 @@ jobs:
       # Checks the types too
       - run: npm run build
 
+      - run: npm audit --audit-level=high
+
+  browser:
+    name: Browser Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Poetry
+        run: |
+          curl -sSL https://install.python-poetry.org | python3 - --version 2.5.3
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'poetry'
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - run: poetry install --with dev
+
+      - name: Build the web app
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+
+      # The real server and pages, with the free demo run: no key is used
+      - name: What a person does, on a computer and a phone
+        working-directory: web
+        run: npm run e2e
+
+      - name: Keep the screenshots of a failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-tests
+          path: web/test-results/
+
   test:
     name: Test Suite
     runs-on: ubuntu-latest
@@ -81,10 +151,10 @@ jobs:
       OPENROUTER_API_KEY: sk-fake-key-for-testing
       GOOGLE_API_KEY: fake-google-key
       JWT_SECRET_KEY: fake-super-secret-key-for-testing-only
-      MINIO_SECRET_KEY: fake-minio-key
-      POSTGRES_PASSWORD: fake-password
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install Poetry
         run: |
@@ -100,41 +170,18 @@ jobs:
         # The project itself too, as in the README: it must not hide generated code
         run: poetry install --with dev
 
-      # The minimum coverage is in pyproject.toml
-      - name: Unit tests with coverage
+      # Unit, API, security, integration and end-to-end tests. The minimum
+      # coverage of all of them together is in pyproject.toml.
+      - name: Every Python test
         run: >
-          poetry run pytest tests/unit
-          --cov --cov-report=xml --cov-report=term-missing
-          --junitxml=reports/unit.xml --durations=10
-
-      - name: Integration, API, security and end-to-end tests
-        env:
-          RUN_GIT: "1"
-          RUN_E2E: "1"
-        run: |
-          git config --global user.email "ci@example.com"
-          git config --global user.name "ci"
-          poetry run pytest tests/integration tests/api tests/security tests/e2e \
-            tests/benchmarks \
-            --no-cov --junitxml=reports/integration.xml --durations=10
-
-      # The unit tests use a stand-in for Chainlit; this uses the real package
-      - name: Chat UI tests with the real Chainlit
-        env:
-          RUN_CHAINLIT_REAL: "1"
-        run: >
-          poetry run pytest
-          tests/unit/test_chainlit_app.py
-          tests/unit/test_chainlit_app_extended.py
-          tests/unit/test_chainlit_callbacks_extended.py
-          --no-cov --junitxml=reports/chainlit.xml
+          poetry run pytest --cov --cov-report=xml --cov-report=term-missing
+          --benchmark-disable --junitxml=reports/tests.xml --durations=10
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: ./coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
-          flags: unittests
           fail_ci_if_error: false
 
       - name: Upload test reports

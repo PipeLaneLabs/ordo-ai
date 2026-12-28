@@ -17,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       
       # 1. MODERN CACHING
@@ -92,6 +93,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Built fresh, because the base image changes between releases
       - name: Build the API image
@@ -113,6 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0  # Full history
       
       - name: TruffleHog Deep Scan

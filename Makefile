@@ -1,90 +1,40 @@
-# ==============================================================================
-# 🛠️ MULTI-TIER AGENT ECOSYSTEM - Development Makefile
-#
-# Usage:
-#   make setup          - Install dependencies and setup pre-commit hooks
-#   make demo           - Run one whole workflow offline, without API keys
-#   make run            - Start the FastAPI application locally
-#   make test           - Run all tests and generate coverage report
-#   make lint           - Run all code quality checks (black, ruff, mypy)
-#   make format         - Auto-format code with black and ruff
-#   make security-scan  - Run bandit security scanner
-#   make clean          - Remove temporary files and caches
-# ==============================================================================
+# The commands of this project. "make" lists them.
 
-# ==============================================================================
-# ⚙️ SETUP & INSTALLATION
-# ==============================================================================
+.DEFAULT_GOAL := help
+.PHONY: help setup run demo test e2e lint format
 
-.PHONY: setup
-setup:
-	@echo "🚀 Initializing the project..."
-	@poetry install
-	@echo "🤝 Installing git hooks..."
-	@poetry run pre-commit install --hook-type commit-msg
-	@poetry run pre-commit install
-	@echo "✅ Setup complete! Environment is ready."
+help: ## List the commands
+	@grep -E '^[a-z0-9]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 10
 
-# ==============================================================================
-# ▶️ APPLICATION EXECUTION
-# ==============================================================================
+setup: ## Install everything, with the Git hooks
+	poetry install
+	poetry run pre-commit install --hook-type pre-commit --hook-type commit-msg
+	npm --prefix web ci
 
-.PHONY: demo
-demo:
-	@poetry run python -m src.demo
+run: ## Build the web app and start the server on http://localhost:8000
+	npm --prefix web run build
+	poetry run uvicorn src.main:app --port 8000 --reload
 
-.PHONY: run
-run:
-	@echo "🚀 Starting FastAPI application on http://localhost:8000"
-	@poetry run uvicorn src.main:app --host 127.0.0.1 --port 8000 --reload
+demo: ## Run a whole workflow offline, without a key
+	poetry run python -m src.demo
 
-# ==============================================================================
-# 🧪 TESTING & QUALITY ASSURANCE
-# ==============================================================================
+test: ## Run every test except the browser tests, and measure coverage
+	poetry run pytest --cov
+	npm --prefix web test
 
-.PHONY: test
-test:
-	@echo "🧪 Running test suite..."
-	@poetry run pytest tests/ --cov=src
+e2e: ## Use the built app in a real browser
+	npm --prefix web run build
+	npm --prefix web run e2e
 
-.PHONY: lint
-lint:
-	@echo "🔍 Running code quality checks..."
-	@echo "--- Checking formatting with Black..."
-	@poetry run black --check .
-	@echo "--- Linting with Ruff..."
-	@poetry run ruff check .
-	@echo "--- Type-checking with MyPy..."
-	@poetry run mypy
-	@echo "✅ All checks passed!"
+lint: ## Every check that needs no test run
+	poetry run black --check .
+	poetry run ruff check .
+	poetry run mypy
+	poetry run vulture
+	poetry run deptry .
+	npm --prefix web run lint
 
-.PHONY: format
-format:
-	@echo "🎨 Auto-formatting code..."
-	@poetry run black .
-	@poetry run ruff check --fix .
-	@echo "✅ Formatting complete."
-
-.PHONY: security-scan
-security-scan:
-	@echo "🛡️ Running security scan with Bandit..."
-	@poetry run bandit -r src/ -c .bandit -f json -o bandit-report.json
-	@echo "📄 Bandit report:"
-	@cat bandit-report.json || true
-
-# ==============================================================================
-# 🧹 HOUSEKEEPING
-# ==============================================================================
-
-.PHONY: clean
-clean:
-	@echo "🧹 Cleaning up temporary files and caches..."
-	@find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-	@find . -type d -name ".mypy_cache" -exec rm -rf {} + 2>/dev/null || true
-	@find . -type d -name ".pytest_cache" -exec rm -rf {} + 2>/dev/null || true
-	@find . -type d -name ".ruff_cache" -exec rm -rf {} + 2>/dev/null || true
-	@rm -f .coverage
-	@rm -rf htmlcov/
-	@rm -f bandit-report.json
-	@echo "✅ Clean-up complete."
-old_string:
+format: ## Format the code and fix what a tool can fix
+	poetry run black .
+	poetry run ruff check --fix .
+	npm --prefix web run format

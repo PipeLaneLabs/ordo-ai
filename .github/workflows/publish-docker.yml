@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # ----------------------------------------------------------------
       # FIX 1: Set up Buildx (Required for Caching)

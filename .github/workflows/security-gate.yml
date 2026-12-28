@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           # CRITICAL FIX 1: Fetch full history so the action can compare commits
           fetch-depth: 0 
       
@@ -43,6 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           # Scan only the PR changes (not full history for speed)
           fetch-depth: 0
       

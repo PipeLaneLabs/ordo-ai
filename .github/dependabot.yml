@@ -1,13 +1,13 @@
 version: 2
 updates:
-  # 📦 Python dependencies (Poetry)
+  # Python (Poetry)
   - package-ecosystem: "pip"
     directory: "/"
-    target-branch: "dev" # Updates go to Alpha tier first
+    target-branch: "dev"
     schedule:
       interval: "daily"
       time: "00:00"
-      timezone: "Etc/UTC" # Good practice to be explicit
+      timezone: "Etc/UTC"
     groups:
       # Groups all python updates into a single PR to reduce noise
       dependencies:
@@ -40,12 +40,24 @@ updates:
       prefix: "fix"
       include: "scope"
 
-  # 🤖 GitHub Actions updates
+  # The monitoring images in docker-compose.yml
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "fix"
+      include: "scope"
+
+  # GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
     target-branch: "dev"
     schedule:
-      interval: "weekly"  # FIXED: Added closing quote
+      interval: "weekly"
       day: "saturday"
       time: "00:00"
       timezone: "Etc/UTC"

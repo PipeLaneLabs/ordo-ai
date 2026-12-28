@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
 
       - name: Install Poetry
@@ -39,12 +40,9 @@ jobs:
 
       - name: Run the benchmarks
         env:
-          RUN_PERFORMANCE: "1"
           OPENROUTER_API_KEY: sk-fake-key-for-testing
           GOOGLE_API_KEY: fake-google-key
           JWT_SECRET_KEY: fake-super-secret-key-for-testing-only
-          POSTGRES_PASSWORD: fake-password-for-testing
-          MINIO_SECRET_KEY: fake-minio-key-for-testing
         run: >
           poetry run pytest tests/performance -v --benchmark-only
           --benchmark-json=benchmark-results.json --benchmark-min-rounds=5
