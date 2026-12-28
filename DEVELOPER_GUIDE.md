@@ -11,9 +11,8 @@
 3. [Running the Application](#running-the-application)
 4. [Testing](#testing)
 5. [Code Standards](#code-standards)
-6. [Database Migrations](#database-migrations)
-7. [Debugging](#debugging)
-8. [Common Issues](#common-issues)
+6. [Debugging](#debugging)
+7. [Common Issues](#common-issues)
 
 ---
 
@@ -50,13 +49,10 @@ docker-compose up -d
 # 4. Initialize database
 docker-compose exec agent-api bash scripts/init_db.sh
 
-# 5. Run migrations
-docker-compose exec agent-api bash scripts/run_migrations.sh
-
-# 6. Verify health
+# 5. Verify health
 docker-compose exec agent-api bash scripts/health_check.sh
 
-# 7. Access the application
+# 6. Access the application
 # FastAPI: http://localhost:8000
 # Chainlit UI: http://localhost:8080
 # Prometheus: http://localhost:9090
@@ -91,9 +87,6 @@ docker-compose up -d postgres redis
 
 # 5. Initialize database
 bash scripts/init_db.sh
-
-# 6. Run migrations
-bash scripts/run_migrations.sh
 ```
 
 ### Docker Development
@@ -334,59 +327,6 @@ def process_workflow(workflow_id: str, config: dict) -> dict:
 
 ---
 
-## Database Migrations
-
-### Creating a Migration
-
-```bash
-# Generate a new migration
-alembic revision --autogenerate -m "Add new_column to users table"
-
-# Edit the generated file in migrations/versions/
-# Then apply it
-alembic upgrade head
-```
-
-### Running Migrations
-
-```bash
-# Upgrade to latest version
-alembic upgrade head
-
-# Upgrade to specific version
-alembic upgrade 001
-
-# Downgrade one version
-alembic downgrade -1
-
-# Downgrade to specific version
-alembic downgrade 001
-
-# View migration history
-alembic history --verbose
-
-# View current version
-alembic current
-```
-
-### Using Migration Scripts
-
-```bash
-# Initialize database
-bash scripts/init_db.sh
-
-# Run migrations
-bash scripts/run_migrations.sh upgrade
-
-# Check migration status
-bash scripts/run_migrations.sh status
-
-# Rollback to previous version
-bash scripts/run_migrations.sh downgrade 001
-```
-
----
-
 ## Debugging
 
 ### Enable Debug Logging
@@ -481,16 +421,6 @@ kill -9 <PID>
 docker-compose -f docker-compose.yml up -d -p 8001:8000
 ```
 
-### Issue: Migration Fails
-
-**Symptoms:** `alembic.util.exc.CommandError: Can't locate revision identified by`
-
-**Solutions:**
-1. Check migration files exist: `ls migrations/versions/`
-2. Verify database is accessible
-3. Check migration history: `alembic history --verbose`
-4. Reset database: `docker-compose down -v && docker-compose up -d`
-
 ### Issue: Tests Fail with Import Errors
 
 **Symptoms:** `ModuleNotFoundError: No module named 'src'`
@@ -536,7 +466,6 @@ pytest tests/
 - [Chainlit Documentation](https://docs.chainlit.io/)
 - [LangGraph Documentation](https://langchain-ai.github.io/langgraph/)
 - [PostgreSQL Documentation](https://www.postgresql.org/docs/)
-- [Alembic Documentation](https://alembic.sqlalchemy.org/)
 - [pytest Documentation](https://docs.pytest.org/)
 
 ---

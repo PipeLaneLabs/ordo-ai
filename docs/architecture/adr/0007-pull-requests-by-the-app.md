@@ -19,4 +19,4 @@ The last step of the epic takes finished code to GitHub. The commit agent would 
 - One server serves one repository.
 - If the repository has its own workflows, they run the generated code on the pull request, outside this app's sandbox. Use a repository whose workflows have no secrets.
 - A failure can leave a branch behind. The next try uses it again.
-- The commit agent is not needed any more (D-05).
+- The commit agent was not needed any more, and is removed.

@@ -76,7 +76,6 @@ class Settings(BaseSettings):
     enable_documentation_agent: bool = Field(
         default=True, description="Enable Documentation Agent"
     )
-    enable_commit_agent: bool = Field(default=False, description="Enable Commit Agent")
 
     # Human Approval Gates
     human_approval_tier_0: bool = Field(
