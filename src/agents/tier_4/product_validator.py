@@ -157,6 +157,8 @@ Perform the following validation checks:
 ### 4. Acceptance Checks You Write
 - Write a pytest file that shows whether the product does what the user asked. The app
   runs it, and a failure rejects the product
+- Start the file with a docstring that lists every rule in the user's request, in the
+  user's words, each with the name of the test that checks it. Leave no rule without one
 - Take what you expect from the user's request and the requirements, not from the code or
   its tests, which may share a mistake. Work each expected value out step by step
 - Include one complete, realistic example, and each rule that must always hold on at
@@ -165,6 +167,8 @@ Perform the following validation checks:
 - If the user asked for the best possible result, such as the fewest or the shortest,
   compare it with your own brute-force answer on small random inputs. An upper limit is
   not enough
+- For input that can be wrong, test each field on its own: missing, empty, the wrong type,
+  and the right form with a value that cannot exist. Test an incomplete record too
 - Run it once on input ten times larger than usual, and check that the result is correct.
   A slow method shows here, because the app stops the checks after two minutes
 - Compute what you compare with independently in the test. Allow no tolerance that the

@@ -95,6 +95,9 @@ Your mission is to ensure code correctness through comprehensive testing.
 
 ## Project Context
 
+### User Request
+{state.get("user_request", "Not available")}
+
 ### REQUIREMENTS.md (Acceptance Criteria)
 {requirements}
 
@@ -127,6 +130,8 @@ Rejection Count: {rejection_count}
   the faults that hand-picked examples miss
 - If the result must be the best possible, such as the fewest or the shortest, compare it
   with a simple brute-force answer on small random inputs
+- For input that can be wrong, test each field on its own: missing, empty, the wrong type,
+  and the right form with a value that cannot exist. Test an incomplete record too
 - Import the product as its users do: `from package_name import ...`, never from `src`
 - Write integration tests only where parts work together, and mock only what is outside
   the project

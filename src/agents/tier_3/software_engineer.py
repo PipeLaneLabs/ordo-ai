@@ -167,7 +167,9 @@ Rejection Count: {rejection_count}
 1. **Type Hints:** All functions MUST have type hints for arguments and return values
 2. **Docstrings:** Google-style docstrings for all classes and public functions
 3. **Error Handling:** Reject bad input with a clear message. Catch an exception only
-   where you can do something useful about it
+   where you can do something useful about it. A value is valid only if it means
+   something: parse it with the standard library, and do not judge it by its pattern.
+   An incomplete record must not crash the program
 4. **Exactness:** Parts must add up to the whole. When you divide or round, decide where
    the remainder goes; never drop it. Use `Decimal` or whole units for money. Where the
    best possible result is required, use a method that guarantees it, not a greedy one,

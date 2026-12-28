@@ -11,6 +11,7 @@ import re
 import sys
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -56,6 +57,27 @@ PROJECT_RULES = """
   asked for.
 - Never claim that a tool, scan or test was run. You cannot run any.
 """
+
+# What a generated project can use besides the standard library: its checks run without a
+# network, so nothing can be installed for them.
+_LIBRARIES = (
+    "aiofiles",
+    "fastapi",
+    "httpx",
+    "prometheus_client",
+    "pydantic",
+    "pydantic_settings",
+    "pytest",
+    "pytest_asyncio",
+    "sqlalchemy",
+    "structlog",
+)
+
+
+def available_libraries() -> list[str]:
+    """Return the libraries that generated code and its tests can import here."""
+    return [name for name in _LIBRARIES if find_spec(name)]
+
 
 # The model ran out of room before it finished.
 _CUT_OFF = "length"
@@ -155,7 +177,12 @@ class BaseAgent(ABC):
             AgentRejectionError: If agent rejects task, or its reply is cut off twice
         """
         prompt = await self._build_prompt(state, **kwargs)
-        prompt += f"{PROJECT_RULES}- Today is {datetime.now(UTC):%Y-%m-%d}.\n"
+        prompt += (
+            f"{PROJECT_RULES}- The code and its tests can import the standard library "
+            f"and only these packages: {', '.join(available_libraries())}. Nothing "
+            "else can be installed, so do not use or require it.\n"
+            f"- Today is {datetime.now(UTC):%Y-%m-%d}.\n"
+        )
         prompt += await self._rework_notes(state)
 
         response, charged_state = await self._call_llm(prompt, self.token_budget, state)

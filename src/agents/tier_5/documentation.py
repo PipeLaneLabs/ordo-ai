@@ -6,6 +6,7 @@ API_REFERENCE.md, and TROUBLESHOOTING.md based on project artifacts.
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from typing import Any, ClassVar
@@ -29,6 +30,26 @@ def _lists_definition(block: str, source: str) -> bool:
     """Tell whether a code block shows part of the product, and is no example."""
     match = _DEFINITION.match(block)
     return bool(match and re.search(rf"\b{match[1]} {match[2]}\b", source))
+
+
+def _explaining(code: str) -> str:
+    """Make each failing ``assert`` name the value that the code really returned."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return code  # Fails when it runs, with Python's own message
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Assert)
+            and node.msg is None
+            and isinstance(node.test, ast.Compare)
+        ):
+            claim = ast.Constant(
+                f"{ast.unparse(node.test)} is wrong. The left side is "
+            )
+            value = ast.Call(ast.Name("repr", ast.Load()), [node.test.left], [])
+            node.msg = ast.BinOp(claim, ast.Add(), value)
+    return ast.unparse(tree)
 
 
 class DocumentationAgent(BaseAgent):
@@ -177,6 +198,8 @@ Leave out a file that the project does not need.
 3. **Runnable examples:** the app runs all ```python blocks of a file together, in order,
    and rejects the document if one fails. Import by the package name, and show
    results with `assert`, which the app checks, not in a comment, which nothing checks.
+   Where the order of a result does not matter, compare it with `sorted` or as a set.
+   If an example failed, the app names the real value: correct the example and its text
    Put signatures in the text, not in a block. Install with `pip install .`, test with
    `pip install -e ".[dev]"` and `pytest`
 4. **Be plain:** simple language, with examples that run as they are
@@ -264,7 +287,7 @@ Generate the documentation now.
             if not code:
                 continue
             result = await self.workspace.run(
-                [sys.executable, "-c", code],
+                [sys.executable, "-c", _explaining(code)],
                 timeout_seconds=_EXAMPLE_SECONDS,
                 import_src=True,
             )

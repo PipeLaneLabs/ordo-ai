@@ -6,12 +6,15 @@
 
 - **A web app** at `http://localhost:8000`: describe what you want, watch the 14 stages live, read every file and what changed between attempts, comment on a line, and approve or send the work back. It works on a phone, and a demo run in it is free.
 - **A log window** for every run: each model call with its full prompt and answer, each tool run with its output and exit code, and each decision, with time, tokens and cost. It follows a run live, and can be searched.
-- **[Published results](../results.md)**: three fixed tasks, each built twice with two choices of models, and judged by checks that the agents never see.
+- **[Published results](../results.md)**: three fixed tasks, each built twice with two choices of models, and judged by checks that the agents never see. Two versions are measured so far.
 - **A sandbox** for generated code: it can use only its own project folder, has no network, and cannot reach the app or its keys. Without a working sandbox, the app does not start. This needs Linux 6.2 or later: use Docker or a codespace on Windows and macOS.
 - `POST /auth/login`, and routes for the list of runs, their steps, files, download, sending back and stopping.
 
 ### Fixed
 
+- The product check lists every rule of the request with a test for each, and tests try impossible values. Before, three of four sales reports accepted dates that do not exist.
+- An agent whose guide has a wrong example sees the real value. Before, it could only guess again.
+- Agents know which libraries they can import. Before, a run could end over a library that the sandbox does not have.
 - The summary of a finished run is readable on a phone. Before, its facts were squeezed into a narrow column.
 - A program that a generated test leaves running is stopped when its tool ends.
 - Stopping a run also stops the tool that it is running. Before, the tool ran on.

@@ -4,6 +4,7 @@
   "limit_usd": 4.0,
   "run_limit_usd": 0.6,
   "spent_usd": 1.6862,
+  "changes": [],
   "findings": [
     "**Bad dates got through** in all three wrong sales reports. One tool checked only how a date looks, so it accepted a month 13. The other two did not check dates at all. The request asks to leave out invalid values, and the agents' own tests did not show the mistake.",
     "**A false claim:** one expense splitter says that it finds the fewest payments, but the function with that name only calls the simple method.",

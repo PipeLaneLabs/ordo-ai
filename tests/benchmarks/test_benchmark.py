@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from benchmarks import wallet as wallet_module
-from benchmarks.report import PAGE, RESULTS, Result, Results, render
+from benchmarks.report import PAGE, Result, Results, load, render
 from benchmarks.run import benchmark
 from benchmarks.tasks import SETUPS, TASKS
 from benchmarks.wallet import MeteredClient, Wallet
@@ -138,25 +138,36 @@ def test_the_page_hides_no_failure() -> None:
         make_run(attempt=2, correct=False, checks="1 failed"),
         make_run(task="fairsplit", **stopped),
     ]
-    page = render(
-        Results(
-            date="2026-12-27",
-            version="1",
-            limit_usd=4,
-            run_limit_usd=0.6,
-            spent_usd=0.61,
-            findings=["The agents forgot the date."],
-            runs=runs,
-        )
+    old = Results(
+        date="2026-12-26",
+        version="v1",
+        limit_usd=4,
+        run_limit_usd=0.6,
+        spent_usd=0.2,
+        changes=[],
+        findings=[],
+        runs=[make_run(correct=False)],
     )
+    new = Results(
+        date="2026-12-26",
+        version="v2",
+        limit_usd=4,
+        run_limit_usd=0.6,
+        spent_usd=0.61,
+        changes=["The agents read the request."],
+        findings=["The agents forgot the date."],
+        runs=runs,
+    )
+    page = render([new, old])
     assert "**1 of 3 runs gave a finished and correct product.**" in page
     assert f"| {SETUPS[0].name} | 1 of 3 | 1 | $0.20 | 1m 40s |" in page
     assert "**Finished, but wrong** (1 failed)" in page
     assert "**Stopped** at quality: a / b" in page
     assert f"| {SETUPS[1].name} | not run |" in page
     assert "- The agents forgot the date." in page
+    assert "| `v1` | 0 of 1 | 0 of 1 | not run | $0.20 |" in page
+    assert "- The agents read the request." in page
 
 
-@pytest.mark.skipif(not RESULTS.exists(), reason="nothing is measured yet")
 def test_the_published_page_matches_the_numbers() -> None:
-    assert PAGE.read_text("utf-8") == render(json.loads(RESULTS.read_text("utf-8")))
+    assert PAGE.read_text("utf-8") == render(load())
