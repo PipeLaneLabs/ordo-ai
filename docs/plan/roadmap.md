@@ -14,8 +14,8 @@ Someone describes a feature, watches the agents build it, reviews the changes an
 
 ## Next
 
-1. Open the first real pull request.
-2. Measure tasks that the agents were not improved on. The [results](../results.md) come from the same three tasks twice.
+1. Use the pull request button against GitHub itself. The first real pull request had the app's files and text, but was pushed by hand.
+2. Try OpenAI with a real key, and measure models from the other providers. The [results](../results.md) are only for Google Gemini.
 
 ## Debt register
 

@@ -4,11 +4,11 @@
   "new_tasks": true,
   "limit_usd": 1.91,
   "run_limit_usd": 0.6,
-  "spent_usd": 1.3396,
+  "spent_usd": 2.3965,
   "changes": [],
   "findings": [
-    "Both runs repaired their own work: a check sent it back two or three times, for code that was too complex, and for tests that failed or covered too little.",
-    "Six runs were planned. The other four did not start, because less money was left than one run may cost. So the calculator and the to-do list have one run each, and the free-slots task has none."
+    "Every run repaired its own work: a check sent it back one to three times. The reasons were functions that were too complex, code that broke a lint rule, tests that failed and tests that covered too little.",
+    "Only the default pair of models was measured on these tasks, with two runs each."
   ],
   "runs": [
     {
@@ -38,6 +38,62 @@
       "seconds": 186,
       "tokens": 134900,
       "cost_usd": 0.2965
+    },
+    {
+      "task": "freeslots",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 1,
+      "finished": true,
+      "correct": true,
+      "stopped_at": "",
+      "reason": "",
+      "checks": "16 passed",
+      "rejections": 1,
+      "seconds": 124,
+      "tokens": 105911,
+      "cost_usd": 0.2083
+    },
+    {
+      "task": "calc",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 2,
+      "finished": true,
+      "correct": true,
+      "stopped_at": "",
+      "reason": "",
+      "checks": "29 passed",
+      "rejections": 2,
+      "seconds": 159,
+      "tokens": 137708,
+      "cost_usd": 0.2845
+    },
+    {
+      "task": "todo",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 2,
+      "finished": true,
+      "correct": true,
+      "stopped_at": "",
+      "reason": "",
+      "checks": "9 passed",
+      "rejections": 3,
+      "seconds": 226,
+      "tokens": 181628,
+      "cost_usd": 0.3771
+    },
+    {
+      "task": "freeslots",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 2,
+      "finished": true,
+      "correct": true,
+      "stopped_at": "",
+      "reason": "",
+      "checks": "16 passed",
+      "rejections": 1,
+      "seconds": 109,
+      "tokens": 97482,
+      "cost_usd": 0.187
     }
   ],
   "outages": [
