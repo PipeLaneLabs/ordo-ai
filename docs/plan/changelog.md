@@ -10,6 +10,10 @@
 - **A sandbox** for generated code: it can use only its own project folder, has no network, and cannot reach the app or its keys. Without a working sandbox, the app does not start. This needs Linux 6.2 or later: use Docker or a codespace on Windows and macOS.
 - `POST /auth/login`, and routes for the list of runs, their steps, files, download, sending back and stopping.
 
+### Removed
+
+- Code that nothing used: the commit agent with `ENABLE_COMMIT_AGENT`, the PostgreSQL checkpoints with their migrations, five functions of the deviation handler, and the first demo page. One of those functions reported that it had restored earlier work when it had not.
+
 ### Fixed
 
 - The product check lists every rule of the request with a test for each, and tests try impossible values. Before, three of four sales reports accepted dates that do not exist.

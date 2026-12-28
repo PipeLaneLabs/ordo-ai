@@ -43,6 +43,9 @@ from src.storage.workspace import Workspace
 
 logger = structlog.get_logger()
 
+# How the reason starts when a run ended because of the model provider
+PROVIDER_SILENT = "The model provider did not answer"
+
 # Makes the factory for a run from before a restart: demo or not, and its two models.
 Rebuild = Callable[..., ControllerFactory]
 # What began the present stretch of work is behind these two in the log.
@@ -496,8 +499,9 @@ def _explain(error: Exception) -> str:
         code = error.details.get("status_code")
         reasons = {401: "the key was refused", 403: "the key was refused"}
         reasons[429] = "the limit or the credit of the key is used up"
+        reasons[503] = "the model is busy, so try again in a few minutes"
         reason = reasons.get(code) if isinstance(code, int) else None
-        return f"The model provider did not answer: {reason or 'see the server log'}."
+        return f"{PROVIDER_SILENT}: {reason or 'see the server log'}."
     return "Something went wrong in the app. The server log has the reason."
 
 

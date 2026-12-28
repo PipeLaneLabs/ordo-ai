@@ -26,7 +26,8 @@ nothing else.
 - **Rejections** are the times that a check sent work back.
 - A script approved the two steps where a person decides, without a look at the work.
 - A run stopped if it cost more than ${run_limit:.2f}.
-- Every run counts, and none was repeated because it failed.
+- Every run counts, with one exception: if Google's service did not answer, the run says \
+nothing about the agents. It is repeated, and this page says how often that happened.
 - These are few runs on small tasks. They show what to expect, not an exact rate.
 
 To repeat it, which costs money: `python -m benchmarks.run --limit-usd 4`. The raw \
@@ -66,6 +67,8 @@ class Results(TypedDict):
     # What a person found in the logs of the runs that did not work
     findings: list[str]
     runs: list[Result]
+    # Runs that ended because the model's provider did not answer; each is repeated
+    outages: list[Result]
 
 
 def worked(run: Result) -> bool:
@@ -159,10 +162,19 @@ def _unseen(results: Results) -> list[str]:
         *(_run_row(run) for run in sorted(runs, key=_order)),
         "",
         *(f"- {finding}" for finding in results["findings"]),
+        *_outages(results),
         "",
         "Everything below is about the first three tasks.",
         "",
     ]
+
+
+def _outages(results: Results) -> list[str]:
+    count = len(results["outages"])
+    if not count:
+        return []
+    what = "1 more run" if count == 1 else f"{count} more runs"
+    return [f"- {what} ended because Google's service did not answer. Not counted."]
 
 
 def _history(results: Results, earlier: list[Results]) -> list[str]:
