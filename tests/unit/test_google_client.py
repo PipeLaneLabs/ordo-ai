@@ -11,6 +11,7 @@ import pytest
 
 from src.exceptions import LLMProviderError
 from src.llm.google_client import GoogleClient
+from src.llm.openai_client import OpenAIClient
 
 KEY = "test-google-key"
 Google = Callable[..., list[httpx.Request]]
@@ -123,3 +124,24 @@ async def test_newer_models_get_no_temperature(
     await client.generate("Hi", model="gemini-3.8-flash")
 
     assert "temperature" not in json.loads(seen[0].content)
+
+
+@pytest.mark.asyncio
+async def test_openai_gets_the_fields_that_its_models_accept(google: Google) -> None:
+    settings = SimpleNamespace(openai_api_key=KEY, openai_model="gpt-6-luna")
+    client = OpenAIClient(settings)  # type: ignore[arg-type]
+    seen = google(REPLY)
+
+    response = await client.generate("Hi", max_tokens=500, temperature=0.2)
+
+    assert seen[0].url == "https://api.openai.com/v1/chat/completions"
+    assert seen[0].headers["Authorization"] == f"Bearer {KEY}"
+    assert json.loads(seen[0].content) == {
+        "model": "gpt-6-luna",
+        "messages": [{"role": "user", "content": "Hi"}],
+        "max_completion_tokens": 500,
+        "reasoning_effort": "low",
+    }
+    assert response.provider == "openai"
+    # 2,000 tokens in at $0.10, and 2,000 out at $0.50, per million
+    assert response.cost_usd == pytest.approx(0.0012)

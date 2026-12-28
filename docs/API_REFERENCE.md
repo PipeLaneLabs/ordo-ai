@@ -33,7 +33,7 @@ poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_se
 | `POST /workflow/{id}/approve` | Approve or reject at an approval gate | 200 |
 | `GET /workflow/{id}/budget` | Tokens and cost, used and remaining | 200 |
 | `GET /workflow` | Every workflow since the server started | 200 |
-| `GET /workflow/options` | The models on offer, with list prices | 200 |
+| `GET /workflow/options` | The providers whose key is set, their models with list prices, and the roles | 200 |
 | `GET /workflow/{id}` | The status, and every step with its reasons and tool results | 200 |
 | `GET /workflow/{id}/files` | Every version of every file | 200 |
 | `GET /workflow/{id}/logs` | Every model call and tool run, also those that still run | 200 |
@@ -44,7 +44,7 @@ poetry run python -c "from src.auth.jwt_handler import jwt_service; print(jwt_se
 | `POST /workflow/{id}/pull-request` | Send finished code to GitHub | 200 |
 | `POST /workflow/{id}/stop` | Stop it, so that it spends no more | 200 |
 
-**Start** takes `{"user_request": "Create a function that ..."}` and returns the status object. Add `model` and `code_model` to choose models, or `"demo": true` for the scripted example, which is free and ignores your request.
+**Start** takes `{"user_request": "Create a function that ..."}` and returns the status object. Add `model` and `code_model` to choose models, and `role_models` for single roles, such as `{"tier_3_engineer": "openai:gpt-6.2-sol"}`. Take the IDs from `/workflow/options`. Send `"demo": true` for the scripted example, which is free and ignores your request.
 
 **Status** returns:
 

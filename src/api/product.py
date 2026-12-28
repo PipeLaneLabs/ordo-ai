@@ -7,6 +7,7 @@ import textwrap
 from src.api.github import PullRequest
 from src.api.run_archive import RunRecord
 from src.api.schemas import Check, EventKind
+from src.llm import catalog
 from src.storage.project_files import CI_WORKFLOW
 
 _CI = ".github/workflows/ci.yml"
@@ -62,7 +63,8 @@ def _body(record: RunRecord, count: int) -> str:
     if record.demo:
         made_by = "This is the scripted demo: no model was asked, and it cost nothing."
     else:
-        models = " and ".join(f"`{name}`" for name in dict.fromkeys(record.models))
+        used = map(catalog.model_name, [*record.models, *record.role_models.values()])
+        models = " and ".join(f"`{name}`" for name in dict.fromkeys(used))
         cost = record.status.budget_used_cost
         made_by = f"Written by {models}, for ${cost:.2f} at list prices."
     return "\n".join(

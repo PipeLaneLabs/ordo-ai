@@ -1,5 +1,5 @@
 import { ArrowLeft, CircleStop, Download, FastForward, ScrollText } from "lucide-react";
-import { duration, money, tokens } from "./format";
+import { duration, modelName, money, tokens } from "./format";
 import { useAction, useNow } from "./hooks";
 import { isLive } from "./stages";
 import { StatusPill } from "./StatusPill";
@@ -77,8 +77,17 @@ function Numbers({ run, recorded }: { run: Run; recorded: boolean }) {
   const seconds = recorded
     ? run.events.reduce((sum, e) => sum + e.seconds, 0)
     : ((running ? now : last) - Date.parse(run.created_at)) / 1000;
+  const models = [...new Set([run.model, run.code_model, ...Object.values(run.role_models ?? {})])];
   return (
     <dl className="numbers">
+      {!run.demo && (
+        <div className="models" title={models.map(modelName).join(", ")}>
+          <dt>{models.length > 1 ? "Models" : "Model"}</dt>
+          <dd>
+            {models.length > 2 ? `${models.length} models` : models.map(modelName).join(" + ")}
+          </dd>
+        </div>
+      )}
       <div>
         <dt>Time</dt>
         <dd>{duration(seconds)}</dd>

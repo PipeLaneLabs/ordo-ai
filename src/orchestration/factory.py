@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import structlog
@@ -53,8 +54,11 @@ _AGENTS: dict[str, type[BaseAgent]] = {
     DEVIATION_NODE: DeviationHandlerAgent,
 }
 
-# The agents that write code or judge work, which may use a model of their own.
-_CODE_AGENTS = frozenset(
+# Every role that asks a model, in the order of the work.
+ROLES = tuple(_AGENTS)
+
+# The roles that write code or judge work, which may use a stronger model.
+CODE_ROLES = frozenset(
     {
         "tier_1_validator",
         "tier_3_engineer",
@@ -88,6 +92,7 @@ def build_controller(
     llm_client: BaseLLMClient | None = None,
     budget_guard: BudgetGuard | None = None,
     code_llm_client: BaseLLMClient | None = None,
+    role_llms: Mapping[str, BaseLLMClient] | None = None,
 ) -> OrchestrationController:
     """Create a controller whose agents share one new workspace.
 
@@ -101,6 +106,7 @@ def build_controller(
         budget_guard: Shared guard, so the monthly limit spans workflows.
         code_llm_client: Client for the agents that write or judge code (default:
             ``llm_client``, or the configured code model).
+        role_llms: Clients for single roles, which replace the two above.
 
     Raises:
         ConfigurationError: If the sandbox is required and cannot run here.
@@ -118,7 +124,7 @@ def build_controller(
     for node, agent in _AGENTS.items():
         recorder = trace.for_stage(node)
         agents[node] = agent(
-            code_llm if node in _CODE_AGENTS else llm,
+            (role_llms or {}).get(node) or (code_llm if node in CODE_ROLES else llm),
             guard,
             settings,
             workspace=Workspace(

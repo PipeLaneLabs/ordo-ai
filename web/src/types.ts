@@ -85,6 +85,8 @@ interface RunBase {
 export interface Run extends RunBase {
   model: string;
   code_model: string;
+  /** Roles with a model of their own; missing in older recordings. */
+  role_models?: Record<string, string>;
   running_stage: string | null;
   failure: string | null;
   /** Missing in a recording from before the app could open one. */
@@ -103,11 +105,29 @@ export interface Revision {
 }
 export type Files = Record<string, Revision[]>;
 
-export interface Options {
-  provider: string;
+export interface Provider {
+  id: string;
+  label: string;
   model: string;
   code_model: string;
-  models: { id: string; price_in: number; price_out: number }[];
+}
+
+export interface Model {
+  /** The provider and the name, such as google:gemini-x. */
+  id: string;
+  provider: string;
+  name: string;
+  price_in: number;
+  price_out: number;
+}
+
+export interface Options {
+  /** Only those whose key is set. The default one is first. */
+  providers: Provider[];
+  models: Model[];
+  roles: { id: string; writes_code: boolean }[];
+  /** Pairs of model and code_model with published results. */
+  measured: [string, string][];
   demo_request: string;
   /** Where finished code can go; missing if it is not set up. */
   repository?: string | null;
@@ -118,6 +138,7 @@ export interface StartRequest {
   demo?: boolean;
   model?: string;
   code_model?: string;
+  role_models?: Record<string, string>;
 }
 export type Target = "code" | "documents";
 

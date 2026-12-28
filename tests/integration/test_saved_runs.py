@@ -11,6 +11,7 @@ import pytest
 
 from src.api.schemas import EventKind, RunResponse, WorkflowStatus
 from src.api.workflow_service import NotAwaitingApprovalError, WorkflowService
+from src.exceptions import ConfigurationError
 from src.observability.trace import LogKind
 from src.orchestration.controller import OrchestrationController
 from src.orchestration.nodes import DEVIATION_NODE, PIPELINE
@@ -113,6 +114,34 @@ async def test_a_waiting_run_looks_the_same_and_can_be_approved(
     service = await server.restart()
     assert service.run(run_id) == done
     assert service.files(run_id)["a.py"][0].text == "x = 1"
+
+
+async def test_a_run_goes_on_with_the_models_of_its_roles(server: Server) -> None:
+    models = ("google:a", "openai:b")
+    roles = {"tier_5_docs": "openai:c"}
+    run_id = server.service.start(
+        "Build it", models=models, role_models=roles
+    ).workflow_id
+    await server.settle(run_id)
+    service = await server.restart()
+    asked: list[dict[str, Any]] = []
+
+    def without_the_key(**chosen: Any) -> Any:
+        asked.append(chosen)
+
+        def build(_: str) -> OrchestrationController:
+            raise ConfigurationError("OPENAI_API_KEY", "the model needs a key")
+
+        return build
+
+    service._rebuild = without_the_key
+
+    with pytest.raises(NotAwaitingApprovalError, match="OPENAI_API_KEY"):
+        service.decide(run_id, approve=True)
+
+    assert asked[0] == {"demo": False, "models": models, "role_models": roles}
+    # Nothing is lost: with the key back, the person can still approve.
+    assert service.run(run_id).status is WorkflowStatus.APPROVAL_NEEDED
 
 
 async def test_a_waiting_run_can_be_sent_back_after_a_restart(server: Server) -> None:

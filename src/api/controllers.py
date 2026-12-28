@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import lru_cache
 
 from src.config import settings
@@ -21,21 +21,25 @@ def shared_budget_guard() -> BudgetGuard:
     return BudgetGuard()
 
 
-def default_models() -> tuple[str, str]:
-    """Return the model for most agents, and the one for those that write code."""
-    if settings.primary_llm_provider == "google":
-        return settings.google_model, settings.google_code_model
-    return settings.openrouter_model, settings.openrouter_model
+def with_models(
+    models: tuple[str, str], role_models: Mapping[str, str] | None = None
+) -> ControllerFactory:
+    """Return a factory for runs on these models, paid with the owner's keys.
 
-
-def with_models(models: tuple[str, str]) -> ControllerFactory:
-    """Return a factory for runs on these two models, paid with the owner's keys."""
+    Args:
+        models: The model for most agents, and the one for those that write code.
+        role_models: Other models for single roles.
+    """
     model, code_model = models
     return lambda workflow_id: build_controller(
         settings,
         workflow_id,
         llm_client=create_llm_client(settings, model=model),
         code_llm_client=create_llm_client(settings, model=code_model, for_code=True),
+        role_llms={
+            role: create_llm_client(settings, model=choice)
+            for role, choice in (role_models or {}).items()
+        },
         budget_guard=shared_budget_guard(),
     )
 
@@ -47,6 +51,8 @@ def demo_controller(workflow_id: str) -> OrchestrationController:
     )
 
 
-def rebuild(*, demo: bool, models: tuple[str, str]) -> ControllerFactory:
+def rebuild(
+    *, demo: bool, models: tuple[str, str], role_models: Mapping[str, str]
+) -> ControllerFactory:
     """Return the factory for a saved run, so that it goes on as it began."""
-    return demo_controller if demo else with_models(models)
+    return demo_controller if demo else with_models(models, role_models)

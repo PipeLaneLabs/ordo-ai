@@ -23,10 +23,10 @@ export function replay(recordings: Recording[], now: () => number = Date.now): S
   return {
     recorded: true,
     options: async () => ({
-      provider: "google",
-      model: first.model,
-      code_model: first.code_model,
+      providers: [],
       models: [],
+      roles: [],
+      measured: [],
       demo_request: first.user_request,
     }),
     list: async () =>

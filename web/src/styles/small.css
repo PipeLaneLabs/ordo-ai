@@ -54,7 +54,8 @@
     margin-left: auto;
     gap: 14px;
   }
-  .numbers dt {
+  .numbers dt,
+  .numbers .models {
     display: none;
   }
   .station {
@@ -87,9 +88,6 @@
   }
   .run-row .run-meta {
     grid-row: 3;
-  }
-  .model span {
-    display: none;
   }
   .model {
     padding: 0 8px;

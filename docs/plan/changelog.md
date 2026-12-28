@@ -5,8 +5,9 @@
 ### Added
 
 - **A web app** at `http://localhost:8000`: describe what you want, watch the 14 stages live, read every file and what changed between attempts, comment on a line, and approve or send the work back. It works on a phone, and a demo run in it is free.
+- **A model for each role**, from Google Gemini, OpenAI or OpenRouter. The app offers the providers whose key is set, and one key is enough. A tier can be set at once.
 - **A log window** for every run: each model call with its full prompt and answer, each tool run with its output and exit code, and each decision, with time, tokens and cost. It follows a run live, and can be searched.
-- **[Published results](../results.md)**: three fixed tasks, each built twice with two choices of models, and judged by checks that the agents never see. Two versions are measured so far.
+- **[Published results](../results.md)**: three fixed tasks, each built twice with two choices of models, and judged by checks that the agents never see. Two versions are measured so far. Two more tasks, which the agents were never improved on, have one run each.
 - **A sandbox** for generated code: it can use only its own project folder, has no network, and cannot reach the app or its keys. Without a working sandbox, the app does not start. This needs Linux 6.2 or later: use Docker or a codespace on Windows and macOS.
 - `POST /auth/login`, and routes for the list of runs, their steps, files, download, sending back and stopping.
 
@@ -47,7 +48,8 @@
 - On Google, the agents that write or judge code use a stronger model. Choose it with `GOOGLE_CODE_MODEL`.
 - The licence check no longer rejects a document that says "no GPL", or passes a GPL package because "none found" stands elsewhere.
 - Libraries get no logging, metrics or tracing, and the dependency document no longer claims a security scan that nobody ran.
-- **Google AI Studio is the default provider**, and OpenRouter is used only if you ask for it. The app does not start without `GOOGLE_API_KEY`. **To keep OpenRouter, set `PRIMARY_LLM_PROVIDER=openrouter`.** If your `.env` already has that line, change it to `google` to switch.
+- `FALLBACK_LLM_PROVIDER` is empty by default, which means no fallback, whatever the main provider is.
+- **Google AI Studio is the default provider** when its key is set. Without it, OpenAI is, and then OpenRouter. `PRIMARY_LLM_PROVIDER` chooses another one. The app does not start without any key.
 - Google works as the main provider, and its cost counts towards the budget. Before, it used a model that Google no longer offers, and every call counted as free. Choose the model with `GOOGLE_MODEL`.
 - Costs are what OpenRouter charged. Before, any model that the app did not know counted as free, so the budget limit did not apply to it.
 - The OpenRouter default model is `deepseek/deepseek-v3.2`, which is paid. OpenRouter no longer offers the earlier default, so real runs failed.

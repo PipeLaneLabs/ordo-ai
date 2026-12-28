@@ -80,9 +80,12 @@ async def test_model_comes_from_the_settings(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_no_key_for_the_fallback_means_no_fallback() -> None:
-    both = make_settings(primary_llm_provider="openrouter")
+    providers = {"primary_llm_provider": "openrouter"}
+    assert isinstance(create_llm_client(make_settings(**providers)), OpenRouterClient)
+    providers["fallback_llm_provider"] = "google"
+    both = make_settings(**providers)
     assert isinstance(create_llm_client(both), FallbackClient)
-    without = make_settings(primary_llm_provider="openrouter", google_api_key="")
+    without = make_settings(**providers, google_api_key="")
     assert isinstance(create_llm_client(without), OpenRouterClient)
     # A playground starts without the owner's keys, but the REST API needs one.
     for provider in ("google", "openrouter"):
@@ -252,7 +255,7 @@ async def test_the_chat_offers_the_models_of_the_provider_that_charges(
         return panel.call_args.args[0]
 
     main, code = await offered()
-    assert chat.provider_name() == "Google"
+    assert chat.provider_name() == "Google Gemini"
     assert all(name.startswith("gemini-") for name in main["items"].values())
     assert main["initial_value"] == chat.settings.google_model
     assert code["initial_value"] == chat.settings.google_code_model

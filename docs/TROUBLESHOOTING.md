@@ -504,7 +504,7 @@ sudo systemctl restart docker
 
 **Symptoms:**
 ```
-GOOGLE_API_KEY is missing, and PRIMARY_LLM_PROVIDER is google
+No model key is set. Set GOOGLE_API_KEY, OPENAI_API_KEY or OPENROUTER_API_KEY
 ```
 
 **Solution:**

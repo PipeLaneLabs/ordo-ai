@@ -108,6 +108,20 @@ const LOGS: LogEntry[] = [
 ];
 
 const nothing = async () => {};
+const GOOGLE = {
+  id: "google",
+  label: "Google Gemini",
+  model: "google:m",
+  code_model: "google:c",
+};
+const OPENAI = { id: "openai", label: "OpenAI", model: "openai:x", code_model: "openai:x" };
+const model = (provider: string, name: string) => ({
+  id: `${provider}:${name}`,
+  provider,
+  name,
+  price_in: 1,
+  price_out: 2,
+});
 
 function fake(over: Partial<Source> = {}): Source {
   return {
@@ -119,10 +133,15 @@ function fake(over: Partial<Source> = {}): Source {
     logs: async () => LOGS,
     logText: async () => ({ given: "The prompt", result: "The reply" }),
     options: async () => ({
-      provider: "google",
-      model: "m",
-      code_model: "c",
-      models: [{ id: "m", price_in: 1, price_out: 2 }],
+      providers: [GOOGLE],
+      models: [model("google", "m"), model("google", "c")],
+      roles: [
+        { id: "tier_1_architect", writes_code: false },
+        { id: "tier_3_engineer", writes_code: true },
+        { id: "tier_3_quality", writes_code: true },
+        { id: "tier_0_deviation", writes_code: true },
+      ],
+      measured: [["google:m", "google:c"]],
       demo_request: "d",
     }),
     approve: nothing,
@@ -173,7 +192,69 @@ test("nobody sees the app without signing in", () => {
   expect(screen.queryByLabelText("Your request")).toBeNull();
 });
 
-test("a request starts a run with the chosen models", async () => {
+async function typed(over: Partial<Source> = {}) {
+  signedIn();
+  render(<App source={fake(over)} />);
+  await screen.findByText("Customize");
+  fireEvent.change(screen.getByLabelText("Your request"), {
+    target: { value: "Build a slug function" },
+  });
+}
+const choose = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+test("a role or a whole tier can have a model of its own", async () => {
+  const start = vi.fn(async () => "abc");
+  await typed({ start });
+  fireEvent.click(screen.getByText("Customize"));
+  expect(screen.getByText("This mix has published test results.")).toBeTruthy();
+
+  choose("Model for all of Tier 3: Build", "google:m");
+  choose(/^Tests/, "");
+  choose(/^Repair/, "google:m");
+
+  expect(screen.getByText(/This mix is not tested yet/)).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Start building"));
+  await waitFor(() =>
+    expect(start).toHaveBeenCalledWith({
+      user_request: "Build a slug function",
+      model: "google:m",
+      code_model: "google:c",
+      role_models: { tier_3_engineer: "google:m", tier_0_deviation: "google:m" },
+    }),
+  );
+});
+
+test("another provider brings its own models", async () => {
+  const start = vi.fn(async () => "abc");
+  const options = await fake().options();
+  await typed({
+    start,
+    options: async () => ({
+      ...options,
+      providers: [GOOGLE, OPENAI],
+      models: [...options.models, model("openai", "x")],
+    }),
+  });
+  choose("Provider", "openai");
+
+  const plans = [...(screen.getByLabelText(/^Plans/) as HTMLSelectElement).options];
+  expect(plans.map((o) => o.value)).toEqual(["openai:x"]);
+  fireEvent.click(screen.getByLabelText("Start building"));
+  await waitFor(() =>
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "openai:x", code_model: "openai:x" }),
+    ),
+  );
+});
+
+test("with one key there is no provider to choose", async () => {
+  await typed();
+  expect(screen.queryByLabelText("Provider")).toBeNull();
+  expect(screen.getByText("Google Gemini")).toBeTruthy();
+});
+
+test("a request starts a run with the default models", async () => {
   signedIn();
   const start = vi.fn(async () => "abc");
   render(<App source={fake({ start })} />);
@@ -184,8 +265,6 @@ test("a request starts a run with the chosen models", async () => {
   await screen.findByText("The code is ready for your review");
   expect(start).toHaveBeenCalledWith({
     user_request: "Build a slug function",
-    model: undefined,
-    code_model: undefined,
   });
 });
 

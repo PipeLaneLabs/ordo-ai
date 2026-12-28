@@ -33,6 +33,7 @@ class RunRecord:
     trace: Trace
     demo: bool = False
     models: tuple[str, str] = ("", "")
+    role_models: dict[str, str] = field(default_factory=dict)
     failure: str | None = None
     pull_request: str | None = None
     passed: list[str] = field(default_factory=list)
@@ -57,6 +58,8 @@ class _Document(BaseModel):
     request: str
     demo: bool
     models: tuple[str, str]
+    # Missing in runs from before each role could have its own
+    role_models: dict[str, str] = {}
     failure: str | None
     pull_request: str | None = None
     passed: list[str]
@@ -169,6 +172,7 @@ class RunArchive:
             trace=trace,
             demo=document.demo,
             models=document.models,
+            role_models=document.role_models,
             failure=document.failure,
             pull_request=document.pull_request,
             passed=document.passed,
@@ -194,6 +198,7 @@ def _to_document(record: RunRecord) -> _Document:
         request=record.request,
         demo=record.demo,
         models=record.models,
+        role_models=record.role_models,
         failure=record.failure,
         pull_request=record.pull_request,
         passed=record.passed,

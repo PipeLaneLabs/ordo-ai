@@ -5,7 +5,7 @@ Pydantic Settings-based configuration with environment variable validation.
 All secrets and configuration loaded from .env or environment variables.
 """
 
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -95,10 +95,10 @@ class Settings(BaseSettings):
     )
     human_approval_final: bool = Field(default=True, description="Final approval gate")
 
-    # API Keys (LLM Providers)
+    # API Keys (LLM Providers). The app offers the models of each one that is set.
     openrouter_api_key: str | None = Field(
         default=None,
-        description="OpenRouter key. Needed only if a provider setting names it",
+        description="OpenRouter key",
         min_length=10,
     )
     openrouter_model: str = Field(
@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     )
     google_api_key: str | None = Field(
         default=None,
-        description="Google AI Studio key, which the default provider needs",
+        description="Google AI Studio key",
         min_length=10,
     )
     google_model: str = Field(
@@ -119,6 +119,19 @@ class Settings(BaseSettings):
     google_code_model: str = Field(
         default="gemini-3.8-flash",
         description="Gemini model for the agents that write or judge code",
+        min_length=3,
+    )
+    openai_api_key: str | None = Field(
+        default=None, description="OpenAI key", min_length=10
+    )
+    openai_model: str = Field(
+        default="gpt-6-luna",
+        description="GPT model for every agent when OpenAI is the provider",
+        min_length=3,
+    )
+    openai_code_model: str = Field(
+        default="gpt-6.2-sol",
+        description="GPT model for the agents that write or judge code",
         min_length=3,
     )
     playground_mode: bool = Field(
@@ -199,12 +212,12 @@ class Settings(BaseSettings):
     )
 
     # LLM Model Selection
-    primary_llm_provider: Literal["openrouter", "google"] = Field(
-        default="google", description="Primary LLM provider"
-    )
-    fallback_llm_provider: Literal["openrouter", "google"] = Field(
+    primary_llm_provider: Literal["google", "openai", "openrouter"] = Field(
         default="google",
-        description="Used if the primary fails. The same provider means no fallback",
+        description="Its models are the defaults. Not set: the first one with a key",
+    )
+    fallback_llm_provider: Literal["google", "openai", "openrouter"] | None = Field(
+        default=None, description="Used if the primary fails. Not set: no fallback"
     )
 
     # Observability (Optional)
@@ -255,6 +268,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "google_api_key",
+        "openai_api_key",
         "openrouter_api_key",
         "pull_request_repository",
         "pull_request_token",
@@ -265,14 +279,35 @@ class Settings(BaseSettings):
         """Read an empty value, such as ``GOOGLE_API_KEY=``, as not set."""
         return v or None
 
+    @model_validator(mode="before")
+    @classmethod
+    def empty_provider_means_not_set(cls, values: Any) -> Any:
+        """Read an empty line, such as ``PRIMARY_LLM_PROVIDER=``, as not set."""
+        if not isinstance(values, dict):
+            return values
+        names = ("primary_llm_provider", "fallback_llm_provider")
+        return {k: v for k, v in values.items() if v or k.lower() not in names}
+
     @model_validator(mode="after")
-    def require_the_primary_key(self) -> Self:
-        """Refuse to start without the key that pays for the workflows."""
-        name = f"{self.primary_llm_provider}_api_key"
-        if not self.playground_mode and getattr(self, name) is None:
+    def require_a_key(self) -> Self:
+        """Refuse to start without a key that pays for the workflows."""
+        if self.playground_mode or getattr(
+            self, f"{self.primary_llm_provider}_api_key"
+        ):
+            return self
+        if "primary_llm_provider" in self.model_fields_set:
             raise ValueError(
-                f"{name.upper()} is missing, and PRIMARY_LLM_PROVIDER is "
-                f"{self.primary_llm_provider}"
+                f"{self.primary_llm_provider.upper()}_API_KEY is missing, and "
+                f"PRIMARY_LLM_PROVIDER is {self.primary_llm_provider}"
+            )
+        if self.openai_api_key:
+            self.primary_llm_provider = "openai"
+        elif self.openrouter_api_key:
+            self.primary_llm_provider = "openrouter"
+        else:
+            raise ValueError(
+                "No model key is set. Set GOOGLE_API_KEY, OPENAI_API_KEY or "
+                "OPENROUTER_API_KEY"
             )
         return self
 

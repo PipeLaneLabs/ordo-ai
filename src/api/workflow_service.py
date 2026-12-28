@@ -28,6 +28,7 @@ from src.api.schemas import (
 from src.config import Settings, settings
 from src.exceptions import (
     BudgetExhaustedError,
+    ConfigurationError,
     InfiniteLoopDetectedError,
     LLMProviderError,
     WorkflowError,
@@ -46,7 +47,7 @@ logger = structlog.get_logger()
 # How the reason starts when a run ended because of the model provider
 PROVIDER_SILENT = "The model provider did not answer"
 
-# Makes the factory for a run from before a restart: demo or not, and its two models.
+# Makes the factory for a run from before a restart: demo or not, and its models.
 Rebuild = Callable[..., ControllerFactory]
 # What began the present stretch of work is behind these two in the log.
 _RESTARTS = frozenset({EventKind.INTERRUPTED, EventKind.CONTINUED})
@@ -121,6 +122,7 @@ class WorkflowService:
         *,
         demo: bool = False,
         models: tuple[str, str] = ("", ""),
+        role_models: dict[str, str] | None = None,
     ) -> WorkflowStatusResponse:
         """Begin a workflow in the background and return its first status.
 
@@ -131,6 +133,7 @@ class WorkflowService:
             demo: The replies are scripted, so the run costs nothing.
             models: The model for most agents, and for those that write code. The
                 factory decides what runs; these are shown, and used after a restart.
+            role_models: The same, for roles with a model of their own.
         """
         workflow_id = uuid4()
         controller = (controller_factory or self._build)(str(workflow_id))
@@ -144,6 +147,7 @@ class WorkflowService:
             ),
             demo=demo,
             models=models,
+            role_models=role_models or {},
             status=WorkflowStatusResponse(
                 workflow_id=workflow_id,
                 status=WorkflowStatus.PENDING,
@@ -329,6 +333,7 @@ class WorkflowService:
             demo=record.demo,
             model=record.models[0],
             code_model=record.models[1],
+            role_models=record.role_models,
             running_stage=(
                 record.log.running if record.status.status in _WORKING else None
             ),
@@ -396,8 +401,14 @@ class WorkflowService:
                 raise NotAwaitingApprovalError(
                     "The working files of this run are gone, so it cannot go on"
                 )
-            factory = self._rebuild(demo=record.demo, models=record.models)
-            controller = factory(record.id)
+            factory = self._rebuild(
+                demo=record.demo, models=record.models, role_models=record.role_models
+            )
+            try:
+                controller = factory(record.id)
+            except ConfigurationError as e:
+                # For example, the key of its provider was taken away.
+                raise NotAwaitingApprovalError(f"This run cannot go on: {e}") from e
             texts = {
                 e.number: record.trace.text(e.number) for e in record.trace.entries
             }
