@@ -9,10 +9,11 @@ A LangGraph pipeline takes a request through 14 agent stages in tiers 1 to 5: pl
 ```bash
 poetry install
 poetry run python -m src.demo                      # A whole workflow, offline
-poetry run pytest                                  # All tests, no services needed
-poetry run black . && poetry run ruff check .      # Format and lint
-poetry run mypy                                    # Strict types
-npm --prefix web ci && npm --prefix web run build  # The web app; also: run format, lint, test
+npm --prefix web ci && npm --prefix web run build  # The web app
+make format                                        # Format, and fix what a tool can fix
+make lint                                          # Every check that needs no test run
+make test                                          # Every test but the browser's
+make e2e                                           # The browser tests
 ```
 
 ## Where things are
@@ -26,7 +27,7 @@ npm --prefix web ci && npm --prefix web run build  # The web app; also: run form
 | `src/storage/workspace.py` | The only place that runs tools or resolves generated file paths |
 | `src/storage/sandbox.py` | What generated code may touch while a tool runs it |
 | `web/` | The web app (React, TypeScript). The API serves its build at `/app/` |
-| `src/api/workflow_service.py` | Runs workflows for both the API and the chat UI |
+| `src/api/workflow_service.py` | Runs the workflows |
 | `src/api/run_archive.py` | Saves runs and brings them back; `src/storage/run_store.py` is the SQLite file |
 | `src/api/product.py` | What goes into a pull request; `src/api/github.py` opens it |
 | `src/api/run_log.py` | The steps, checks and file versions that the web app shows |

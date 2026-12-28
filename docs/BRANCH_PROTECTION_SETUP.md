@@ -26,8 +26,8 @@ When a second person joins, require one approval again.
 
 | Check | Workflow | Branch |
 |---|---|---|
-| Code Quality Checks, Test Suite | Baseline CI | Both |
-| API Image, Chat UI Image | Docker Check | Both |
+| Code Quality Checks, Test Suite, Web App, Browser Tests | Baseline CI | Both |
+| API Image | Docker Check | Both |
 | Dependency Review, Secret Scanning | Security Gate | Both |
 | CodeQL Security Analysis (python) | CodeQL | Both |
 | Validate PR Title | Lint PR Title | Both |

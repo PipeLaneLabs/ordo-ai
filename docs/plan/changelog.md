@@ -11,12 +11,24 @@
 - **A sandbox** for generated code: it can use only its own project folder, has no network, and cannot reach the app or its keys. Without a working sandbox, the app does not start. This needs Linux 6.2 or later: use Docker or a codespace on Windows and macOS.
 - `POST /auth/login`, and routes for the list of runs, their steps, files, download, sending back and stopping.
 
+### Changed
+
+- The settings `CHAINLIT_USERNAME` and `CHAINLIT_PASSWORD` are now `APP_USERNAME` and `APP_PASSWORD`. **Change them in your `.env` file or Codespaces secrets.**
+- `/ready` tries the parts that a workflow needs: saved runs and the sandbox. Before, it asked databases that no workflow used.
+
 ### Removed
 
+- The chat page, with its playground mode. The web app replaces it.
+- PostgreSQL, Redis and MinIO, with their settings, scripts and containers. No workflow used them.
 - Code that nothing used: the commit agent with `ENABLE_COMMIT_AGENT`, the PostgreSQL checkpoints with their migrations, five functions of the deviation handler, and the first demo page. One of those functions reported that it had restored earlier work when it had not.
 
 ### Fixed
 
+- A review that says "approved" but lists something that must be fixed is a rejection, however its heading is written. Before, one form of the heading let it through.
+- An emoji in a project's description or command no longer breaks its configuration file.
+- A malformed reply from OpenRouter is tried again. Before, it ended the run.
+- A static analysis verdict or a file that cannot be read is a rejection. Before, some of them crashed the stage.
+- Hints on a finished run and line numbers have enough contrast, and line numbers are large enough to tap.
 - The product check lists every rule of the request with a test for each, and tests try impossible values. Before, three of four sales reports accepted dates that do not exist.
 - An agent whose guide has a wrong example sees the real value. Before, it could only guess again.
 - Agents know which libraries they can import. Before, a run could end over a library that the sandbox does not have.

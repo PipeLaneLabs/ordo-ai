@@ -14,7 +14,7 @@ Only the latest release gets fixes.
 
 This is an alpha. Run it on a machine or in a container without sensitive data, and do not expose it to a network:
 
-- Generated tests run without a sandbox.
-- The chat UI has one user and does not limit login attempts.
+- Generated code runs in a sandbox, which does not limit how much disk space it fills.
+- There is one user with one password.
 
 The [roadmap](https://github.com/PipeLaneLabs/ordo-ai/blob/dev/docs/plan/roadmap.md) has the details (D-01).
