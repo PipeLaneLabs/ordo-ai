@@ -48,7 +48,7 @@ export function Login({ onDone }: { onDone: () => void }) {
         <button className="primary" disabled={busy}>
           Sign in <ArrowRight />
         </button>
-        <p className="hint">The password is CHAINLIT_PASSWORD in the .env file.</p>
+        <p className="hint">The password is APP_PASSWORD in the .env file.</p>
       </form>
     </main>
   );

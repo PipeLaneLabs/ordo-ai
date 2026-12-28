@@ -2,3 +2,5 @@ dist
 dist-replay
 demo
 package-lock.json
+test-results
+coverage
