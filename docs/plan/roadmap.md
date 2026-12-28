@@ -22,10 +22,8 @@ Someone describes a feature, watches the agents build it, reviews the changes an
 | ID | Gap | Why it matters |
 |---|---|---|
 | D-01 | The sandbox does not limit the total disk space, or changes to the permissions of files that belong to the service's user | A hostile reply could fill the disk or disturb the service, but not read its files or connect |
-| D-02 | `CheckpointManager` and `checkpoint_repository.py` for PostgreSQL do not work, and nothing uses them since ADR-0006 | Dead code; remove it when the owner agrees |
-| D-03 | The schema is defined in `scripts/init_db.sql`, `migrations/` and the repository's SQL, and they disagree | The database layer cannot work as written |
+| D-03 | Docker Compose starts PostgreSQL and the settings ask for its password, but only the health checks use it. Runs are saved in SQLite | It costs setup time and memory for nothing |
 | D-04 | `DeviationHandler._check_circular_routing` compares an agent name with a node name, so it never matches | Only the rejection limit stops a loop |
-| D-05 | Nothing uses the commit agent since ADR-0007 | Dead code; remove it when the owner agrees |
 | D-06 | `POST /auth/login` knows one user, from the settings | More people need a user store or an identity provider |
 | D-07 | Most Prometheus metrics are defined but never recorded, and dependency health checks report healthy in the test environment | Dashboards show gaps |
 | D-08 | `ENABLE_*` feature flags and `TOTAL_BUDGET_TOKENS` are read by nothing | Setting them has no effect |

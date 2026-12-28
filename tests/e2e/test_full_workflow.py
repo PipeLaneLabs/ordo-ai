@@ -13,7 +13,6 @@ import pytest
 from src.config import Settings
 from src.observability.logging import bind_workflow_context
 from src.orchestration.budget_guard import BudgetGuard
-from src.orchestration.checkpoints import CheckpointManager
 from src.orchestration.state import create_initial_state
 
 pytestmark = pytest.mark.skipif(
@@ -57,18 +56,6 @@ def mock_llm_client() -> AsyncMock:
     client.count_tokens = MagicMock(return_value=100)
     client.calculate_cost = MagicMock(return_value=0.001)
     return client
-
-
-@pytest.fixture
-def mock_checkpoint_manager() -> AsyncMock:
-    """Create mock checkpoint manager for e2e tests."""
-    manager = AsyncMock(spec=CheckpointManager)
-    manager.aput = AsyncMock()
-    manager.aget = AsyncMock(return_value=None)
-    manager.alist = AsyncMock(return_value=[])
-    manager.connect = AsyncMock()
-    manager.disconnect = AsyncMock()
-    return manager
 
 
 @pytest.fixture
@@ -215,36 +202,6 @@ class TestFullWorkflowExecution:
         # Verify infinite loop detection threshold
         max_rejections = 5
         assert state["rejection_count"] < max_rejections
-
-    async def test_checkpoint_persistence(
-        self, mock_settings: Settings, mock_checkpoint_manager: AsyncMock
-    ) -> None:
-        """Test checkpoint save and load cycle."""
-        workflow_id = str(uuid4())
-        trace_id = str(uuid4())
-        state = create_initial_state(
-            workflow_id=workflow_id,
-            user_request="Test checkpoints",
-            trace_id=trace_id,
-        )
-
-        # Simulate checkpoint save
-        state["requirements"] = "# Requirements\n\nTest"
-        state["state_version"] = 5
-
-        # Mock checkpoint manager
-        mock_checkpoint_manager.aput = AsyncMock()
-        mock_checkpoint_manager.aget = AsyncMock(return_value=state)
-
-        # Save checkpoint
-        await mock_checkpoint_manager.aput(workflow_id, state)
-        mock_checkpoint_manager.aput.assert_called_once()
-
-        # Load checkpoint
-        loaded_state = await mock_checkpoint_manager.aget(workflow_id)
-        assert loaded_state["workflow_id"] == workflow_id
-        assert loaded_state["requirements"] == state["requirements"]
-        assert loaded_state["state_version"] == 5
 
     async def test_workflow_context_binding(self, mock_settings: Settings) -> None:
         """Test workflow context binding for observability."""

@@ -1,6 +1,7 @@
 {
   "date": "2026-12-27",
   "version": "v1.1.0-alpha.16",
+  "new_tasks": false,
   "limit_usd": 4.0,
   "run_limit_usd": 0.6,
   "spent_usd": 1.6862,
@@ -180,5 +181,6 @@
       "tokens": 252200,
       "cost_usd": 0.5097
     }
-  ]
+  ],
+  "outages": []
 }

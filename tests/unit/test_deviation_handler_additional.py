@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from src.agents.tier_0.deviation_handler import DeviationHandlerAgent
 from src.config import Settings
-from src.exceptions import HumanApprovalTimeoutError, WorkflowError
+from src.exceptions import HumanApprovalTimeoutError
 from src.llm.base_client import LLMResponse
 from src.orchestration.budget_guard import BudgetGuard
 from src.orchestration.state import WorkflowState, create_initial_state
@@ -168,19 +167,6 @@ def test_check_circular_routing(handler: DeviationHandlerAgent) -> None:
 
 
 @pytest.mark.asyncio
-async def test_log_deviation_updates_state(
-    handler: DeviationHandlerAgent,
-) -> None:
-    state = _state()
-
-    with patch.object(handler, "_append_to_file", new=AsyncMock()):
-        updated = await handler.log_deviation(state, ValueError("bad"))
-
-    assert "deviations" in updated
-    assert updated["last_error"] == "bad"
-
-
-@pytest.mark.asyncio
 async def test_maybe_archive_log_archives(
     handler: DeviationHandlerAgent,
     tmp_path: Path,
@@ -194,46 +180,3 @@ async def test_maybe_archive_log_archives(
     assert len(archives) == 1
     assert "## Deviation Entry" in archives[0].read_text(encoding="utf-8")
     assert "## Deviation Entry" not in log_path.read_text(encoding="utf-8")
-
-
-@pytest.mark.asyncio
-async def test_attempt_recovery_max_retries(
-    handler: DeviationHandlerAgent,
-) -> None:
-    state = _state()
-    state["retry_count"] = 3
-
-    with pytest.raises(WorkflowError):
-        await handler.attempt_recovery(state, RuntimeError("fail"), max_retries=3)
-
-
-@pytest.mark.asyncio
-async def test_rollback_state_with_checkpoint_manager(
-    handler: DeviationHandlerAgent,
-) -> None:
-    state = _state()
-    checkpoint = SimpleNamespace(checkpoint_id="ckpt-1")
-    manager = MagicMock()
-    manager.alist = AsyncMock(return_value=[checkpoint, checkpoint])
-
-    result = await handler.rollback_state(state, checkpoint_manager=manager)
-
-    assert result["rollback_performed"] is True
-
-
-@pytest.mark.asyncio
-async def test_escalate_to_human_sets_flags(
-    handler: DeviationHandlerAgent,
-) -> None:
-    state = _state()
-
-    with (
-        patch.object(handler, "_append_to_file", new=AsyncMock()),
-        pytest.raises(HumanApprovalTimeoutError),
-    ):
-        await handler.escalate_to_human(state, reason="Needs review")
-
-
-def test_format_dict(handler: DeviationHandlerAgent) -> None:
-    assert handler._format_dict({}) == "None"
-    assert "key" in handler._format_dict({"key": "value"})

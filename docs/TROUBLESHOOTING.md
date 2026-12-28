@@ -156,34 +156,6 @@ bash scripts/init_db.sh
 
 ---
 
-### Issue: Migration Fails
-
-**Symptoms:**
-```
-alembic.util.exc.CommandError: Can't locate revision identified by
-```
-
-**Solution:**
-```bash
-# Check migration files exist
-ls -la migrations/versions/
-
-# View migration history
-alembic history --verbose
-
-# Reset migrations (WARNING: Deletes data)
-docker-compose down -v
-docker-compose up -d postgres
-bash scripts/init_db.sh
-bash scripts/run_migrations.sh
-
-# Check database state
-psql -h localhost -U agent_user -d agent_ecosystem
-SELECT * FROM alembic_version;
-```
-
----
-
 ### Issue: Permission Denied on Database
 
 **Symptoms:**
@@ -461,9 +433,6 @@ psycopg2.OperationalError: could not connect to server
 # Ensure test database exists
 docker-compose exec postgres psql -U postgres -c "CREATE DATABASE agent_ecosystem_test;"
 
-# Run migrations for test database
-POSTGRES_DB=agent_ecosystem_test bash scripts/run_migrations.sh
-
 # Run tests with specific database
 pytest tests/integration/ -v --db=agent_ecosystem_test
 
@@ -659,4 +628,3 @@ When reporting issues, include:
 - [PostgreSQL Documentation](https://www.postgresql.org/docs/)
 - [FastAPI Troubleshooting](https://fastapi.tiangolo.com/deployment/concepts/)
 - [pytest Documentation](https://docs.pytest.org/)
-- [Alembic Documentation](https://alembic.sqlalchemy.org/)

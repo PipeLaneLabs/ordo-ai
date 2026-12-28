@@ -8,7 +8,7 @@ import pytest
 
 from benchmarks import run
 from benchmarks.run import judge
-from benchmarks.tasks import TASKS
+from benchmarks.tasks import NEW_TASKS, TASKS
 
 SLUGS = """
 import re, unicodedata
@@ -87,7 +87,112 @@ if __name__ == "__main__":
     sys.exit(main(sys.argv[1]))
 """
 
+CALC = """
+import re
+from fractions import Fraction
+
+def calculate(expression: str) -> Fraction:
+    tokens = re.findall(r"\\d+\\.\\d+|\\d+|\\S", expression) + ["end"]
+
+    def take(*wanted):
+        return tokens.pop(0) if tokens[0] in wanted else None
+
+    def chain(part, first, second, apply):
+        value = part()
+        while sign := take(first, second):
+            other = part()
+            value = apply(value, other) if sign == first else apply(value, other, True)
+        return value
+
+    def total():
+        return chain(product, "+", "-", lambda a, b, back=False: a - b if back else a + b)
+
+    def product():
+        return chain(signed, "*", "/", lambda a, b, back=False: a / b if back else a * b)
+
+    def signed():
+        return -signed() if take("-") else power()
+
+    def power():
+        base = atom()
+        if not take("^"):
+            return base
+        exponent = signed()
+        if exponent.denominator != 1:
+            raise ValueError("the exponent is not whole")
+        return base ** int(exponent)
+
+    def atom():
+        if take("("):
+            value = total()
+            if not take(")"):
+                raise ValueError("a bracket is open")
+            return value
+        return Fraction(tokens.pop(0))
+
+    value = total()
+    if tokens != ["end"]:
+        raise ValueError("not an expression")
+    return value
+"""
+
+SLOTS = """
+import re
+
+def minute(text: str) -> int:
+    match = re.fullmatch("([0-9]{2}):([0-5][0-9])", text)
+    value = int(match[1]) * 60 + int(match[2]) if match else 9999
+    if value > 1440:
+        raise ValueError(f"no such time: {text}")
+    return value
+
+def free_slots(busy, start, end, minutes):
+    times = sorted((minute(a), minute(b)) for a, b in busy)
+    now, last = minute(start), minute(end)
+    if minutes < 1 or now > last or any(a > b for a, b in times):
+        raise ValueError("wrong order or length")
+    slots = []
+    for a, b in [*times, (last, last)]:
+        a = min(a, last)
+        if a - now >= minutes:
+            slots.append(tuple(f"{t // 60:02}:{t % 60:02}" for t in (now, a)))
+        now = max(now, b)
+    return slots
+"""
+
+TODO = """
+import json, sys
+from pathlib import Path
+
+def main(command="", text=""):
+    path = Path("todo.json")
+    data = json.loads(path.read_text()) if path.exists() else {"next": 1, "tasks": {}}
+    tasks = data["tasks"]
+    if command == "list":
+        for number, (name, done) in tasks.items():
+            print(number, "[x]" if done else "[ ]", name)
+        return 0
+    if command == "add" and text:
+        print(data["next"])
+        tasks[str(data["next"])] = [text, False]
+        data["next"] += 1
+    elif command == "done" and text in tasks:
+        tasks[text][1] = True
+    elif command == "remove" and text in tasks:
+        del tasks[text]
+    else:
+        print("error", file=sys.stderr)
+        return 1
+    path.write_text(json.dumps(data))
+    return 0
+
+sys.exit(main(*sys.argv[1:]))
+"""
+
 FILES = {
+    "calc": ("__init__.py", CALC),
+    "freeslots": ("__init__.py", SLOTS),
+    "todo": ("__main__.py", TODO),
     "slugs": ("__init__.py", SLUGS),
     "fairsplit": ("__init__.py", FAIRSPLIT),
     "salesreport": ("__main__.py", SALES),
@@ -99,7 +204,7 @@ async def verdict(name: str, code: str, tmp_path: Path) -> tuple[bool, str]:
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("")
     (package / FILES[name][0]).write_text(code)
-    task = next(task for task in TASKS if task.name == name)
+    task = next(task for task in (*TASKS, *NEW_TASKS) if task.name == name)
     return await judge(task, tmp_path / "built", tmp_path / "judged")
 
 
@@ -120,6 +225,14 @@ async def test_a_right_product_passes(name: str, tmp_path: Path) -> None:
         ("salesreport", "Decimal(row", "Decimal(1) * int(row"),
         ("salesreport", "(-products[p], p)", "-products[p]"),
         ("salesreport", "return 1", "return 0"),
+        ("calc", "return -signed() if take", "return -atom() if take"),  # -2^2 is 4
+        ("calc", "        exponent = signed()", "        exponent = atom()"),
+        ("calc", 'if tokens != ["end"]', "if False"),
+        ("freeslots", "now = max(now, b)", "now = b"),
+        ("freeslots", ">= minutes", "> minutes"),
+        ("freeslots", "a = min(a, last)", "pass"),
+        ("todo", 'data["next"] += 1', 'data["next"] = len(tasks) + 1'),
+        ("todo", "        return 1", "        return 2"),
     ],
 )
 async def test_a_wrong_product_fails(

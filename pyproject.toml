@@ -34,7 +34,6 @@ chainlit = "^2.12.0"
 
 # Database & Storage
 asyncpg = "^0.32.0"
-sqlalchemy = {extras = ["asyncio"], version = "^2.1.0"}
 redis = {extras = ["hiredis"], version = "^8.2.1"}
 minio = "^7.2.0"
 
@@ -219,7 +218,7 @@ warn_return_any = false
 
 # The packages that the agents build do not exist here
 [[tool.mypy.overrides]]
-module = ["slugs", "fairsplit"]
+module = ["slugs", "fairsplit", "calc", "freeslots"]
 ignore_missing_imports = true
 
 # 5. Test Suite Overrides (The "Tiered Strictness")

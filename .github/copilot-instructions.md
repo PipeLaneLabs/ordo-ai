@@ -62,14 +62,14 @@ All agents inherit from `src/agents/base_agent.py::BaseAgent` (abstract). The te
 | 2 | Planning & infrastructure | `ImplementationPlanner`, `InfrastructureSetup`, `DependencyResolver` |
 | 3 | Development | `SoftwareEngineer`, `QualityEngineer`, `StaticAnalysis` |
 | 4 | Validation | `SecurityValidator`, `ProductValidator` |
-| 5 | Deployment | `Documentation`, `CommitAgent`, `Deployment` |
+| 5 | Deployment | `Documentation`, `Deployment` |
 
 ### Key Source Directories
 
 - `src/orchestration/` — LangGraph state machine, `WorkflowState`, `BudgetGuard`, checkpoint manager
 - `src/agents/` — One subdirectory per tier; `base_agent.py` at root
 - `src/llm/` — Abstract `BaseLLMClient`; concrete implementations for OpenRouter and Google Gemini
-- `src/storage/` — `CheckpointRepository` (PostgreSQL) and `ArtifactRepository` (MinIO)
+- `src/storage/` — `Workspace` (files and tools), the sandbox and `RunStore` (SQLite)
 - `src/api/` — FastAPI routers
 - `src/auth/` — JWT authentication
 - `src/observability/` — structlog + Prometheus metrics

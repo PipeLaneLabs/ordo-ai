@@ -11,8 +11,9 @@ import pytest
 from benchmarks import wallet as wallet_module
 from benchmarks.report import PAGE, Result, Results, load, render
 from benchmarks.run import benchmark
-from benchmarks.tasks import SETUPS, TASKS
+from benchmarks.tasks import NEW_TASKS, SETUPS, TASKS
 from benchmarks.wallet import MeteredClient, Wallet
+from src.demo import ScriptedLLM
 from src.exceptions import BudgetExhaustedError, LLMProviderError
 from src.llm.base_client import LLMResponse
 from src.llm.google_client import GoogleClient
@@ -112,6 +113,28 @@ async def test_an_interrupted_benchmark_does_only_the_rest(tmp_path: Path) -> No
     assert again["runs"][-1]["task"] == everything["runs"][0]["task"]
 
 
+async def test_an_outage_is_kept_apart_and_repeated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "results.json"
+
+    async def go() -> Results:
+        return await benchmark(path, tmp_path, 4.0, 1, 3, demo=True, new_tasks=True)
+
+    async def silent(*_: object, **__: object) -> LLMResponse:
+        raise LLMProviderError("busy", provider="google", details={"status_code": 503})
+
+    with monkeypatch.context() as patched:
+        patched.setattr(ScriptedLLM, "generate", silent)
+        results = await go()
+    assert results["runs"] == []
+    assert len(results["outages"]) == len(NEW_TASKS)
+    assert "the model is busy" in results["outages"][0]["reason"]
+
+    results = await go()
+    assert len(results["runs"]) == len(results["outages"]) == len(NEW_TASKS)
+
+
 def make_run(**changes: Any) -> Result:
     run = Result(
         task="slugs",
@@ -141,24 +164,40 @@ def test_the_page_hides_no_failure() -> None:
     old = Results(
         date="2026-12-26",
         version="v1",
+        new_tasks=False,
         limit_usd=4,
         run_limit_usd=0.6,
         spent_usd=0.2,
         changes=[],
         findings=[],
         runs=[make_run(correct=False)],
+        outages=[],
     )
     new = Results(
         date="2026-12-26",
         version="v2",
+        new_tasks=False,
         limit_usd=4,
         run_limit_usd=0.6,
         spent_usd=0.61,
         changes=["The agents read the request."],
         findings=["The agents forgot the date."],
         runs=runs,
+        outages=[],
     )
-    page = render([new, old])
+    unseen = Results(
+        date="2026-12-26",
+        version="v2",
+        new_tasks=True,
+        limit_usd=4,
+        run_limit_usd=0.6,
+        spent_usd=0.2,
+        changes=[],
+        findings=["The calculator forgot the brackets."],
+        runs=[make_run(task="calc", correct=False, checks="2 failed")],
+        outages=[make_run(task="calc", finished=False, correct=False)],
+    )
+    page = render([unseen, new, old])
     assert "**1 of 3 runs gave a finished and correct product.**" in page
     assert f"| {SETUPS[0].name} | 1 of 3 | 1 | $0.20 | 1m 40s |" in page
     assert "**Finished, but wrong** (1 failed)" in page
@@ -167,6 +206,10 @@ def test_the_page_hides_no_failure() -> None:
     assert "- The agents forgot the date." in page
     assert "| `v1` | 0 of 1 | 0 of 1 | not run | $0.20 |" in page
     assert "- The agents read the request." in page
+    assert "**0 of 1 runs worked** on tasks that the agents were never improved" in page
+    assert "| Calculator | " in page
+    assert "- The calculator forgot the brackets." in page
+    assert "- 1 more run ended because Google was overloaded" in page
 
 
 def test_the_published_page_matches_the_numbers() -> None:

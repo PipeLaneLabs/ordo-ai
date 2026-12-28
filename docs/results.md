@@ -68,7 +68,7 @@ Typical means the median. The cost is Google's list price for the tokens used.
 - **Rejections** are the times that a check sent work back.
 - A script approved the two steps where a person decides, without a look at the work.
 - A run stopped if it cost more than $0.60.
-- Every run counts, and none was repeated because it failed.
+- Every run counts, with one exception: if Google was overloaded, or a limit of the key was reached, the run says nothing about the agents. It is repeated, and this page says how often that happened.
 - These are few runs on small tasks. They show what to expect, not an exact rate.
 
 To repeat it, which costs money: `python -m benchmarks.run --limit-usd 4`. The raw numbers of every measurement are in [results](../benchmarks/results/).

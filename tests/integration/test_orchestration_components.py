@@ -1,13 +1,12 @@
 """Integration tests for Phase 2 orchestration components."""
 
-from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from src.llm.google_client import GoogleClient
 from src.llm.openrouter_client import OpenRouterClient
-from src.orchestration.state import WorkflowState, create_initial_state
+from src.orchestration.state import create_initial_state
 
 
 class TestLLMClientFallback:
@@ -65,77 +64,6 @@ class TestLLMClientFallback:
                 response = await google.generate(prompt="Test")
                 assert response.content == "Fallback response"
                 assert response.model == "gemini-3.1-flash-lite"
-
-
-class TestCheckpointPersistence:
-    """Test end-to-end checkpoint persistence flow."""
-
-    @pytest.mark.asyncio
-    async def test_checkpoint_save_and_load_cycle(self):
-        """Test saving and loading a checkpoint maintains state."""
-        from src.storage.checkpoint_repository import CheckpointRepository
-
-        with patch("src.config.settings") as mock_settings:
-            mock_settings.postgres_host = "localhost"
-            mock_settings.postgres_port = 5432
-            mock_settings.postgres_db = "test_db"
-            mock_settings.postgres_user = "test_user"
-            mock_settings.postgres_password = "test_pass"
-            mock_settings.postgres_url = (
-                "postgresql://test_user:test_pass@localhost:5432/test_db"
-            )
-
-            repo = CheckpointRepository(settings=mock_settings)
-
-            # Mock pool operations properly with async context manager
-            mock_conn = AsyncMock()
-            mock_pool = MagicMock()
-            mock_pool.close = AsyncMock()
-
-            # Create proper async context manager for acquire()
-            mock_context = MagicMock()
-            mock_context.__aenter__ = AsyncMock(return_value=mock_conn)
-            mock_context.__aexit__ = AsyncMock(return_value=None)
-            mock_pool.acquire = MagicMock(return_value=mock_context)
-            repo.pool = mock_pool
-
-            # Test state
-            original_state = cast(
-                WorkflowState,
-                {
-                    "workflow_id": "wf-integration-test",
-                    "user_request": "Test integration",
-                    "state_version": 1,
-                    "current_phase": "development",
-                    "budget_used_tokens": 5000,
-                    "code_files": {"main.py": "print('hello')"},
-                },
-            )
-
-            # Save checkpoint
-            checkpoint_id = await repo.save_checkpoint(
-                workflow_id="wf-integration-test", state=original_state
-            )
-            # Verify it's a valid UUID
-            assert len(checkpoint_id) == 36  # UUID format
-            assert checkpoint_id.count("-") == 4  # UUID has 4 dashes
-
-            # Mock load to return the saved state
-            import json
-
-            mock_conn.fetchrow.return_value = {
-                "state": json.dumps(original_state),
-                "checkpoint_id": checkpoint_id,
-            }
-
-            # Load checkpoint
-            loaded_state = await repo.load_checkpoint(checkpoint_id)
-
-            # Verify state integrity
-            assert loaded_state["workflow_id"] == original_state["workflow_id"]
-            assert loaded_state["user_request"] == original_state["user_request"]
-            assert loaded_state["budget_used_tokens"] == 5000
-            assert loaded_state["code_files"] == {"main.py": "print('hello')"}
 
 
 class TestBudgetTracking:
