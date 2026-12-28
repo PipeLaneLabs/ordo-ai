@@ -20,7 +20,7 @@ from pathlib import Path
 import structlog
 
 from benchmarks.report import RESULTS, Result, Results
-from benchmarks.tasks import SETUPS, TASKS, Setup, Task
+from benchmarks.tasks import NEW_TASKS, SETUPS, TASKS, Setup, Task
 from benchmarks.wallet import MeteredClient, Wallet
 from src.api.schemas import EventKind, RunResponse, WorkflowStatus
 from src.api.workflow_service import WorkflowService
@@ -156,6 +156,7 @@ async def benchmark(
     parallel: int,
     *,
     demo: bool,
+    new_tasks: bool = False,
 ) -> Results:
     """Do every run that ``path`` does not hold yet, and save it after each one."""
     if path.exists():
@@ -164,6 +165,7 @@ async def benchmark(
         results = Results(
             date=f"{datetime.now(UTC):%Y-%m-%d}",
             version=_version(),
+            new_tasks=new_tasks,
             limit_usd=limit_usd,
             run_limit_usd=RUN_LIMIT_USD,
             spent_usd=0.0,
@@ -208,7 +210,12 @@ async def benchmark(
     await asyncio.gather(
         *(
             one(task, setup, number)
-            for number, task, setup in product(range(1, repeat + 1), TASKS, SETUPS)
+            for number, task, setup in product(
+                range(1, repeat + 1),
+                NEW_TASKS if new_tasks else TASKS,
+                # Only the default models: the others are known to be weaker
+                SETUPS[:1] if new_tasks else SETUPS,
+            )
             if (task.name, setup.name, number) not in done
         )
     )
@@ -237,25 +244,29 @@ def main() -> None:
     parser.add_argument(
         "--results",
         type=Path,
-        default=RESULTS / f"{_version()}.json",
-        help="Goes on with this file if it exists",
+        help="Goes on with this file if it exists (default: one for this version)",
     )
     parser.add_argument(
         "--folder", type=Path, default=Path("generated_artifacts/benchmark")
     )
     parser.add_argument("--demo", action="store_true", help="Scripted replies, free")
+    parser.add_argument(
+        "--new-tasks", action="store_true", help="The tasks the agents never saw"
+    )
     args = parser.parse_args()
+    name = f"{_version()}{'-new-tasks' if args.new_tasks else ''}.json"
     structlog.configure(
         wrapper_class=structlog.make_filtering_bound_logger(logging.CRITICAL)
     )
     asyncio.run(
         benchmark(
-            args.results,
+            args.results or RESULTS / name,
             args.folder,
             args.limit_usd,
             args.repeat,
             args.parallel,
             demo=args.demo,
+            new_tasks=args.new_tasks,
         )
     )
 

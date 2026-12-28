@@ -71,6 +71,47 @@ TASKS = (
     ),
 )
 
+# The agents were never improved on these, so they show what to expect of a new request.
+# That ends as soon as a result here leads to a change in an agent.
+NEW_TASKS = (
+    Task(
+        "calc",
+        "Calculator",
+        "Create a Python package `calc` with a function `calculate(expression: str) -> "
+        "Fraction`, with Fraction from the standard library, that works out an "
+        "arithmetic expression exactly. It has numbers such as 12 and 0.5, the "
+        "operators + - * / and ^ for powers, brackets, a minus sign before a number or "
+        "a bracket, and spaces between any of them. ^ binds strongest and works from "
+        "right to left, so 2^3^2 is 512 and -2^2 is -4. An exponent must be a whole "
+        "number, and can be negative. Raise ValueError for anything that is not a valid "
+        "expression, and ZeroDivisionError for a division by zero. Do not use eval.",
+    ),
+    Task(
+        "freeslots",
+        "Free time",
+        "Create a Python package `freeslots` with a function `free_slots(busy: "
+        "list[tuple[str, str]], start: str, end: str, minutes: int) -> list[tuple[str, "
+        'str]]` that finds the free time in one day. Times are text such as "09:30", '
+        'from "00:00" to "24:00". The meetings in busy are in any order, can overlap, '
+        "and can lie partly or wholly outside start to end. Return every gap between "
+        "start and end that is at least that many minutes long, each as long as "
+        "possible, in order. Raise ValueError for a time that does not exist, for a "
+        "meeting or a day that ends before it starts, and for minutes below 1.",
+    ),
+    Task(
+        "todo",
+        "To-do list",
+        "Create a Python command-line tool, run as `python -m todo`, that keeps a to-do "
+        "list in the file todo.json in the current folder. `add TEXT` adds a task and "
+        "prints only its number. Numbers start at 1 and are never used again, not even "
+        "after a removal. `done NUMBER` marks a task as done, and `remove NUMBER` "
+        "deletes it. `list` prints one line for each task in the order of the numbers, "
+        "such as `1 [ ] Buy milk`, or `1 [x] Buy milk` if it is done, and nothing if "
+        "there are no tasks. A number that does not exist, an empty text or an unknown "
+        "command prints an error to stderr, exits with code 1 and changes nothing.",
+    ),
+)
+
 SETUPS = (
     Setup("Flash-Lite and Flash", "gemini-3.1-flash-lite", "gemini-3.8-flash"),
     Setup("Flash-Lite only", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite"),

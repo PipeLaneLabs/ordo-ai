@@ -9,7 +9,7 @@ from pathlib import Path
 from statistics import median
 from typing import TypedDict
 
-from benchmarks.tasks import SETUPS, TASKS
+from benchmarks.tasks import NEW_TASKS, SETUPS, TASKS
 
 # One file for each measured version
 RESULTS = Path(__file__).parent / "results"
@@ -56,6 +56,8 @@ class Results(TypedDict):
 
     date: str
     version: str
+    # Whether these are the tasks that the agents were never improved on
+    new_tasks: bool
     limit_usd: float
     run_limit_usd: float
     spent_usd: float
@@ -84,7 +86,8 @@ def load() -> list[Results]:
 
 def render(measured: list[Results]) -> str:
     """Return the page: the newest results in full, and the earlier ones in short."""
-    results, *earlier = measured
+    unseen = [results for results in measured if results["new_tasks"]]
+    results, *earlier = [r for r in measured if not r["new_tasks"]]
     runs = results["runs"]
     lines = [
         "# Results",
@@ -93,6 +96,7 @@ def render(measured: list[Results]) -> str:
         f"{results['date']} with version `{results['version']}`: {len(runs)} runs, for "
         f"${results['spent_usd']:.2f} in total.",
         "",
+        *(line for new in unseen for line in _unseen(new)),
         *_history(results, earlier),
         "## By models",
         "",
@@ -141,6 +145,26 @@ def render(measured: list[Results]) -> str:
     return "\n".join(lines)
 
 
+def _unseen(results: Results) -> list[str]:
+    runs = results["runs"]
+    return [
+        "## On new tasks",
+        "",
+        f"**{_share(runs)} runs worked** on tasks that the agents were never improved "
+        f"on. Measured on {results['date']} with version `{results['version']}`, for "
+        f"${results['spent_usd']:.2f} in total.",
+        "",
+        "| Task | Models | Result | Rejections | Time | Cost |",
+        "|---|---|---|---|---|---|",
+        *(_run_row(run) for run in sorted(runs, key=_order)),
+        "",
+        *(f"- {finding}" for finding in results["findings"]),
+        "",
+        "Everything below is about the first three tasks.",
+        "",
+    ]
+
+
 def _history(results: Results, earlier: list[Results]) -> list[str]:
     if not earlier:
         return []
@@ -185,7 +209,7 @@ def _setup_row(name: str, all_runs: list[Result]) -> str:
 
 
 def _run_row(run: Result) -> str:
-    title = next(task.title for task in TASKS if task.name == run["task"])
+    title = next(t.title for t in (*TASKS, *NEW_TASKS) if t.name == run["task"])
     if worked(run):
         result = f"Worked ({run['checks']})"
     elif run["finished"]:
@@ -199,7 +223,7 @@ def _run_row(run: Result) -> str:
 
 
 def _order(run: Result) -> tuple[int, int, int]:
-    tasks, setups = [t.name for t in TASKS], [s.name for s in SETUPS]
+    tasks, setups = [t.name for t in (*TASKS, *NEW_TASKS)], [s.name for s in SETUPS]
     return tasks.index(run["task"]), setups.index(run["setup"]), run["attempt"]
 
 

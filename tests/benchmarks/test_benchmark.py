@@ -141,6 +141,7 @@ def test_the_page_hides_no_failure() -> None:
     old = Results(
         date="2026-12-26",
         version="v1",
+        new_tasks=False,
         limit_usd=4,
         run_limit_usd=0.6,
         spent_usd=0.2,
@@ -151,6 +152,7 @@ def test_the_page_hides_no_failure() -> None:
     new = Results(
         date="2026-12-26",
         version="v2",
+        new_tasks=False,
         limit_usd=4,
         run_limit_usd=0.6,
         spent_usd=0.61,
@@ -158,7 +160,18 @@ def test_the_page_hides_no_failure() -> None:
         findings=["The agents forgot the date."],
         runs=runs,
     )
-    page = render([new, old])
+    unseen = Results(
+        date="2026-12-26",
+        version="v2",
+        new_tasks=True,
+        limit_usd=4,
+        run_limit_usd=0.6,
+        spent_usd=0.2,
+        changes=[],
+        findings=["The calculator forgot the brackets."],
+        runs=[make_run(task="calc", correct=False, checks="2 failed")],
+    )
+    page = render([unseen, new, old])
     assert "**1 of 3 runs gave a finished and correct product.**" in page
     assert f"| {SETUPS[0].name} | 1 of 3 | 1 | $0.20 | 1m 40s |" in page
     assert "**Finished, but wrong** (1 failed)" in page
@@ -167,6 +180,9 @@ def test_the_page_hides_no_failure() -> None:
     assert "- The agents forgot the date." in page
     assert "| `v1` | 0 of 1 | 0 of 1 | not run | $0.20 |" in page
     assert "- The agents read the request." in page
+    assert "**0 of 1 runs worked** on tasks that the agents were never improved" in page
+    assert "| Calculator | " in page
+    assert "- The calculator forgot the brackets." in page
 
 
 def test_the_published_page_matches_the_numbers() -> None:
