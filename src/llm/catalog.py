@@ -58,7 +58,23 @@ MEASURED = (
     ("google:gemini-3.1-flash-lite", "google:gemini-3.1-flash-lite"),
 )
 
-_listed: tuple[float, list[openrouter_account.Model]] = (0.0, [])
+
+class _OpenRouterList:
+    """OpenRouter's own list of models, kept for a few minutes."""
+
+    def __init__(self) -> None:
+        self._models: list[openrouter_account.Model] = []
+        self._read_at = 0.0
+
+    async def models(self) -> list[openrouter_account.Model]:
+        if not self._models or time.monotonic() - self._read_at > _LIST_SECONDS:
+            # Without an answer, the old list is better than none.
+            self._models = await openrouter_account.fetch_models() or self._models
+            self._read_at = time.monotonic()
+        return self._models
+
+
+_openrouter = _OpenRouterList()
 
 
 def has_key(settings: Settings, provider: str) -> bool:
@@ -109,20 +125,10 @@ async def offers(settings: Settings) -> list[Offer]:
             continue
         prices = provider.prices or {
             model.id: (model.price_in, model.price_out)
-            for model in await _openrouter_models()
+            for model in await _openrouter.models()
         }
         found += [
             Offer(f"{name}:{model}", name, model, price_in, price_out)
             for model, (price_in, price_out) in prices.items()
         ]
     return found
-
-
-async def _openrouter_models() -> list[openrouter_account.Model]:
-    global _listed
-    at, models = _listed
-    if not models or time.monotonic() - at > _LIST_SECONDS:
-        # Without an answer, the old list is better than none.
-        models = await openrouter_account.fetch_models() or models
-        _listed = time.monotonic(), models
-    return models

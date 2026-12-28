@@ -96,7 +96,7 @@ async def test_only_providers_with_a_key_are_on_offer(
 ) -> None:
     listed = AsyncMock(return_value=[Model("a/b", "B", 0.1, 0.2)])
     monkeypatch.setattr("src.llm.openrouter_account.fetch_models", listed)
-    monkeypatch.setattr(catalog, "_listed", (0.0, []))
+    monkeypatch.setattr(catalog, "_openrouter", catalog._OpenRouterList())
 
     only_google = await catalog.offers(make_settings(openrouter_api_key=""))
     assert {offer.provider for offer in only_google} == {"google"}

@@ -366,7 +366,7 @@ def test_the_app_shows_only_the_provider_whose_key_is_set(
     monkeypatch.setattr(app_settings, "primary_llm_provider", provider)
     listed = AsyncMock(return_value=[Model("a/b", "B", 0.1, 0.2)])
     monkeypatch.setattr("src.llm.openrouter_account.fetch_models", listed)
-    monkeypatch.setattr(catalog, "_listed", (0.0, []))
+    monkeypatch.setattr(catalog, "_openrouter", catalog._OpenRouterList())
 
     options = make_client().get("/workflow/options").json()
 
