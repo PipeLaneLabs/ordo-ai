@@ -4,15 +4,19 @@
 
 ## On new tasks
 
-**2 of 2 runs worked** on tasks that the agents were never improved on. Measured on 2026-12-28 with version `v1.1.0-alpha.18-1-g68c0852`, for $1.34 in total.
+**6 of 6 runs worked** on tasks that the agents were never improved on. Measured on 2026-12-28 with version `v1.1.0-alpha.18-1-g68c0852`, for $2.40 in total.
 
 | Task | Models | Result | Rejections | Time | Cost |
 |---|---|---|---|---|---|
 | Calculator | Flash-Lite and Flash | Worked (29 passed) | 3 | 5m 11s | $0.54 |
+| Calculator | Flash-Lite and Flash | Worked (29 passed) | 2 | 2m 39s | $0.28 |
+| Free time | Flash-Lite and Flash | Worked (16 passed) | 1 | 2m 04s | $0.21 |
+| Free time | Flash-Lite and Flash | Worked (16 passed) | 1 | 1m 49s | $0.19 |
 | To-do list | Flash-Lite and Flash | Worked (9 passed) | 2 | 3m 06s | $0.30 |
+| To-do list | Flash-Lite and Flash | Worked (9 passed) | 3 | 3m 46s | $0.38 |
 
-- Both runs repaired their own work: a check sent it back two or three times, for code that was too complex, and for tests that failed or covered too little.
-- Six runs were planned. The other four did not start, because less money was left than one run may cost. So the calculator and the to-do list have one run each, and the free-slots task has none.
+- Every run repaired its own work: a check sent it back one to three times. The reasons were functions that were too complex, code that broke a lint rule, tests that failed and tests that covered too little.
+- Only the default pair of models was measured on these tasks, with two runs each.
 - 4 more runs ended because Google was overloaded or a limit of the key was reached. Not counted.
 
 Everything below is about the first three tasks.

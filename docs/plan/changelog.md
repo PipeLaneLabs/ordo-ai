@@ -7,7 +7,7 @@
 - **A web app** at `http://localhost:8000`: describe what you want, watch the 14 stages live, read every file and what changed between attempts, comment on a line, and approve or send the work back. It works on a phone, and a demo run in it is free.
 - **A model for each role**, from Google Gemini, OpenAI or OpenRouter. The app offers the providers whose key is set, and one key is enough. A tier can be set at once.
 - **A log window** for every run: each model call with its full prompt and answer, each tool run with its output and exit code, and each decision, with time, tokens and cost. It follows a run live, and can be searched.
-- **[Published results](../results.md)**: three fixed tasks, each built twice with two choices of models, and judged by checks that the agents never see. Two versions are measured so far. Two more tasks, which the agents were never improved on, have one run each.
+- **[Published results](../results.md)**: three fixed tasks, each built twice with two choices of models, and judged by checks that the agents never see. Two versions are measured so far. Three more tasks, which the agents were never improved on, were built twice each with the default models.
 - **A sandbox** for generated code: it can use only its own project folder, has no network, and cannot reach the app or its keys. Without a working sandbox, the app does not start. This needs Linux 6.2 or later: use Docker or a codespace on Windows and macOS.
 - `POST /auth/login`, and routes for the list of runs, their steps, files, download, sending back and stopping.
 
