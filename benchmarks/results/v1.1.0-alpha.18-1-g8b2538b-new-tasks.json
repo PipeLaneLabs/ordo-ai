@@ -4,10 +4,11 @@
   "new_tasks": true,
   "limit_usd": 1.91,
   "run_limit_usd": 0.6,
-  "spent_usd": 0.2822,
+  "spent_usd": 0.4478,
   "changes": [],
   "findings": [],
-  "runs": [
+  "runs": [],
+  "outages": [
     {
       "task": "calc",
       "setup": "Flash-Lite and Flash",
@@ -21,6 +22,34 @@
       "seconds": 541,
       "tokens": 28652,
       "cost_usd": 0.0235
+    },
+    {
+      "task": "calc",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 2,
+      "finished": false,
+      "correct": false,
+      "stopped_at": "engineer",
+      "reason": "The model provider did not answer: see the server log.",
+      "checks": "1 error",
+      "rejections": 0,
+      "seconds": 363,
+      "tokens": 27800,
+      "cost_usd": 0.023
+    },
+    {
+      "task": "freeslots",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 1,
+      "finished": false,
+      "correct": true,
+      "stopped_at": "product",
+      "reason": "The model provider did not answer: see the server log.",
+      "checks": "16 passed",
+      "rejections": 1,
+      "seconds": 1190,
+      "tokens": 71603,
+      "cost_usd": 0.1138
     }
   ]
 }

@@ -89,7 +89,8 @@ def load() -> list[Results]:
 
 def render(measured: list[Results]) -> str:
     """Return the page: the newest results in full, and the earlier ones in short."""
-    unseen = [results for results in measured if results["new_tasks"]]
+    # Until a run counts, there is nothing to show.
+    unseen = [r for r in measured if r["new_tasks"] and r["runs"]]
     results, *earlier = [r for r in measured if not r["new_tasks"]]
     runs = results["runs"]
     lines = [
