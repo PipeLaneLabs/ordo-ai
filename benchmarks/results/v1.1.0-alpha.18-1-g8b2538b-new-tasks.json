@@ -4,7 +4,7 @@
   "new_tasks": true,
   "limit_usd": 1.91,
   "run_limit_usd": 0.6,
-  "spent_usd": 0.4478,
+  "spent_usd": 0.504,
   "changes": [],
   "findings": [],
   "runs": [],
@@ -50,6 +50,20 @@
       "seconds": 1190,
       "tokens": 71603,
       "cost_usd": 0.1138
+    },
+    {
+      "task": "calc",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 1,
+      "finished": false,
+      "correct": false,
+      "stopped_at": "validator",
+      "reason": "The model provider did not answer: the limit or the credit of the key is used up.",
+      "checks": "1 error",
+      "rejections": 0,
+      "seconds": 152,
+      "tokens": 2384,
+      "cost_usd": 0.0018
     }
   ]
 }

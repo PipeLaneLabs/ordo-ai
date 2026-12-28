@@ -26,8 +26,8 @@ nothing else.
 - **Rejections** are the times that a check sent work back.
 - A script approved the two steps where a person decides, without a look at the work.
 - A run stopped if it cost more than ${run_limit:.2f}.
-- Every run counts, with one exception: if Google's service did not answer, the run says \
-nothing about the agents. It is repeated, and this page says how often that happened.
+- Every run counts, with one exception: if Google was overloaded, or a limit of the key was \
+reached, the run says nothing about the agents. It is repeated, and this page says how often that happened.
 - These are few runs on small tasks. They show what to expect, not an exact rate.
 
 To repeat it, which costs money: `python -m benchmarks.run --limit-usd 4`. The raw \
@@ -175,7 +175,9 @@ def _outages(results: Results) -> list[str]:
     if not count:
         return []
     what = "1 more run" if count == 1 else f"{count} more runs"
-    return [f"- {what} ended because Google's service did not answer. Not counted."]
+    return [
+        f"- {what} ended because Google was overloaded or a limit of the key was reached. Not counted."
+    ]
 
 
 def _history(results: Results, earlier: list[Results]) -> list[str]:

@@ -209,7 +209,7 @@ def test_the_page_hides_no_failure() -> None:
     assert "**0 of 1 runs worked** on tasks that the agents were never improved" in page
     assert "| Calculator | " in page
     assert "- The calculator forgot the brackets." in page
-    assert "- 1 more run ended because Google's service did not answer." in page
+    assert "- 1 more run ended because Google was overloaded" in page
 
 
 def test_the_published_page_matches_the_numbers() -> None:
