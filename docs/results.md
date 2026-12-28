@@ -2,6 +2,21 @@
 
 **7 of 12 runs gave a finished and correct product.** Measured on 2026-12-27 with version `v1.1.0-alpha.17-1-g5adf2bc`: 12 runs, for $1.40 in total.
 
+## On new tasks
+
+**2 of 2 runs worked** on tasks that the agents were never improved on. Measured on 2026-12-28 with version `v1.1.0-alpha.18-1-g68c0852`, for $1.34 in total.
+
+| Task | Models | Result | Rejections | Time | Cost |
+|---|---|---|---|---|---|
+| Calculator | Flash-Lite and Flash | Worked (29 passed) | 3 | 5m 11s | $0.54 |
+| To-do list | Flash-Lite and Flash | Worked (9 passed) | 2 | 3m 06s | $0.30 |
+
+- Both runs repaired their own work: a check sent it back two or three times, for code that was too complex, and for tests that failed or covered too little.
+- Six runs were planned. The other four did not start, because less money was left than one run may cost. So the calculator and the to-do list have one run each, and the free-slots task has none.
+- 4 more runs ended because Google was overloaded or a limit of the key was reached. Not counted.
+
+Everything below is about the first three tasks.
+
 ## Over time
 
 | Version | Worked | Flash-Lite and Flash | Flash-Lite only | Total cost |
