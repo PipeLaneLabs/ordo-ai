@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-28",
+  "version": "v1.1.0-alpha.18-1-g8b2538b",
+  "new_tasks": true,
+  "limit_usd": 1.91,
+  "run_limit_usd": 0.6,
+  "spent_usd": 0.2822,
+  "changes": [],
+  "findings": [],
+  "runs": [
+    {
+      "task": "calc",
+      "setup": "Flash-Lite and Flash",
+      "attempt": 1,
+      "finished": false,
+      "correct": false,
+      "stopped_at": "engineer",
+      "reason": "The model provider did not answer: see the server log.",
+      "checks": "1 error",
+      "rejections": 0,
+      "seconds": 541,
+      "tokens": 28652,
+      "cost_usd": 0.0235
+    }
+  ]
+}
