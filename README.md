@@ -4,7 +4,7 @@ A LangGraph pipeline that takes a feature request through planning, coding, chec
 
 **The idea:** a model is good at writing code and poor at judging its own work. So Black, Ruff, mypy and pytest decide what passes, and the model cannot overrule them.
 
-> **Status: alpha.** It builds small Python tools with Google Gemini: in our [measurement](docs/results.md), 6 of 12 runs gave a finished and correct product. It is not ready for production. The [roadmap](docs/plan/roadmap.md) lists the known gaps.
+> **Status: alpha.** It builds small Python tools with Google Gemini: in our [latest measurement](docs/results.md) of three small tasks, all 6 runs with the default models gave a finished and correct product, but only 1 of 6 with the cheapest model alone. It is not ready for production. The [roadmap](docs/plan/roadmap.md) lists the known gaps.
 
 ## See it run
 

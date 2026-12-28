@@ -15,7 +15,7 @@ Someone describes a feature, watches the agents build it, reviews the changes an
 ## Next
 
 1. Open the first real pull request.
-2. Fix what the [results](../results.md#what-went-wrong) show, and measure again.
+2. Measure tasks that the agents were not improved on. The [results](../results.md) come from the same three tasks twice.
 
 ## Debt register
 
