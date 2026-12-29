@@ -117,10 +117,10 @@ class DeviationHandlerAgent(BaseAgent):
 **Test Files:** {len(state.get('test_files', {}))} files
 
 ## Source Code
-{await self._python_files("src")}
+{await self._source_files("src")}
 
 ## Tests
-{await self._python_files("tests")}
+{await self._source_files("tests")}
 
 ## Earlier Decisions in This Run
 {(await self._read_if_exists("DEVIATION_LOG.md") or "None")[-3000:]}

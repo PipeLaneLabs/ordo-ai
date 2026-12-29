@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- Pages for the browser (HTML, CSS, SVG) are accepted, and tests can load them inside the sandbox. Before, one such file sent the whole code back. The security and product reviewers read these files and JavaScript too.
+- A busy or limited model gets four tries over about a minute and a half. Before, it got three tries in three seconds, and one short outage ended the run.
+- A run that ends because of the provider says why, such as a busy model or a used-up limit, and its logs quote the provider. Before, it only pointed to the server's log.
 - A review that says "approved" but lists something that must be fixed is a rejection, however its heading is written. Before, one form of the heading let it through.
 - An emoji in a project's description or command no longer breaks its configuration file.
 - A malformed reply from OpenRouter is tried again. Before, it ended the run.

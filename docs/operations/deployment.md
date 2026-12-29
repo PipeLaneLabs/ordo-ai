@@ -34,10 +34,12 @@ After a restart, runs that waited for approval still wait. A run that was at wor
 
 ## Pull requests
 
-The button on a finished run needs two settings:
+Nothing is sent by itself. A finished run has the button **Open a pull request**, which needs two settings:
 
 - `PULL_REQUEST_REPOSITORY`: `owner/name` of a repository that has at least one commit.
 - `PULL_REQUEST_TOKEN`: a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for that repository only, with read and write access to **Contents** and **Pull requests**. Add **Workflows** if you send files into the top folder.
+
+In a codespace, add both as [Codespaces secrets](https://github.com/settings/codespaces) with access to this repository, then stop the codespace and start it again. Elsewhere, put them in `.env` and restart the server.
 
 Workflows of that repository run the generated code outside the sandbox. Choose one without secrets ([ADR-0007](../architecture/adr/0007-pull-requests-by-the-app.md)).
 

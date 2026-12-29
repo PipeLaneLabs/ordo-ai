@@ -55,6 +55,45 @@ async def test_an_unsafe_path_is_reported_and_not_written(
     assert [p.name for p in tmp_path.rglob("*") if p.is_file()] == ["pyproject.toml"]
 
 
+async def test_a_page_with_its_files_is_written(tmp_path: Path) -> None:
+    names = [f"src/calc/static/{name}" for name in ("index.html", "a.css", "a.js")]
+    result = await make(SoftwareEngineerAgent, tmp_path)._parse_output(
+        reply("\n".join(block(name, "x\n") for name in names)), STATE
+    )
+    assert result["files_created"] == names
+    assert result["errors"] is None
+
+
+async def test_a_product_can_serve_its_page_in_a_test(tmp_path: Path) -> None:
+    code = (
+        '"""Serve the page."""\n\nfrom pathlib import Path\n\n'
+        "from fastapi import FastAPI\nfrom fastapi.staticfiles import StaticFiles\n\n"
+        "app = FastAPI()\n"
+        'app.mount("/", StaticFiles(directory=Path(__file__).parent, html=True))\n'
+    )
+    test = (
+        "from fastapi.testclient import TestClient\n\nfrom calc import app\n\n\n"
+        "def test_page() -> None:\n"
+        '    answer = TestClient(app).get("/")\n'
+        '    assert "Calculator" in answer.text\n'
+        '    assert answer.headers["content-type"].startswith("text/html")\n'
+    )
+    root = Workspace.create(tmp_path).root
+    await make(SoftwareEngineerAgent, root)._parse_output(
+        reply(
+            block("src/calc/__init__.py", code)
+            + block("src/calc/index.html", "<h1>Calculator</h1>\n")
+        ),
+        STATE,
+    )
+
+    result = await make(QualityEngineerAgent, root)._parse_output(
+        reply(block("tests/test_page.py", test)), STATE
+    )
+
+    assert result["status"] == "APPROVED", result["test_results"]
+
+
 @pytest.mark.parametrize(
     "text",
     [

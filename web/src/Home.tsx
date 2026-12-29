@@ -94,7 +94,7 @@ export function Home({ source, open }: { source: Source; open: (id: string) => v
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={onKey}
-                  placeholder="Describe a Python tool or library in your own words"
+                  placeholder="Describe a Python tool, library or small web app in your own words"
                 />
                 <div className="composer-bar">
                   {options && choice && (

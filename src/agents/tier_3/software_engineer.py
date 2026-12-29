@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent
+from src.agents.base_agent import WEB_SUFFIXES, BaseAgent, fence_language
 from src.agents.tier_1.strategy_validator import should_fix
 from src.exceptions import FileGenerationError
 from src.llm.base_client import LLMResponse
@@ -86,7 +86,7 @@ class SoftwareEngineerAgent(BaseAgent):
     async def _previous_work(self, state: WorkflowState) -> str:
         """Return the code files as they are now."""
         return "\n\n".join(
-            f"```python:{path}\n{code}\n```"
+            f"```{fence_language(Path(path))}:{path}\n{code}\n```"
             for path, code in (state.get("code_files") or {}).items()
         )
 
@@ -192,6 +192,11 @@ Rejection Count: {state.get("rejection_count", 0)}
 - Import it by that name, never through `src`: `from package_name.module import thing`
 - If people run it from a terminal, add `src/<package_name>/__main__.py` with a `main()`
   that does the real work on real input, and a `[project.scripts]` entry
+- If the request needs a page in the browser, serve it with FastAPI and start it with
+  uvicorn. Put plain HTML, CSS and JavaScript in `src/<package_name>/static/`: there is
+  no build step and no npm, and the page loads nothing from other sites. Keep every rule
+  and calculation in Python, where it is tested, and let the page call it. Put text on
+  the page with `textContent`, never `innerHTML`
 - Write `pyproject.toml` with a `[project]` table: name, description and the packages the
   code imports. The app adds the settings for Black, Ruff, mypy and pytest
 - Write only code and pyproject.toml. Other agents write the tests and the documents
@@ -377,6 +382,7 @@ Begin implementation now.
             ".c",
             ".h",
             ".hpp",
+            *WEB_SUFFIXES,
             # Configuration files
             ".yaml",
             ".yml",
