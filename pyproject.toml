@@ -56,7 +56,7 @@ ruff = "^0.17.8"
 mypy = "^2.5.0"
 radon = "^6.0.1"
 vulture = "^2.14"
-deptry = "^0.24.0"
+deptry = ">=0.24,<0.26"
 pre-commit = "^4.0.0"
 
 # Security Scanning
