@@ -167,6 +167,8 @@ def _limit_files(libc: ctypes.CDLL, writable: list[str]) -> bool:
     readable = {sys.prefix, sys.base_prefix, "/usr", "/bin", "/sbin", "/lib", "/lib64"}
     allowed = dict.fromkeys(readable, _LOOK)
     allowed |= dict.fromkeys(("/etc/ld.so.cache", "/etc/localtime"), _READ)
+    # Python looks up the type of a file here, as when a web app sends a page.
+    allowed["/etc/mime.types"] = _READ
     # Debian keeps a part of Python's start-up code here.
     allowed["/etc/python{}.{}".format(*sys.version_info)] = _READ | _LIST
     allowed |= dict.fromkeys(("/dev/urandom", "/dev/random", "/dev/zero"), _READ)

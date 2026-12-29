@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any, ClassVar
 
-from src.agents.base_agent import BaseAgent, unfence
+from src.agents.base_agent import WEB_SUFFIXES, BaseAgent, fence_language, unfence
 from src.agents.tier_4.verdict import read_verdict
 from src.llm.base_client import LLMResponse
 from src.orchestration.state import WorkflowState
@@ -289,7 +289,7 @@ Generate the complete SECURITY_REPORT.md now.
         }
 
     def _collect_code_files(self) -> list[Path]:
-        """Collect all generated code files for security scanning.
+        """Collect all generated code and web files for security scanning.
 
         Returns:
             List of Path objects for code files
@@ -297,8 +297,10 @@ Generate the complete SECURITY_REPORT.md now.
         # rglob finds nothing if the folder does not exist
         return [
             path
-            for path in (self.workspace.root / "src").rglob("*.py")
-            if "test_" not in path.name and "migrations" not in path.parts
+            for path in sorted((self.workspace.root / "src").rglob("*"))
+            if (path.suffix == ".py" or path.suffix in WEB_SUFFIXES)
+            and "test_" not in path.name
+            and "migrations" not in path.parts
         ]
 
     def _format_code_files(self, code_files: list[Path]) -> str:
@@ -320,7 +322,7 @@ Generate the complete SECURITY_REPORT.md now.
                 formatted.append(f"""
 ### File: {file_path}
 
-```python
+```{fence_language(file_path)}
 {content}
 ```
 """)

@@ -70,7 +70,11 @@ _LIBRARIES = (
     "pytest",
     "pytest_asyncio",
     "structlog",
+    "uvicorn",
 )
+
+# A page that the product serves. No tool runs these, so the reviewing agents read them.
+WEB_SUFFIXES = frozenset({".html", ".css", ".js", ".svg"})
 
 
 def available_libraries() -> list[str]:
@@ -96,6 +100,11 @@ def unfence(reply: str) -> str:
     # A reply that starts with its heading is the document; its fences are its own.
     match = None if text.startswith("#") else _FENCED_REPLY.search(text)
     return match[1].strip() if match else text
+
+
+def fence_language(path: Path) -> str:
+    """Return the name of a file's language for a Markdown fence."""
+    return "python" if path.suffix == ".py" else path.suffix.removeprefix(".")
 
 
 class BaseAgent(ABC):
@@ -410,12 +419,16 @@ class BaseAgent(ABC):
             for path, text in files.items()
         }
 
-    async def _python_files(self, folder: str) -> str:
-        """Return the generated Python files under a folder as labelled code blocks."""
+    async def _source_files(self, folder: str) -> str:
+        """Return the Python and web files under a folder as labelled code blocks."""
         root = self.workspace.root
-        paths = sorted((root / folder).rglob("*.py"))
+        paths = sorted(
+            path
+            for path in (root / folder).rglob("*")
+            if path.suffix == ".py" or path.suffix in WEB_SUFFIXES
+        )
         blocks = [
-            f"#### {name}\n```python\n{text}\n```"
+            f"#### {name}\n```{fence_language(path)}\n{text}\n```"
             for path in paths[:_MAX_LISTED_FILES]
             if (text := await self._read_if_exists(name := str(path.relative_to(root))))
         ]

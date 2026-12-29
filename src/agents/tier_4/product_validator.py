@@ -71,8 +71,8 @@ class ProductValidatorAgent(BaseAgent):
 
         test_files = self._collect_test_files()
         test_summary = self._summarize_test_files(test_files)
-        source = await self._python_files("src")
-        tests = await self._python_files("tests")
+        source = await self._source_files("src")
+        tests = await self._source_files("tests")
 
         # Read previous acceptance report if exists (for re-validation)
         previous_report = await self._read_if_exists("ACCEPTANCE_REPORT.md")

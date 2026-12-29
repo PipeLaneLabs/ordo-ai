@@ -516,10 +516,11 @@ def _explain(error: Exception) -> str:
     if isinstance(error, LLMProviderError):
         code = error.details.get("status_code")
         reasons = {401: "the key was refused", 403: "the key was refused"}
+        reasons[402] = "the credit of the key is used up"
         reasons[429] = "the limit or the credit of the key is used up"
         reasons[503] = "the model is busy, so try again in a few minutes"
         reason = reasons.get(code) if isinstance(code, int) else None
-        return f"{PROVIDER_SILENT}: {reason or 'see the server log'}."
+        return f"{PROVIDER_SILENT}: {reason or 'the red line in the logs says why'}."
     return "Something went wrong in the app. The server log has the reason."
 
 

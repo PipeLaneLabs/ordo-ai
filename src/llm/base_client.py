@@ -41,10 +41,10 @@ class BaseLLMClient(ABC):
     Provides retry logic, timeout handling, and standardized error handling.
 
     Attributes:
-        max_retries: Maximum number of retry attempts (default: 3)
+        max_retries: How often a call is tried in all (default: 4)
         timeout_seconds: Request timeout in seconds (default: 300 = 5 minutes)
-        retry_delay: Initial retry delay in seconds (default: 1)
-        backoff_factor: Exponential backoff multiplier (default: 2)
+        retry_delay: Initial retry delay in seconds (default: 5)
+        backoff_factor: Exponential backoff multiplier (default: 4)
         default_model: The model that answers when a call names none
     """
 
@@ -52,15 +52,18 @@ class BaseLLMClient(ABC):
 
     def __init__(
         self,
-        max_retries: int = 3,
+        max_retries: int = 4,
         timeout_seconds: int = 300,
-        retry_delay: float = 1.0,
-        backoff_factor: float = 2.0,
+        retry_delay: float = 5.0,
+        backoff_factor: float = 4.0,
     ) -> None:
         """Initialize base LLM client.
 
+        The waits are 5, 20 and 60 seconds: a busy model or a limit per minute needs
+        more than a moment, and a failed call ends a run that was paid for.
+
         Args:
-            max_retries: Maximum retry attempts for failed requests
+            max_retries: How often a call is tried in all
             timeout_seconds: Request timeout (5 minutes default per ARCHITECTURE.md)
             retry_delay: Initial delay between retries in seconds
             backoff_factor: Multiplier for exponential backoff
@@ -125,6 +128,7 @@ class BaseLLMClient(ABC):
         """
         delay = self.retry_delay
         last_error: Exception | None = None
+        reason = ""
         for attempt in range(1, self.max_retries + 1):
             try:
                 return await asyncio.wait_for(operation(), self.timeout_seconds)
@@ -133,20 +137,23 @@ class BaseLLMClient(ABC):
                     raise
                 last_error = e
                 # A timeout has no text of its own.
+                reason = str(e) or type(e).__name__
                 logger.warning(
                     "llm_call_failed",
                     operation=operation_name,
-                    error=str(e) or type(e).__name__,
+                    error=reason,
                     attempt=attempt,
                     max_retries=self.max_retries,
                 )
             if attempt < self.max_retries:
                 await asyncio.sleep(delay)
                 delay = min(delay * self.backoff_factor, _LONGEST_DELAY)
+        details = last_error.details if isinstance(last_error, LLMProviderError) else {}
         raise LLMProviderError(
-            message=f"{operation_name} failed after {self.max_retries} retries",
+            message=f"{operation_name} failed after {self.max_retries} tries: {reason}",
             provider=self.__class__.__name__,
-            details={"last_error": str(last_error), "attempts": self.max_retries},
+            # With the status code, which says why to the person who waits.
+            details={**details, "last_error": reason, "attempts": self.max_retries},
         ) from last_error
 
 

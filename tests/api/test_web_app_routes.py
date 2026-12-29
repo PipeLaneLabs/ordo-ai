@@ -312,15 +312,24 @@ def test_a_stopped_run_stays_stopped(make_client: Callable[..., TestClient]) -> 
     assert client.post(f"/workflow/{run_id}/approve", json=body).status_code == 409
 
 
+@pytest.mark.parametrize(
+    ("details", "reason"),
+    [
+        ({"status_code": 402}, "credit"),
+        ({"status_code": 429}, "credit"),
+        ({"status_code": 503}, "busy"),
+        ({}, "logs"),
+    ],
+)
 def test_a_failed_run_says_why_without_leaking_the_error(
-    make_client: Callable[..., TestClient],
+    make_client: Callable[..., TestClient], details: dict[str, Any], reason: str
 ) -> None:
-    error = LLMProviderError("secret details", "google", {"status_code": 429})
+    error = LLMProviderError("secret details", "google", details)
     client = make_client(tier_1_architect=[error])
 
     run = wait(client, start(client), "failed")
 
-    assert "credit" in run["failure"]
+    assert reason in run["failure"]
     assert "secret" not in str(run)
 
 

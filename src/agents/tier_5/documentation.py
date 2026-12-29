@@ -126,7 +126,7 @@ class DocumentationAgent(BaseAgent):
 
         # Collect code structure information
         code_structure = self._analyze_code_structure()
-        source = await self._python_files("src")
+        source = await self._source_files("src")
 
         return f"""# Documentation Generation Task
 
@@ -266,7 +266,7 @@ Generate the documentation now.
         that this reply left out.
         """
         problems = []
-        source = await self._python_files("src")
+        source = await self._source_files("src")
         for name in dict.fromkeys([*files, *_DOCUMENTS]):
             text = await self._read_if_exists(name) or ""
             problems += [

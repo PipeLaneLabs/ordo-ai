@@ -191,3 +191,18 @@ async def test_the_product_check_gets_an_overview_of_the_code(tmp_path: Path) ->
         "**test_data.py** (unreadable)",
     ):
         assert text in prompt
+
+
+@pytest.mark.parametrize("agent", [SecurityValidatorAgent, ProductValidatorAgent])
+async def test_the_reviewers_read_the_page_too(
+    agent: type[SecurityValidatorAgent | ProductValidatorAgent], tmp_path: Path
+) -> None:
+    static = tmp_path / "src/calc/static"
+    static.mkdir(parents=True)
+    (static / "app.js").write_text("out.innerHTML = answer;")
+    (static / "logo.png").write_bytes(b"\x89PNG")
+
+    prompt = await make(agent, tmp_path)._build_prompt(STATE)
+
+    assert "```js\nout.innerHTML = answer;" in prompt
+    assert "logo.png" not in prompt

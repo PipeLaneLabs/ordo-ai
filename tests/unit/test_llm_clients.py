@@ -194,10 +194,12 @@ async def test_a_refusal_is_not_repeated(status: int, answer: Answer) -> None:
 async def test_the_last_try_ends_with_the_reason(answer: Answer) -> None:
     seen = answer((503, {"error": "Overloaded"}))
     client = make_client(GoogleClient)
-    with pytest.raises(LLMProviderError, match="failed after 3") as error:
+    with pytest.raises(LLMProviderError, match="failed after 4") as error:
         await client.generate("Hi")
-    assert len(seen) == client.max_retries == 3
-    assert "Overloaded" in error.value.details["last_error"]
+    assert len(seen) == client.max_retries == 4
+    assert error.value.details["status_code"] == 503
+    # The logs of the run show this text.
+    assert "Overloaded" in str(error.value)
 
 
 async def test_a_call_that_hangs_ends(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -207,8 +209,24 @@ async def test_a_call_that_hangs_ends(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(httpx.AsyncClient, "post", hang)
     client = make_client(GoogleClient)
     client.timeout_seconds, client.max_retries = 0.01, 2  # type: ignore[assignment]
-    with pytest.raises(LLMProviderError, match="failed after 2"):
+    with pytest.raises(LLMProviderError, match="failed after 2 tries: TimeoutError"):
         await client.generate("Hi")
+
+
+async def test_a_busy_model_gets_more_than_a_minute(
+    monkeypatch: pytest.MonkeyPatch, answer: Answer
+) -> None:
+    waits: list[float] = []
+
+    async def wait(seconds: float) -> None:
+        waits.append(seconds)
+
+    answer((503, {}), (429, {}), (503, {}), (200, REPLY))
+    client = GoogleClient(make_settings(google_api_key=KEY))
+    monkeypatch.setattr("src.llm.base_client.asyncio.sleep", wait)
+
+    assert (await client.generate("Hi")).content == "Hello"
+    assert waits == [5, 20, 60]
 
 
 async def test_each_wait_is_longer_up_to_a_minute(

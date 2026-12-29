@@ -23,4 +23,5 @@ Someone describes a feature, watches the agents build it, reviews the changes an
 |---|---|---|
 | D-01 | The sandbox does not limit the total disk space, or changes to the permissions of files that belong to the service's user | A hostile reply could fill the disk or disturb the service, but not read its files or connect |
 | D-06 | `POST /auth/login` knows one user, from the settings | More people need a user store or an identity provider |
+| D-14 | No tool runs or checks the HTML, CSS and JavaScript of a product. The reviewing agents only read them | A page can look wrong or not react although every check passed |
 | D-13 | Nothing deletes old runs, their files or their logs | The disk fills slowly |
