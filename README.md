@@ -68,7 +68,7 @@ flowchart LR
 
 [Create a codespace](https://codespaces.new/PipeLaneLabs/ordo-ai?ref=dev) to run the web app on GitHub, with nothing installed on your computer. It works from a phone too.
 
-1. GitHub asks for three model keys and `CHAINLIT_PASSWORD`. One key is enough: from [Google AI Studio](https://aistudio.google.com/apikey), [OpenAI](https://platform.openai.com/api-keys) or [OpenRouter](https://openrouter.ai/keys). They are saved as your own [Codespaces secrets](https://github.com/settings/codespaces), which nobody else can use.
+1. GitHub asks for three model keys and `APP_PASSWORD`. One key is enough: from [Google AI Studio](https://aistudio.google.com/apikey), [OpenAI](https://platform.openai.com/api-keys) or [OpenRouter](https://openrouter.ai/keys). They are saved as your own [Codespaces secrets](https://github.com/settings/codespaces), which nobody else can use.
 2. When the terminal says that the app is available, open port 8000 from the **Ports** tab. Keep that port private.
 3. Sign in as `admin` with your password. If you did not set one, it is in the `.env` file of the codespace.
 
@@ -82,7 +82,7 @@ npm --prefix web ci && npm --prefix web run build   # Needs Node.js 22
 poetry run uvicorn src.main:app --port 8000
 ```
 
-Open `http://localhost:8000` and sign in with `CHAINLIT_USERNAME` and `CHAINLIT_PASSWORD` from `.env`. You see each stage as it runs, every file and what changed between attempts. At each approval you can comment on lines and send the work back. The same server has the [REST API](docs/API_REFERENCE.md).
+Open `http://localhost:8000` and sign in with `APP_USERNAME` and `APP_PASSWORD` from `.env`. You see each stage as it runs, every file and what changed between attempts. At each approval you can comment on lines and send the work back. The same server has the [REST API](docs/API_REFERENCE.md).
 
 Under your request you pick one model for planning and another for code, with their prices. The list has only the providers whose key is set. **Customize** gives any role, or a whole tier, a model of its own, also from another provider. Only two Gemini mixes have [published results](docs/results.md), and the app marks the others as not tested. `.env` sets the defaults.
 
@@ -90,29 +90,24 @@ Runs and their logs survive a restart of the server. A run that was at work wait
 
 When a run is finished, one button opens a GitHub pull request with the code. [Set the repository and a token](docs/operations/deployment.md#pull-requests) first.
 
-The older chat interface still works: `poetry run chainlit run src/chainlit_app/app.py --port 8080`. It is a separate process with its own workflows, which it does not save.
-
-**Letting other people use it:** in the chat interface, set `PLAYGROUND_MODE=true`. Each person then enters their own OpenRouter key, which pays for their workflows, and your keys are never used in the chat. Everyone shares one login, so share it only with people you trust.
-
 A real run costs money at your model provider. Generated code runs in a sandbox, without a network and with access to its own project folder only. That needs Linux: on Windows and macOS, use Docker or a codespace.
-
-`docker-compose.yml` also defines PostgreSQL, Redis, MinIO, Prometheus and Grafana. Workflows do not use PostgreSQL or MinIO: runs are saved in one SQLite file ([ADR-0006](docs/architecture/adr/0006-saved-runs-in-sqlite.md)).
 
 ## Quality
 
 ```bash
-poetry run pytest
-poetry run black --check . && poetry run ruff check . && poetry run mypy
+make lint   # Format, lint, strict types, unused code and packages
+make test   # Every test but the browser's, with coverage
+make e2e    # A person's steps in a real browser
 ```
 
-The unit tests cover 87% of `src`, branches included. The integration tests run the real graph and agents, and the API tests use real tokens. CI also builds both Docker images and runs the offline demo inside one, and runs CodeQL, dependency review and secret scanning.
+Every pull request runs all of it. The Python tests must cover 94% of `src`, branches included. They run the real graph, agents and tools, use real tokens, and try hundreds of random inputs. The browser tests use the app as a person does, on a computer and a phone, and check its accessibility. CI also builds the Docker image and runs a whole workflow inside it, and runs CodeQL, dependency review, secret scanning and audits of the packages and of the workflows themselves. The [testing standards](docs/standards/testing.md) say what is not covered.
 
-**Built with** Python 3.12, LangGraph, FastAPI, React, TypeScript, Chainlit, Pydantic, structlog and Prometheus.
+**Built with** Python 3.12, LangGraph, FastAPI, React, TypeScript, Pydantic, structlog and Prometheus.
 
 ## Documentation
 
-- [Developer guide](DEVELOPER_GUIDE.md) and [troubleshooting](docs/TROUBLESHOOTING.md)
 - [Guide for contributors and coding agents](AGENTS.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Architecture](docs/architecture/overview.md), [deployment](docs/operations/deployment.md) and [observability](docs/operations/observability.md)
 - [Engineering standards](docs/standards/engineering-standards.md)
 - [Results](docs/results.md): how often the agents succeed, with what cost and time

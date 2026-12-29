@@ -51,7 +51,7 @@ class ObservabilityAgent(BaseAgent):
                 "ARCHITECTURE.md not found - Solution Architect must run first"
             )
 
-        prompt = f"""# Observability Strategy Task
+        return f"""# Observability Strategy Task
 
 ## Architecture Document
 {architecture}
@@ -111,8 +111,6 @@ Condition, urgency, and what the person who gets the alert should do.
 ## Respond with the complete OBSERVABILITY.md content
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -130,42 +128,11 @@ Condition, urgency, and what the person who gets the alert should do.
         # Extract content
         content = unfence(response.content)
 
-        # Validate that essential sections exist
-        required_sections = [
-            "# Observability Strategy",
-            "## Logging Strategy",
-            "## Metrics & Monitoring",
-            "## Distributed Tracing",
-            "## Alerting Rules",
-            "## Dashboards",
-        ]
-
-        missing_sections = [
-            section for section in required_sections if section not in content
-        ]
-
-        if missing_sections:
-            # Log warning but don't fail
-            pass
-
-        # Count metrics defined (approximate)
-        metrics_count = (
-            content.count("Counter(")
-            + content.count("Gauge(")
-            + content.count("Histogram(")
-        )
-
         # Write OBSERVABILITY.md file
         await self._write_file("OBSERVABILITY.md", content)
 
         return {
             "observability": content,
-            "observability_generated": True,
-            "observability_token_count": response.tokens_used,
-            "metrics_count": metrics_count,
-            "has_logging_strategy": "## Logging Strategy" in content,
-            "has_tracing_strategy": "## Distributed Tracing" in content,
-            "has_alerting_rules": "## Alerting Rules" in content,
         }
 
     def _get_temperature(self) -> float:

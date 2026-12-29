@@ -49,7 +49,7 @@ class SolutionArchitectAgent(BaseAgent):
         if not validation_report:
             validation_report = await self._read_if_exists("VALIDATION_REPORT.md") or ""
 
-        prompt = f"""# System Architecture Design Task
+        return f"""# System Architecture Design Task
 
 ## Requirements
 {requirements}
@@ -419,8 +419,6 @@ project/
 ## Respond with the complete ARCHITECTURE.md content
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -441,27 +439,8 @@ project/
         # Write ARCHITECTURE.md file
         await self._write_file("ARCHITECTURE.md", content)
 
-        # Extract technology stack (simple parsing)
-        tech_stack = {}
-        if "### 2.1 Backend" in content:
-            tech_stack["backend"] = "Defined"
-        if "### 2.2 Frontend" in content:
-            tech_stack["frontend"] = "Defined"
-        if "### 2.3 Database" in content:
-            tech_stack["database"] = "Defined"
-
-        # Count ADRs
-        adr_count = content.count("### ADR-")
-
         return {
             "architecture": content,
-            "architecture_generated": True,
-            "tech_stack": tech_stack,
-            "adr_count": adr_count,
-            "architecture_token_count": response.tokens_used,
-            "architecture_sections": len(
-                [line for line in content.split("\n") if line.startswith("##")]
-            ),
         }
 
     def _get_temperature(self) -> float:

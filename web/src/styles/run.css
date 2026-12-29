@@ -180,6 +180,9 @@
   gap: 4px 24px;
   font-weight: 500;
 }
+.done .hint {
+  color: inherit;
+}
 .done a.dark {
   display: inline-flex;
   align-items: center;

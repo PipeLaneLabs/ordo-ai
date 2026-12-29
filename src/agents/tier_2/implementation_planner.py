@@ -50,7 +50,7 @@ class ImplementationPlannerAgent(BaseAgent):
                 "ARCHITECTURE.md not found - Solution Architect must run first"
             )
 
-        prompt = f"""# Implementation Planning Task  # nosec B608 (false positive - LLM prompt, not SQL)
+        return f"""# Implementation Planning Task  # nosec B608 (false positive - LLM prompt, not SQL)
 
 ## Architecture Document
 {architecture}
@@ -228,8 +228,6 @@ TASK-001 → TASK-002 → TASK-XXX → TASK-YYY
 ## Respond with the complete TASKS.md content
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -247,37 +245,11 @@ TASK-001 → TASK-002 → TASK-XXX → TASK-YYY
         # Extract content
         content = unfence(response.content)
 
-        # Validate that essential sections exist
-        required_sections = [
-            "# Implementation Plan",
-            "## File Structure",
-            "## Dependency Inventory",
-            "## Task Breakdown",
-            "## Critical Path",
-        ]
-
-        missing_sections = [
-            section for section in required_sections if section not in content
-        ]
-
-        if missing_sections:
-            # Log warning but don't fail; check logic handles variations
-            pass
-
-        # Basic validation: check for TASK-XXX patterns
-        task_count = content.count("**TASK-")
-        if task_count < 5:
-            # Warning: very few tasks detected
-            pass
-
         # Write TASKS.md file
         await self._write_file("TASKS.md", content)
 
         return {
             "tasks": content,
-            "tasks_generated": True,
-            "task_count": task_count,
-            "tasks_token_count": response.tokens_used,
         }
 
     def _get_temperature(self) -> float:

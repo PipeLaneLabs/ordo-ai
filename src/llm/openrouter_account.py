@@ -1,4 +1,4 @@
-"""Which models OpenRouter offers, and whether it accepts a key."""
+"""Which models OpenRouter offers."""
 
 from __future__ import annotations
 
@@ -24,13 +24,6 @@ class Model:
     name: str
     price_in: float
     price_out: float
-
-    @property
-    def label(self) -> str:
-        """Name and price, as the user sees them."""
-        if self.price_in == self.price_out == 0:
-            return f"{self.name} (free)"
-        return f"{self.name} (${self.price_in:.2f} / ${self.price_out:.2f})"
 
 
 async def fetch_models() -> list[Model]:
@@ -67,30 +60,3 @@ def _read(entry: dict[str, Any]) -> Model:
         price_in=float(pricing["prompt"]) * 1_000_000,
         price_out=float(pricing["completion"]) * 1_000_000,
     )
-
-
-async def key_problem(api_key: str) -> str | None:
-    """Return why OpenRouter would refuse this key, or ``None`` if it is usable.
-
-    This costs nothing. The key itself is never part of the answer.
-    """
-    if not api_key.isascii() or not api_key.isprintable() or not api_key.strip():
-        return "That is not an OpenRouter key."
-    try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
-            response = await client.get(
-                f"{_URL}/key", headers={"Authorization": f"Bearer {api_key.strip()}"}
-            )
-    except httpx.HTTPError:
-        return "OpenRouter did not answer. Please try again."
-    if response.status_code in (401, 403):
-        return "OpenRouter does not accept that key."
-    if response.status_code != httpx.codes.OK:
-        return f"OpenRouter could not check the key (HTTP {response.status_code})."
-    try:
-        remaining = response.json()["data"].get("limit_remaining")
-    except (KeyError, TypeError, ValueError, AttributeError):
-        return "OpenRouter sent an answer that could not be read."
-    if remaining is not None and remaining <= 0:
-        return "That key has reached its spending limit."
-    return None

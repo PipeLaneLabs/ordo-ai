@@ -10,7 +10,7 @@ Send an access token with every `/workflow` request:
 Authorization: Bearer <access token>
 ```
 
-`POST /auth/login` takes `{"username": "...", "password": "..."}`, with `CHAINLIT_USERNAME` and `CHAINLIT_PASSWORD` from the settings, and returns `{"access_token": "...", "expires_in": 43200}` with the `developer` role. Five wrong passwords lock an address for a minute.
+`POST /auth/login` takes `{"username": "...", "password": "..."}`, with `APP_USERNAME` and `APP_PASSWORD` from the settings, and returns `{"access_token": "...", "expires_in": 43200}` with the `developer` role. Five wrong passwords lock an address for a minute.
 
 For another role, create a token with the same `JWT_SECRET_KEY` that the server uses:
 
@@ -90,4 +90,4 @@ Errors have the form `{"detail": "..."}`.
 
 ## Service endpoints
 
-These need no token: `GET /health`, `GET /ready` and `GET /metrics` (Prometheus).
+These need no token: `GET /health`, `GET /ready` and `GET /metrics` (Prometheus). `/ready` answers 503 and names the failing check if saved runs or the sandbox do not work.

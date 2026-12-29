@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -130,36 +131,63 @@ class RunLog:
 
 def _checks(node: str, state: WorkflowState) -> list[Check]:
     """List the real tools that ran in this stage. A model's opinion is not one."""
+    find = _CHECKS.get(node)
+    return (
+        find(state, [str(issue) for issue in state["blocking_issues"]]) if find else []
+    )
+
+
+def _static_checks(state: WorkflowState, issues: list[str]) -> list[Check]:
+    return [
+        Check(
+            name=name,
+            # Radon reports complex code in its text, and always exits with 0.
+            passed=tool["return_code"] == 0 and not _any_starts(issues, f"{name}:"),
+        )
+        for name, tool in (state.get("tool_results") or {}).items()
+    ]
+
+
+def _test_checks(state: WorkflowState, issues: list[str]) -> list[Check]:
     result: dict[str, Any] = state["partial_artifacts"]
-    issues = [str(issue) for issue in state["blocking_issues"]]
-    if node == "tier_3_static_analysis":
-        return [
-            Check(
-                name=name,
-                # Radon reports complex code in its text, and always exits with 0.
-                passed=tool["return_code"] == 0
-                and not any(issue.startswith(f"{name}:") for issue in issues),
-            )
-            for name, tool in (state.get("tool_results") or {}).items()
-        ]
-    if node == "tier_3_quality" and (tests := result.get("test_results")):
-        lines = tests["stdout"].strip().splitlines()
-        return [
-            Check(
-                name="pytest",
-                passed=tests["return_code"] == 0,
-                detail=lines[-1].strip("= ") if lines else "",
-            ),
-            Check(
-                name="coverage",
-                passed=not any(issue.startswith("Coverage") for issue in issues),
-                detail=f"{result.get('coverage_percent') or 0:.0f}%",
-            ),
-        ]
-    if node == "tier_4_security" and "security_findings" in result:
-        found = any(issue.startswith("bandit:") for issue in issues)
-        return [Check(name="bandit", passed=not found)]
-    if node == "tier_4_product" and "acceptance_problems" in result:
-        failed = any(issue.startswith(("Acceptance", "The reply")) for issue in issues)
-        return [Check(name="acceptance tests", passed=not failed)]
-    return []
+    tests = result.get("test_results")
+    if not tests:
+        return []
+    lines = tests["stdout"].strip().splitlines()
+    return [
+        Check(
+            name="pytest",
+            passed=tests["return_code"] == 0,
+            detail=lines[-1].strip("= ") if lines else "",
+        ),
+        Check(
+            name="coverage",
+            passed=not _any_starts(issues, "Coverage"),
+            detail=f"{result.get('coverage_percent') or 0:.0f}%",
+        ),
+    ]
+
+
+def _security_checks(state: WorkflowState, issues: list[str]) -> list[Check]:
+    if "security_findings" not in state["partial_artifacts"]:
+        return []
+    return [Check(name="bandit", passed=not _any_starts(issues, "bandit:"))]
+
+
+def _acceptance_checks(state: WorkflowState, issues: list[str]) -> list[Check]:
+    if "acceptance_problems" not in state["partial_artifacts"]:
+        return []
+    failed = _any_starts(issues, "Acceptance", "The reply")
+    return [Check(name="acceptance tests", passed=not failed)]
+
+
+def _any_starts(issues: list[str], *starts: str) -> bool:
+    return any(issue.startswith(starts) for issue in issues)
+
+
+_CHECKS: dict[str, Callable[[WorkflowState, list[str]], list[Check]]] = {
+    "tier_3_static_analysis": _static_checks,
+    "tier_3_quality": _test_checks,
+    "tier_4_security": _security_checks,
+    "tier_4_product": _acceptance_checks,
+}

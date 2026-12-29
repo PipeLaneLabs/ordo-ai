@@ -51,10 +51,6 @@ class FallbackClient(BaseLLMClient):
             ).inc()
             return await self.fallback.generate(prompt, max_tokens, temperature, stop)
 
-    def count_tokens(self, text: str) -> int:
-        """Count tokens as the primary provider does."""
-        return self.primary.count_tokens(text)
-
     def calculate_cost(self, tokens_prompt: int, tokens_completion: int) -> float:
         """Calculate cost at the primary provider's prices."""
         return self.primary.calculate_cost(tokens_prompt, tokens_completion)

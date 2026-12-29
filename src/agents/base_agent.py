@@ -69,7 +69,6 @@ _LIBRARIES = (
     "pydantic_settings",
     "pytest",
     "pytest_asyncio",
-    "sqlalchemy",
     "structlog",
 )
 
@@ -211,7 +210,6 @@ class BaseAgent(ABC):
 
         updated_state = self._update_state(charged_state, result)
         updated_state["current_agent"] = self.name
-        updated_state["state_version"] = state.get("state_version", 1) + 1
 
         return updated_state
 
@@ -256,7 +254,6 @@ class BaseAgent(ABC):
             state,
             tokens_consumed=response.tokens_used,
             cost_usd=response.cost_usd,
-            agent_name=self.name,
         )
         return response, charged_state
 
@@ -444,7 +441,7 @@ class BaseAgent(ABC):
         try:
             async with aiofiles.open(file_path, encoding="utf-8") as f:
                 return await f.read()
-        except OSError as e:
+        except (OSError, UnicodeDecodeError) as e:
             logger.warning("artifact_read_failed", file=filename, error=str(e))
             return None
 

@@ -3,7 +3,6 @@
 import json
 from importlib import import_module
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -19,31 +18,9 @@ from src.agents.tier_5.documentation import DocumentationAgent
 from src.demo import ScriptedLLM
 from src.exceptions import AgentRejectionError
 from src.llm.base_client import LLMResponse
-from src.orchestration.budget_guard import BudgetGuard
-from src.orchestration.state import create_initial_state
-from src.storage.workspace import Workspace
+from tests.mocks.agents import STATE, Replies, make, reply
 
 DOCUMENT = "# Architecture\n\n```\nA -> B\n```\n\n## Last section"
-STATE = create_initial_state("replies", "Turn a title into a slug", "trace")
-
-
-def reply(content: str) -> LLMResponse:
-    return LLMResponse(
-        content=content,
-        model="m",
-        tokens_used=1,
-        tokens_prompt=1,
-        tokens_completion=0,
-        cost_usd=0.0,
-        latency_ms=1,
-        provider="p",
-        finish_reason="stop",
-    )
-
-
-def make(agent: type[BaseAgent], root: Path) -> Any:
-    settings: Any = SimpleNamespace(human_approval_timeout=1)
-    return agent(ScriptedLLM(), BudgetGuard(), settings, workspace=Workspace(root))
 
 
 @pytest.mark.parametrize(
@@ -59,7 +36,6 @@ def test_a_document_keeps_everything_after_its_first_code_block(text: str) -> No
     assert unfence(text) == DOCUMENT
 
 
-@pytest.mark.asyncio
 async def test_code_with_a_fence_in_its_docstring_is_kept_whole(tmp_path: Path) -> None:
     code = 'def f() -> None:\n    """Do it.\n\n    ```\n    f()\n    ```\n    """\n'
 
@@ -70,7 +46,6 @@ async def test_code_with_a_fence_in_its_docstring_is_kept_whole(tmp_path: Path) 
     assert result["code_files"] == {"src/f.py": code}
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "agent", [ProductValidatorAgent, DocumentationAgent, SecurityValidatorAgent]
 )
@@ -83,7 +58,6 @@ async def test_agents_that_judge_or_describe_code_see_it(
     assert "SEPARATOR = '-'" in await make(agent, tmp_path)._build_prompt(STATE)
 
 
-@pytest.mark.asyncio
 async def test_deployment_sees_which_files_exist(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'slug'\n")
 
@@ -94,7 +68,6 @@ async def test_deployment_sees_which_files_exist(tmp_path: Path) -> None:
         assert service not in prompt
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("code", "status"),
     [
@@ -117,7 +90,6 @@ async def test_the_scanner_beats_an_approving_model(
     assert bool(result["security_findings"]) is (status == "REJECTED")
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("answer", "target"),
     [
@@ -141,27 +113,13 @@ async def test_rejected_work_goes_to_an_agent_that_can_change_it(
     assert result["routing_decision"]["target_agent"] == target
 
 
-class _Replies(ScriptedLLM):
-    """Gives the listed replies in order, and keeps the prompts."""
-
-    def __init__(self, *replies: str) -> None:
-        super().__init__()
-        self.prompts: list[str] = []
-        self._replies = list(replies)
-
-    async def generate(self, prompt: str, *_args: Any, **_kwargs: Any) -> LLMResponse:
-        self.prompts.append(prompt)
-        return reply(self._replies.pop(0))
-
-
 def _readme(example: str) -> str:
     return f'<FILE name="README.md">\n# Slug\n\n```python\n{example}\n```\n</FILE>'
 
 
-@pytest.mark.asyncio
 async def test_a_wrong_example_is_repaired_without_a_rejection(tmp_path: Path) -> None:
     agent = make(DocumentationAgent, tmp_path)
-    agent.llm_client = _Replies(
+    agent.llm_client = Replies(
         _readme("Expense(payer: str, amount_cents: int)"), _readme("print(1 + 1)")
     )
 
@@ -175,10 +133,9 @@ async def test_a_wrong_example_is_repaired_without_a_rejection(tmp_path: Path) -
     assert state["budget_used_tokens"] == 2  # Both replies were paid for
 
 
-@pytest.mark.asyncio
 async def test_examples_that_stay_wrong_reach_the_gate(tmp_path: Path) -> None:
     agent = make(DocumentationAgent, tmp_path)
-    agent.llm_client = _Replies(*[_readme("assert 1 == 2")] * 3)
+    agent.llm_client = Replies(*[_readme("assert 1 == 2")] * 3)
 
     state = await agent.execute(STATE)
 
@@ -186,7 +143,6 @@ async def test_examples_that_stay_wrong_reach_the_gate(tmp_path: Path) -> None:
     assert len(agent.llm_client.prompts) == 3
 
 
-@pytest.mark.asyncio
 async def test_a_wrong_document_does_not_pass_by_being_left_out(tmp_path: Path) -> None:
     agent = make(DocumentationAgent, tmp_path)
     (tmp_path / "docs").mkdir()
@@ -212,7 +168,6 @@ REVIEW = """# Requirements Validation Report
 """
 
 
-@pytest.mark.asyncio
 async def test_a_second_review_starts_from_the_first_one(tmp_path: Path) -> None:
     reviewer = make(StrategyValidatorAgent, tmp_path)
     assert "Earlier Version" not in await reviewer._build_prompt(STATE)
@@ -227,7 +182,6 @@ async def test_a_second_review_starts_from_the_first_one(tmp_path: Path) -> None
     assert "- Read amounts as text" not in prompt
 
 
-@pytest.mark.asyncio
 async def test_smaller_points_of_the_review_reach_the_engineer(tmp_path: Path) -> None:
     (tmp_path / "VALIDATION_REPORT.md").write_text(REVIEW)
 
@@ -237,7 +191,6 @@ async def test_smaller_points_of_the_review_reach_the_engineer(tmp_path: Path) -
     assert "Nothing else" not in prompt
 
 
-@pytest.mark.asyncio
 async def test_a_wrong_example_names_the_real_value(tmp_path: Path) -> None:
     """Without it, the agent can only guess again."""
     readme = "```python\nshares = [4, 3, 3]\nassert shares == [4, 4, 2]\n```"
@@ -248,7 +201,6 @@ async def test_a_wrong_example_names_the_real_value(tmp_path: Path) -> None:
     assert "shares == [4, 4, 2] is wrong. The left side is [4, 3, 3]" in problem
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "code", ["assert [1] == [1]", "assert True", 'assert 1 == 1, "one"']
 )
@@ -259,7 +211,6 @@ async def test_a_right_example_passes(code: str, tmp_path: Path) -> None:
     assert result["example_problems"] == []
 
 
-@pytest.mark.asyncio
 async def test_an_example_that_is_not_python_fails(tmp_path: Path) -> None:
     result = await make(DocumentationAgent, tmp_path)._parse_output(
         reply('<FILE name="README.md">\n```python\nx = = 1\n```\n</FILE>'), STATE
@@ -267,7 +218,6 @@ async def test_an_example_that_is_not_python_fails(tmp_path: Path) -> None:
     assert "SyntaxError" in result["example_problems"][0]
 
 
-@pytest.mark.asyncio
 async def test_agents_know_which_libraries_they_can_import(tmp_path: Path) -> None:
     prompts: list[str] = []
 

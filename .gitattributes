@@ -1,0 +1,2 @@
+# Every text file has LF endings, on every computer.
+* text=auto eol=lf

@@ -22,6 +22,7 @@ import structlog
 from benchmarks.report import RESULTS, Result, Results
 from benchmarks.tasks import NEW_TASKS, SETUPS, TASKS, Setup, Task
 from benchmarks.wallet import MeteredClient, Wallet
+from src import __version__
 from src.api.schemas import EventKind, RunResponse, WorkflowStatus
 from src.api.workflow_service import PROVIDER_SILENT, WorkflowService
 from src.config import Settings, settings
@@ -72,27 +73,33 @@ def summarise(
     task: Task, setup: Setup, number: int, run: RunResponse, verdict: tuple[bool, str]
 ) -> Result:
     """Take from a run what the results need."""
-    passed = {EventKind.PASSED, EventKind.APPROVED, EventKind.APPROVAL_NEEDED}
-    last = next((e for e in reversed(run.events) if e.kind not in passed), None)
     finished = run.status is WorkflowStatus.COMPLETED
+    stage, reason = ("", "") if finished else _why_stopped(run)
     end = run.completed_at or run.updated_at
-    reason = run.failure or (last.issues[0] if last and last.issues else "unknown")
-    # "tier_3_static_analysis" reads as "static analysis"
-    stage = last.stage.split("_", 2)[-1].replace("_", " ") if last else "unknown"
     return Result(
         task=task.name,
         setup=setup.name,
         attempt=number,
         finished=finished,
         correct=verdict[0],
-        stopped_at="" if finished else stage,
-        reason="" if finished else _short(reason),
+        stopped_at=stage,
+        reason=reason,
         checks=verdict[1],
         rejections=sum(event.kind is EventKind.REJECTED for event in run.events),
         seconds=round((end - run.created_at).total_seconds()),
         tokens=run.budget_used_tokens,
         cost_usd=round(run.budget_used_cost, 4),
     )
+
+
+def _why_stopped(run: RunResponse) -> tuple[str, str]:
+    """Return the stage at which a run stopped, and the reason."""
+    passed = {EventKind.PASSED, EventKind.APPROVED, EventKind.APPROVAL_NEEDED}
+    last = next((e for e in reversed(run.events) if e.kind not in passed), None)
+    issue = last.issues[0] if last and last.issues else "unknown"
+    # "tier_3_static_analysis" reads as "static analysis"
+    stage = last.stage.split("_", 2)[-1].replace("_", " ") if last else "unknown"
+    return stage, _short(run.failure or issue)
 
 
 def _short(reason: str) -> str:
@@ -159,21 +166,7 @@ async def benchmark(
     new_tasks: bool = False,
 ) -> Results:
     """Do every run that ``path`` does not hold yet, and save it after each one."""
-    if path.exists():
-        results: Results = json.loads(path.read_text("utf-8"))
-    else:
-        results = Results(
-            date=f"{datetime.now(UTC):%Y-%m-%d}",
-            version=_version(),
-            new_tasks=new_tasks,
-            limit_usd=limit_usd,
-            run_limit_usd=RUN_LIMIT_USD,
-            spent_usd=0.0,
-            changes=[],
-            findings=[],
-            runs=[],
-            outages=[],
-        )
+    results = _results(path, limit_usd, new_tasks=new_tasks)
 
     def save(spent_usd: float) -> None:
         results["spent_usd"] = round(spent_usd, 4)
@@ -225,13 +218,32 @@ async def benchmark(
     return results
 
 
+def _results(path: Path, limit_usd: float, *, new_tasks: bool) -> Results:
+    """Return the results so far, or an empty list of runs."""
+    if path.exists():
+        results: Results = json.loads(path.read_text("utf-8"))
+        return results
+    return Results(
+        date=f"{datetime.now(UTC):%Y-%m-%d}",
+        version=_version(),
+        new_tasks=new_tasks,
+        limit_usd=limit_usd,
+        run_limit_usd=RUN_LIMIT_USD,
+        spent_usd=0.0,
+        changes=[],
+        findings=[],
+        runs=[],
+        outages=[],
+    )
+
+
 def _version() -> str:
     """Name the measured code as Git does: its newest tag, or its commit."""
     command = ["git", "describe", "--tags", "--always"]
     described = subprocess.run(  # noqa: S603
         command, cwd=Path(__file__).parent, capture_output=True, text=True, check=False
     )
-    return described.stdout.strip() or settings.version
+    return described.stdout.strip() or __version__
 
 
 def _say(text: str) -> None:

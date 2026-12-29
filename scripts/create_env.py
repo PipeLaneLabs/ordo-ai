@@ -19,8 +19,7 @@ def create_env(root: Path = ROOT) -> bool:
     text = (root / ".env.example").read_text(encoding="utf-8")
     for name, value in {
         "JWT_SECRET_KEY": secrets.token_hex(32),
-        "CHAINLIT_AUTH_SECRET": secrets.token_hex(32),
-        "CHAINLIT_PASSWORD": secrets.token_urlsafe(15),
+        "APP_PASSWORD": secrets.token_urlsafe(15),
     }.items():
         text, count = re.subn(rf"(?m)^{name}=.*$", f"{name}={value}", text)
         if count != 1:
@@ -35,6 +34,6 @@ def create_env(root: Path = ROOT) -> bool:
 
 if __name__ == "__main__":
     if create_env():
-        print("Created .env. Your password is CHAINLIT_PASSWORD in that file.")
+        print("Created .env. Your password is APP_PASSWORD in that file.")
     else:
         print("Kept the .env that is already there.")

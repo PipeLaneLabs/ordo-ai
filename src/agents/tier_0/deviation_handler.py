@@ -3,8 +3,7 @@
 Tier 0 agent that:
 - Analyzes agent rejections using LLM reasoning
 - Routes to correct agent for fixes
-- Detects circular routing (infinite loops)
-- Escalates to human after max iterations
+- Escalates to a person when a stage was rejected too often
 - Maintains DEVIATION_LOG.md for traceability
 """
 
@@ -17,7 +16,7 @@ import structlog
 
 from src.agents.base_agent import BaseAgent, unfence
 from src.config import Settings
-from src.exceptions import HumanApprovalTimeoutError
+from src.exceptions import EscalatedError
 from src.llm.base_client import BaseLLMClient, LLMResponse
 from src.observability.trace import StageTrace
 from src.orchestration.budget_guard import BudgetGuard
@@ -30,8 +29,8 @@ logger = structlog.get_logger()
 class DeviationHandlerAgent(BaseAgent):
     """Tier 0 agent for rejection analysis and routing.
 
-    Routes to appropriate agent based on RCA.
-    Detects infinite loops and escalates to human.
+    Routes to the agent that must fix the cause. A stage that was rejected too often
+    goes to a person.
 
     Attributes:
         max_routing_iterations: Maximum times same agent can be routed (default: 3)
@@ -96,7 +95,7 @@ class DeviationHandlerAgent(BaseAgent):
             "rejecting_agent", state.get("current_agent", "Unknown")
         )
 
-        prompt = f"""# ROOT CAUSE ANALYSIS - Agent Rejection
+        return f"""# ROOT CAUSE ANALYSIS - Agent Rejection
 
 ## Workflow Context
 **Workflow ID:** {state['workflow_id']}
@@ -145,8 +144,7 @@ Analyze the rejection and determine:
    When a check of behaviour failed, trace one failing input by hand through the test and
    through the code, signs and units included, before you decide which one is wrong. If
    the same failure came back after a fix, suspect the other side.
-3. **Circular Routing Check:** Is this the same agent being re-invoked repeatedly?
-4. **Escalation Needed:** Escalate only if no agent can fix this. An open choice is not
+3. **Escalation Needed:** Escalate only if no agent can fix this. An open choice is not
    a reason: the target agent makes it and records an assumption.
 
 ## Response Format
@@ -156,13 +154,11 @@ Respond with JSON:
   "root_cause": "Clear explanation of the underlying issue",
   "target_agent": "AgentName",
   "reasoning": "Why this agent should handle the fix",
-  "circular_routing_detected": false,
   "escalate_to_human": false,
   "recommended_action": "Specific action the target agent should take"
 }}
 ```
 """
-        return prompt
 
     async def _parse_output(
         self,
@@ -179,8 +175,7 @@ Respond with JSON:
             Routing decision dictionary
 
         Raises:
-            InfiniteLoopDetectedError: If circular routing detected
-            HumanApprovalTimeoutError: If escalation required
+            EscalatedError: If the same fault keeps coming back, or no agent can fix it
         """
         # Extract JSON from response
         try:
@@ -192,18 +187,11 @@ Respond with JSON:
             "root_cause": "Unable to parse LLM response",
             "target_agent": "SoftwareEngineer",
             "reasoning": "Default routing due to parse error",
-            "circular_routing_detected": False,
             "escalate_to_human": False,
             "recommended_action": "Review and fix blocking issues",
             **(parsed if isinstance(parsed, dict) else {}),
         }
 
-        # Check circular routing
-        if self._check_circular_routing(state, analysis["target_agent"]):
-            analysis["circular_routing_detected"] = True
-            analysis["escalate_to_human"] = True
-
-        # Check max iterations
         # Counted for each stage, so that a large project is not stopped by three
         # unrelated faults. The controller limits the steps of the whole run.
         rejections = (state.get("stage_rejections") or {}).get(
@@ -220,20 +208,12 @@ Respond with JSON:
 
         # Escalate if needed
         if analysis["escalate_to_human"]:
-            raise HumanApprovalTimeoutError(
-                gate_name="deviation_escalation",
-                timeout_seconds=self.settings.human_approval_timeout,
-                details={
-                    "root_cause": analysis["root_cause"],
-                    "rejection_count": state["rejection_count"],
-                    "circular_routing": analysis["circular_routing_detected"],
-                },
-            )
+            raise EscalatedError(str(analysis["root_cause"]))
 
         return {
             "routing_decision": {
-                "target_agent": self._map_agent_to_tier(analysis["target_agent"]),
-                "root_cause": analysis["root_cause"],
+                "target_agent": self._map_agent_to_tier(str(analysis["target_agent"])),
+                "root_cause": str(analysis["root_cause"]),
                 "reasoning": analysis["reasoning"],
                 "iteration_count": state["rejection_count"] + 1,
             },
@@ -243,25 +223,6 @@ Respond with JSON:
     def _get_temperature(self) -> float:
         """Use low temperature for deterministic reasoning."""
         return 0.2
-
-    def _check_circular_routing(self, state: WorkflowState, target_agent: str) -> bool:
-        """Check if target agent is being repeatedly invoked.
-
-        Args:
-            state: Current workflow state
-            target_agent: Proposed target agent
-
-        Returns:
-            True if circular routing detected
-        """
-        # Check routing history from state
-        routing_history = state.get("routing_decision", {})
-        if not routing_history:
-            return False
-
-        # Simple check: has this agent been routed to recently?
-        recent_target = routing_history.get("target_agent", "")
-        return bool(target_agent in recent_target and state["rejection_count"] >= 2)
 
     def _map_agent_to_tier(self, agent_name: str) -> str:
         """Map agent name to tier node identifier.
@@ -329,7 +290,6 @@ Respond with JSON:
 - **Recommended Action:** {analysis.get('recommended_action', 'N/A')}
 
 **Flags:**
-- Circular Routing: {analysis.get('circular_routing_detected', False)}
 - Escalation: {analysis.get('escalate_to_human', False)}
 
 """

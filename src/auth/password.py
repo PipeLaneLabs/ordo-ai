@@ -13,13 +13,11 @@ LOCK_SECONDS = 60
 
 def password_matches(settings: Settings, username: str, password: str) -> bool:
     """Tell whether both are right. No password, or an example one, never is."""
-    expected = settings.chainlit_password
+    expected = settings.app_password
     if not expected or is_example_secret(expected):
         return False
     # Compare both, so that the time taken does not tell which one was wrong.
-    name_ok = hmac.compare_digest(
-        username.encode(), settings.chainlit_username.encode()
-    )
+    name_ok = hmac.compare_digest(username.encode(), settings.app_username.encode())
     return hmac.compare_digest(password.encode(), expected.encode()) and name_ok
 
 

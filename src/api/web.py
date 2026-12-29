@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from starlette.responses import Response
-from starlette.staticfiles import StaticFiles
+from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from starlette.types import Scope
 
 # Made by "npm run build" in web/. Without it, the server is only an API.

@@ -2,8 +2,11 @@
 
 import tomllib
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from src.agents.tier_3.software_engineer import SoftwareEngineerAgent
 from src.agents.tier_3.static_analysis import StaticAnalysisAgent
@@ -12,7 +15,7 @@ from src.agents.tier_5.deployment import DeploymentAgent
 from src.agents.tier_5.documentation import DocumentationAgent
 from src.storage.project_files import CI_WORKFLOW, pyproject
 from src.storage.workspace import Workspace
-from tests.unit.test_agent_replies import STATE, make, reply
+from tests.mocks.agents import STATE, make, reply
 
 HALVES = (
     '"""Halves."""\n\n\ndef halve(n: int) -> tuple[int, int]:\n'
@@ -32,7 +35,6 @@ def product(tmp_path: Path) -> Path:
     return Workspace.create(tmp_path).root
 
 
-@pytest.mark.asyncio
 async def test_a_product_that_fails_its_acceptance_check_is_rejected(
     product: Path,
 ) -> None:
@@ -49,7 +51,6 @@ async def test_a_product_that_fails_its_acceptance_check_is_rejected(
     assert "REJECTED" in (product / "ACCEPTANCE_REPORT.md").read_text()
 
 
-@pytest.mark.asyncio
 async def test_approval_without_checks_is_a_rejection(product: Path) -> None:
     result = await make(ProductValidatorAgent, product)._parse_output(
         reply("# Report\n\n**Overall Status:** APPROVED\n"), STATE
@@ -58,7 +59,6 @@ async def test_approval_without_checks_is_a_rejection(product: Path) -> None:
     assert result["acceptance_status"] == "REJECTED"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(("module", "fails"), [("halves", False), ("wrong", True)])
 async def test_examples_in_the_readme_must_run(
     module: str, fails: bool, product: Path
@@ -75,7 +75,6 @@ async def test_examples_in_the_readme_must_run(
     assert bool(result["example_problems"]) is fails
 
 
-@pytest.mark.asyncio
 async def test_a_listed_signature_is_not_run_as_an_example(product: Path) -> None:
     signature = "```python\ndef halve(n: int) -> tuple[int, int]\n```"
     example = "```python\nfrom halves import halve\n\nprint(halve(7))\n```"
@@ -87,7 +86,6 @@ async def test_a_listed_signature_is_not_run_as_an_example(product: Path) -> Non
     assert result["example_problems"] == []
 
 
-@pytest.mark.asyncio
 async def test_the_readme_installs_only_files_that_exist(product: Path) -> None:
     result = await make(DocumentationAgent, product)._parse_output(
         reply('<FILE name="README.md">\npip install -r dev.txt\n</FILE>'), STATE
@@ -98,7 +96,6 @@ async def test_the_readme_installs_only_files_that_exist(product: Path) -> None:
     ]
 
 
-@pytest.mark.asyncio
 async def test_a_library_gets_only_the_shared_workflow(product: Path) -> None:
     result = await make(DeploymentAgent, product)._parse_output(reply("`NONE`"), STATE)
 
@@ -106,7 +103,6 @@ async def test_a_library_gets_only_the_shared_workflow(product: Path) -> None:
     assert (product / ".github/workflows/ci.yml").read_text() == CI_WORKFLOW
 
 
-@pytest.mark.asyncio
 async def test_the_engineer_cannot_weaken_the_checks(tmp_path: Path) -> None:
     proposed = (
         '[project]\nname = "halves"\ndependencies = ["httpx>=0.28", "not valid!"]\n'
@@ -137,7 +133,6 @@ def test_a_broken_configuration_falls_back(proposed: str, product: Path) -> None
     assert tomllib.loads(pyproject(product, proposed))["project"]["name"] == "halves"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("complexity", "status"),
     [
@@ -160,3 +155,28 @@ async def test_the_tools_decide_whatever_the_model_says(
             reply(f'```json\n{{"status": "{opinion}"}}\n```'), state
         )
         assert result["status"] == status
+
+
+VALUES = st.recursive(
+    st.text() | st.integers() | st.none() | st.booleans(),
+    lambda inner: st.lists(inner, max_size=3)
+    | st.dictionaries(st.text(), inner, max_size=3),
+    max_leaves=6,
+)
+
+
+@given(
+    project=st.fixed_dictionaries(
+        {},
+        optional=dict.fromkeys(
+            ("name", "description", "dependencies", "scripts"), VALUES
+        ),
+    )
+)
+def test_whatever_the_engineer_proposes_the_configuration_is_valid(
+    project: dict[str, object],
+) -> None:
+    with patch("src.storage.project_files._project_table", return_value=project):
+        config = tomllib.loads(pyproject(Path("nowhere")))
+    assert config["project"]["name"]
+    assert config["tool"]["mypy"]["disallow_untyped_defs"] is True

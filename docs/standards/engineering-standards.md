@@ -17,11 +17,16 @@ These bind all code, tests, configuration and documentation here, whoever writes
 |---|---|
 | Black, 88 columns | CI |
 | Ruff, with the rule set in `pyproject.toml` | CI |
-| mypy strict, over `src` and `tests` | CI |
+| mypy strict, over all Python code | CI |
+| No unused code (Vulture) or packages (deptry) | CI |
+| Spelling (codespell) | CI |
+| Valid and safe workflows (actionlint, zizmor) | CI |
+| No known holes in packages (pip-audit, npm audit) | CI |
 | Python 3.12 only | Poetry |
 | Google-style docstrings on public modules, classes and functions | Review |
 | One purpose per file; aim for under about 450 lines | Review |
-| Functions under about 50 lines, complexity at most 10 | Review |
+| Complexity at most 10 | CI |
+| Functions under about 50 lines | Review |
 
 - Names say what a thing does and carry units (`timeout_seconds`, `cost_usd`).
 - Comments give the reason, not a description of the next line.
@@ -47,7 +52,7 @@ These bind all code, tests, configuration and documentation here, whoever writes
 - Inject collaborators through constructors: LLM client, budget guard, settings, workspace. A class does not create its own.
 - Read configuration only through `src/config.py`.
 - Agents do not import each other. They share data through `WorkflowState` and workspace files.
-- `src/api` and `src/chainlit_app` hold no workflow logic. Both call `WorkflowService`.
+- The routes in `src/api` hold no workflow logic. They call `WorkflowService`.
 - To add a stage, write an agent, add an entry to `PIPELINE`, and register it in `src/orchestration/factory.py`.
 
 ## 4. Git and pull requests

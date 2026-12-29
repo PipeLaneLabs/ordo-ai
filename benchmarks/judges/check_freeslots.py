@@ -63,22 +63,30 @@ def test_wrong_input(
         free_slots(busy, start, end, minutes)
 
 
+def slow_answer(
+    busy: list[list[int]], start: int, end: int, minutes: int
+) -> list[tuple[str, str]]:
+    """Find the free slots by looking at every minute of the day."""
+    taken = {minute for a, b in busy for minute in range(a, b)}
+    slots, begin = [], None
+    for minute in range(start, end + 1):
+        free = minute < end and minute not in taken
+        if free and begin is None:
+            begin = minute
+        if not free and begin is not None:
+            if minute - begin >= minutes:
+                slots.append((text(begin), text(minute)))
+            begin = None
+    return slots
+
+
 def test_random_days() -> None:
-    """Compare with a list of all minutes of the day."""
     rng = random.Random(8)
     for _ in range(500):
         start, end = sorted(rng.sample(range(1441), 2))
         busy = [sorted(rng.sample(range(1441), 2)) for _ in range(rng.randint(0, 6))]
         minutes = rng.randint(1, 90)
-        taken = {minute for a, b in busy for minute in range(a, b)}
-        expected, begin = [], None
-        for minute in range(start, end + 1):
-            free = minute < end and minute not in taken
-            if free and begin is None:
-                begin = minute
-            if not free and begin is not None:
-                if minute - begin >= minutes:
-                    expected.append((text(begin), text(minute)))
-                begin = None
         meetings = [(text(a), text(b)) for a, b in busy]
-        assert found(meetings, text(start), text(end), minutes) == expected, meetings
+        assert found(meetings, text(start), text(end), minutes) == slow_answer(
+            busy, start, end, minutes
+        ), meetings

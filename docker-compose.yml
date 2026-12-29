@@ -1,362 +1,58 @@
-# ============================================================================
-# Multi-Tier Agent Ecosystem - Docker Compose Configuration
-# ============================================================================
-# Your settings come from .env, the same file that local runs use. Only what differs
-# inside a container, such as host names, is set here.
+# The app with its monitoring. Settings come from .env, the same file that local runs use.
+# Every port is open to this computer only.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
 
 services:
-  # ============================================================================
-  # DATABASE SERVICES
-  # ============================================================================
-  
-  postgres:
-    image: postgres:16-alpine
-    container_name: postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: agent_ecosystem
-      POSTGRES_USER: agent_user
-      POSTGRES_PASSWORD: agent_password_secure_123
-      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --locale=en_US.UTF-8"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql:ro
-    ports:
-      - "127.0.0.1:5432:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U agent_user -d agent_ecosystem"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    deploy:
-      resources:
-        limits:
-          cpus: '2.0'
-          memory: 4G
-        reservations:
-          cpus: '0.5'
-          memory: 512M
-    networks:
-      - agent-network
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  redis:
-    image: redis:7-alpine
-    container_name: redis
-    restart: unless-stopped
-    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
-    ports:
-      - "127.0.0.1:6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 5s
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 512M
-        reservations:
-          cpus: '0.25'
-          memory: 128M
-    networks:
-      - agent-network
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  minio:
-    # MinIO's own images are no longer public. Root, so that it can write to volumes
-    # that those images created.
-    image: cgr.dev/chainguard/minio:latest
-    user: "0:0"
-    container_name: minio
-    restart: unless-stopped
-    environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin123
-    command: server /data --console-address ":9001"
-    volumes:
-      - minio_data:/data
-    ports:
-      - "127.0.0.1:9000:9000"  # S3 API
-      - "127.0.0.1:9001:9001"  # Web Console
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 2G
-        reservations:
-          cpus: '0.25'
-          memory: 256M
-    networks:
-      - agent-network
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  # ============================================================================
-  # APPLICATION SERVICES
-  # ============================================================================
-
   agent-api:
     build:
       context: .
-      dockerfile: Dockerfile
       target: development
-    container_name: agent-api
     restart: unless-stopped
     env_file:
       - .env
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
-    environment:
-      # Database
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: agent_ecosystem
-      POSTGRES_USER: agent_user
-      POSTGRES_PASSWORD: agent_password_secure_123
-      
-      # Redis
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      
-      # MinIO
-      MINIO_ENDPOINT: minio:9000
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin123
-      MINIO_BUCKET: agent-artifacts
-      MINIO_SECURE: "false"
-      
-      # The model keys and JWT_SECRET_KEY come from .env. Naming them here
-      # would replace those values with an empty or public one.
-      
-      # Application
-      ENVIRONMENT: development
-      LOG_LEVEL: INFO
-      WORKFLOW_TIMEOUT_SECONDS: ${WORKFLOW_TIMEOUT_SECONDS:-14400}
-      
-      # Python
-      PYTHONUNBUFFERED: "1"
-      PYTHONDONTWRITEBYTECODE: "1"
     volumes:
-      - ./src:/app/src:ro  # Read-only for security, hot reload enabled
-      - ./generated_artifacts:/app/generated_artifacts  # Workflow outputs
-      - ./logs:/app/logs  # Application logs
+      - ./src:/app/src:ro # The server restarts when the code changes
+      - ./generated_artifacts:/app/generated_artifacts
     ports:
       - "127.0.0.1:8000:8000"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
     deploy:
       resources:
         limits:
-          cpus: '2.0'
+          cpus: "2.0"
           memory: 2G
-        reservations:
-          cpus: '0.5'
-          memory: 512M
-    networks:
-      - agent-network
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  agent-ui:
-    build:
-      context: .
-      dockerfile: Dockerfile.chainlit
-    container_name: agent-ui
-    restart: unless-stopped
-    env_file:
-      - .env
-    depends_on:
-      agent-api:
-        condition: service_healthy
-    environment:
-      CHAINLIT_URL: http://0.0.0.0:8080
-      CHAINLIT_APP_ROOT: /app/src/chainlit_app  # Where .chainlit/config.toml is
-      FASTAPI_BACKEND_URL: http://agent-api:8000
-      POSTGRES_HOST: postgres
-      REDIS_HOST: redis
-      MINIO_ENDPOINT: minio:9000
-      # CHAINLIT_PASSWORD and CHAINLIT_AUTH_SECRET come from .env. They have
-      # no default: a public one would let anyone sign in.
-      PYTHONPATH: /app  # Python module resolution path
-      HOST: 0.0.0.0
-      PORT: 8080
-      WORKSPACE_DIR: /app/generated_artifacts/workflows
-    volumes:
-      - ./src:/app/src  # Mount src directory to match Dockerfile WORKDIR
-      - ./generated_artifacts:/app/generated_artifacts  # Workflow outputs
-      - chainlit_files:/tmp/.files  # Writable directory for Chainlit uploads
-    working_dir: /app/src/chainlit_app  # Set working directory to chainlit app
-    ports:
-      - "127.0.0.1:8080:8080"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 1G
-        reservations:
-          cpus: '0.25'
-          memory: 256M
-    networks:
-      - agent-network
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  # ============================================================================
-  # OBSERVABILITY SERVICES
-  # ============================================================================
+    logging: *logging
 
   prometheus:
-    image: prom/prometheus:latest
-    container_name: prometheus
+    image: prom/prometheus:v3.17.0
     restart: unless-stopped
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=15d'
-      - '--web.console.libraries=/etc/prometheus/console_libraries'
-      - '--web.console.templates=/etc/prometheus/consoles'
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 2G
-        reservations:
-          cpus: '0.25'
-          memory: 256M
-    networks:
-      - agent-network
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging
 
   grafana:
-    image: grafana/grafana:latest
-    container_name: grafana
+    image: grafana/grafana:13.4.1
     restart: unless-stopped
     depends_on:
       - prometheus
     environment:
-      GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_SERVER_ROOT_URL: http://localhost:3000
-      GF_INSTALL_PLUGINS: ""
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
     ports:
       - "127.0.0.1:3000:3000"
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 1G
-        reservations:
-          cpus: '0.25'
-          memory: 128M
-    networks:
-      - agent-network
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-# ============================================================================
-# VOLUMES
-# ============================================================================
+    logging: *logging
 
 volumes:
-  postgres_data:
-    driver: local
-    name: agent_postgres_data
-  
-  minio_data:
-    driver: local
-    name: agent_minio_data
-  
   prometheus_data:
-    driver: local
-    name: agent_prometheus_data
-  
   grafana_data:
-    driver: local
-    name: agent_grafana_data
-  
-  chainlit_files:
-    driver: local
-    name: agent_chainlit_files
-
-# ============================================================================
-# NETWORKS
-# ============================================================================
-
-networks:
-  agent-network:
-    driver: bridge
-    name: agent-network
-    ipam:
-      config:
-        - subnet: 172.28.0.0/16

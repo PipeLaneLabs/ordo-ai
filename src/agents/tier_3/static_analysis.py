@@ -138,7 +138,7 @@ class StaticAnalysisAgent(BaseAgent):
         # Extract coding standards section
         cursorrules = await self._read_if_exists(".cursorrules") or ""
 
-        prompt = f"""You are the Static Analysis Agent (Tier 3).
+        return f"""You are the Static Analysis Agent (Tier 3).
 
 Your mission is to provide fast, deterministic code quality feedback.
 
@@ -258,7 +258,6 @@ Also provide JSON summary:
 }}
 ```
 """
-        return prompt
 
     async def _parse_output(
         self,
@@ -275,9 +274,7 @@ Also provide JSON summary:
 
         Returns:
             Dictionary with:
-                - report_generated: Boolean
                 - status: "APPROVED" or "REJECTED"
-                - critical_issues_count: Integer
                 - critical_issues: List of issues
                 - route_to: Next agent to route to
         """
@@ -291,7 +288,6 @@ Also provide JSON summary:
             report_content = md_match.group(1)
             await self._write_file("COMPLIANCE_LOG.md", report_content)
             result["compliance_log"] = report_content
-            result["report_generated"] = True
         else:
             # Fallback: try without filename
             md_pattern_alt = r"```markdown\n(.*?)```"
@@ -300,16 +296,14 @@ Also provide JSON summary:
                 report_content = md_match_alt.group(1)
                 await self._write_file("COMPLIANCE_LOG.md", report_content)
                 result["compliance_log"] = report_content
-                result["report_generated"] = True
 
         # Extract JSON summary
         json_pattern = r"```json\n(.*?)\n```"
         json_match = re.search(json_pattern, content, re.DOTALL)
         if json_match:
             try:
-                summary = json.loads(json_match.group(1))
-                result.update(summary)
-            except json.JSONDecodeError as e:
+                result.update(dict(json.loads(json_match.group(1))))
+            except (ValueError, TypeError) as e:  # No JSON, or no object
                 result["status"] = "ERROR"
                 result["error"] = f"Failed to parse JSON summary: {e!s}"
 
@@ -322,12 +316,10 @@ Also provide JSON summary:
         if failures:
             result["status"] = "REJECTED"
             result["critical_issues"] = failures
-            result["critical_issues_count"] = len(failures)
         elif state.get("tool_results") and result["status"] == "REJECTED":
             # Nor can a model reject on taste what every tool accepts.
             result["status"] = "APPROVED"
             result["critical_issues"] = []
-            result["critical_issues_count"] = 0
 
         return result
 

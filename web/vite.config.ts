@@ -10,5 +10,14 @@ export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === "replay" ? [viteSingleFile()] : [])],
   build: { outDir: mode === "replay" ? "dist-replay" : "dist" },
   server: { proxy: { "/workflow": api, "/auth": api } },
-  test: { environment: "jsdom" },
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.tsx"],
+    coverage: {
+      include: ["src/**"],
+      exclude: ["src/main.tsx"],
+      reporter: ["text-summary"],
+      thresholds: { lines: 80, statements: 78, functions: 71, branches: 66 },
+    },
+  },
 }));

@@ -1,9 +1,8 @@
-"""The part that Google and OpenAI share: the chat address, and list prices."""
+"""The part that all providers share: the chat address, and list prices."""
 
 from __future__ import annotations
 
-import time
-from typing import ClassVar, cast
+from typing import Any, ClassVar
 
 import httpx
 import structlog
@@ -17,8 +16,8 @@ logger = structlog.get_logger()
 class ChatClient(BaseLLMClient):
     """Client for an address in OpenAI's chat format, with the key as a bearer token.
 
-    These providers do not report what a call cost, so the cost is the list price of
-    the tokens used.
+    Unless the provider says what a call cost, the cost is the list price of the
+    tokens used.
 
     Attributes:
         api_key: Key of the provider
@@ -70,7 +69,6 @@ class ChatClient(BaseLLMClient):
         model = model or self.default_model
 
         async def _call_api() -> LLMResponse:
-            started = time.time()
             payload: dict[str, object] = {
                 "model": model,
                 "messages": [{"role": "user", "content": prompt}],
@@ -93,15 +91,7 @@ class ChatClient(BaseLLMClient):
                         timeout=self.timeout_seconds,
                     )
                 response.raise_for_status()
-                data = response.json()
-                choice = data["choices"][0]
-                content = choice["message"].get("content") or ""
-                finish_reason = choice.get("finish_reason")
-                if not content and finish_reason != "length":
-                    raise KeyError(f"no text (finish reason: {finish_reason})")
-                usage = data["usage"]
-                tokens_prompt = usage["prompt_tokens"]
-                tokens_total = usage["total_tokens"]
+                return self._read(response.json(), model)
             except httpx.HTTPStatusError as e:
                 raise LLMProviderError(
                     message=f"{self.LABEL} API error: {e.response.text[:500]}",
@@ -114,38 +104,38 @@ class ChatClient(BaseLLMClient):
                     provider=self.PROVIDER,
                     details={"model": model, "error": str(e)},
                 ) from e
-            except (KeyError, IndexError, TypeError, ValueError) as e:
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
                 raise LLMProviderError(
                     message=f"Unexpected {self.LABEL} response format: {e}",
                     provider=self.PROVIDER,
                     details={"model": model},
                 ) from e
 
-            # The total also counts thinking, which is billed as output.
-            tokens_completion = tokens_total - tokens_prompt
-            return LLMResponse(
-                content=content,
-                model=model,
-                tokens_used=tokens_total,
-                tokens_prompt=tokens_prompt,
-                tokens_completion=tokens_completion,
-                cost_usd=self.calculate_cost(tokens_prompt, tokens_completion, model),
-                latency_ms=int((time.time() - started) * 1000),
-                provider=self.PROVIDER,
-                finish_reason=finish_reason,
-            )
-
-        return cast(
-            LLMResponse,
-            await self._retry_with_backoff(
-                _call_api,
-                f"{self.LABEL} generate ({model})",
-            ),
+        return await self._retry_with_backoff(
+            _call_api, f"{self.LABEL} generate ({model})"
         )
 
-    def count_tokens(self, text: str) -> int:
-        """Estimate tokens at four characters each."""
-        return len(text) // 4
+    def _read(self, data: dict[str, Any], model: str) -> LLMResponse:
+        """Turn the provider's reply into ours; an unusable one raises an error."""
+        choice, usage = data["choices"][0], data["usage"]
+        content = choice["message"].get("content") or ""
+        finish_reason = choice.get("finish_reason")
+        if not content and finish_reason != "length":
+            raise ValueError(f"no text (finish reason: {finish_reason})")
+        return LLMResponse(
+            content=content,
+            model=model,
+            tokens_used=usage["total_tokens"],
+            tokens_prompt=usage["prompt_tokens"],
+            tokens_completion=_output_tokens(usage),
+            cost_usd=self._cost(usage, model),
+            provider=self.PROVIDER,
+            finish_reason=finish_reason,
+        )
+
+    def _cost(self, usage: dict[str, Any], model: str) -> float:
+        """Return what a call cost, in USD."""
+        return self.calculate_cost(usage["prompt_tokens"], _output_tokens(usage), model)
 
     def calculate_cost(
         self, tokens_prompt: int, tokens_completion: int, model: str | None = None
@@ -158,3 +148,8 @@ class ChatClient(BaseLLMClient):
         return round(
             (tokens_prompt * price_in + tokens_completion * price_out) / 1_000_000, 6
         )
+
+
+def _output_tokens(usage: dict[str, Any]) -> int:
+    # The total also counts thinking, which is billed as output.
+    return int(usage["total_tokens"] - usage["prompt_tokens"])

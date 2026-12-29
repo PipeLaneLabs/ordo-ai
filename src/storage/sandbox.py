@@ -122,7 +122,7 @@ def _check(result: int, step: str) -> int:
 
 
 def _limit_resources() -> None:
-    import resource
+    import resource  # noqa: PLC0415 - Windows does not have it
 
     running = 0
     for entry in Path("/proc").iterdir():

@@ -19,7 +19,7 @@ from src.orchestration.state import WorkflowState
 # An entry that says there is no blocking issue, such as "None." or "**N/A**".
 _SAYS_NONE = re.compile(r"[*_]*(none|n/?a)\b(?! of)", re.IGNORECASE)
 
-_MUST_FIX = "### Must-Fix (Blocking Issues)"
+_MUST_FIX = "### Must-Fix"
 
 
 def should_fix(report: str) -> list[str]:
@@ -88,7 +88,7 @@ class StrategyValidatorAgent(BaseAgent):
             requirements = await self._read_if_exists("REQUIREMENTS.md") or ""
 
         earlier = _earlier_review(await self._read_if_exists("VALIDATION_REPORT.md"))
-        prompt = f"""# Requirements Validation Task
+        return f"""# Requirements Validation Task
 
 ## Requirements to Validate
 
@@ -295,8 +295,6 @@ If nothing blocks, write "None" under "Must-Fix".
 ## Respond with the complete VALIDATION_REPORT.md content
 """
 
-        return prompt
-
     async def _parse_output(
         self,
         response: LLMResponse,
@@ -353,7 +351,6 @@ If nothing blocks, write "None" under "Must-Fix".
                 reason="Requirements validation failed - blocking issues found",
                 details={
                     "blocking_issues": blocking_issues,
-                    "blocking_issues_count": blocking_issues_count,
                     "validation_status": decision or "REJECTED",
                     "report_location": "VALIDATION_REPORT.md",
                 },
@@ -363,9 +360,6 @@ If nothing blocks, write "None" under "Must-Fix".
         return {
             "validation_report": content,
             "validation_status": "APPROVED",
-            "validation_passed": True,
-            "blocking_issues_count": blocking_issues_count,
-            "validation_token_count": response.tokens_used,
         }
 
     def _get_temperature(self) -> float:

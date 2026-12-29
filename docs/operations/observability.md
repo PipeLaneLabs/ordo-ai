@@ -14,7 +14,7 @@ structlog writes to standard output: JSON when `ENVIRONMENT=production`, readabl
 
 ## Metrics
 
-Prometheus reads `/metrics` on the API. The chat UI does not serve metrics, so its workflows are not counted there. These metrics are recorded:
+Prometheus reads `/metrics` on the API. These metrics are recorded:
 
 | Metric | Labels or meaning |
 |---|---|
@@ -26,12 +26,10 @@ Prometheus reads `/metrics` on the API. The chat UI does not serve metrics, so i
 | `llm_cost_usd_total` | Cost per agent, as the client calculates it |
 | `llm_fallback_triggered_total` | Switches to the second provider |
 
-`src/observability/metrics.py` defines more, but nothing records them (D-07). Do not build a dashboard or an alert on those.
-
 ## Health
 
 - `/health` says that the process is running.
-- `/ready` also tries to connect to PostgreSQL, Redis and MinIO. Workflows do not need them, so "not ready" does not mean that workflows fail.
+- `/ready` tries the file of saved runs and the sandbox. It answers 503 if a new workflow could not run.
 
 ## Not available
 

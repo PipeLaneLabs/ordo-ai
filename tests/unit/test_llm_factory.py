@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -15,6 +17,7 @@ from src.llm.google_client import GoogleClient
 from src.llm.openai_client import OpenAIClient
 from src.llm.openrouter_account import Model
 from src.llm.openrouter_client import OpenRouterClient
+from src.orchestration.factory import build_controller
 from tests.mocks.scripted_agents import make_settings
 
 REPLY = LLMResponse(
@@ -24,7 +27,6 @@ REPLY = LLMResponse(
     tokens_prompt=1,
     tokens_completion=0,
     cost_usd=0.0,
-    latency_ms=1,
     provider="p",
     finish_reason="stop",
 )
@@ -45,7 +47,7 @@ def test_the_app_does_not_start_without_the_key_that_pays(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     secret = "do-not-show-this-password"
-    monkeypatch.setenv("POSTGRES_PASSWORD", secret)
+    monkeypatch.setenv("PULL_REQUEST_TOKEN", secret)
     with pytest.raises(ValidationError, match="GOOGLE_API_KEY is missing") as error:
         make_settings(google_api_key="", primary_llm_provider="google")
     assert secret not in str(error.value)
@@ -170,3 +172,37 @@ async def test_other_errors_are_not_hidden_by_the_fallback() -> None:
     with pytest.raises(TypeError):
         await client.generate("hello")
     fallback.assert_not_called()
+
+
+def test_only_the_agents_that_write_or_judge_code_use_the_code_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: dict[str, Any] = {}
+    monkeypatch.setattr(
+        "src.orchestration.factory.OrchestrationController",
+        lambda _settings, agents, **_options: given.update(agents),
+    )
+    settings = make_settings(workspace_dir=str(tmp_path))
+    main, code = OpenRouterClient(settings), OpenRouterClient(settings)
+
+    build_controller(settings, "w", llm_client=main, code_llm_client=code)
+
+    assert {node for node, agent in given.items() if agent.llm_client is code} == {
+        "tier_0_deviation",
+        "tier_1_validator",
+        "tier_3_engineer",
+        "tier_3_quality",
+        "tier_4_product",
+        "tier_5_docs",
+    }
+
+
+def test_a_fallback_without_a_key_is_no_fallback() -> None:
+    client = create_llm_client(
+        make_settings(
+            primary_llm_provider="openrouter",
+            fallback_llm_provider="google",
+            google_api_key="",
+        )
+    )
+    assert isinstance(client, OpenRouterClient)
