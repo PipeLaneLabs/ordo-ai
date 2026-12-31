@@ -24,7 +24,7 @@ langgraph-checkpoint = "^4.4.2"
 langchain-core = "^1.4.7"
 
 # Backend Framework
-fastapi = "^0.168.4"
+fastapi = ">=0.168.4,<0.170.0"
 uvicorn = {extras = ["standard"], version = "^0.58.0"}
 pydantic = "^2.10.0"
 pydantic-settings = "^2.14.2"
@@ -56,7 +56,7 @@ ruff = "^0.17.8"
 mypy = "^2.5.0"
 radon = "^6.0.1"
 vulture = "^2.14"
-deptry = "^0.24.0"
+deptry = ">=0.24,<0.26"
 pre-commit = "^4.0.0"
 
 # Security Scanning
